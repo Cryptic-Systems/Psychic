@@ -86,6 +86,7 @@ public:
             out.status = kAdaptiveEqInsufficientAnalysis;
             return out;
         }
+        out.status = kAdaptiveEqReady;
 
         const bool calibrated = request.device.acoustically_calibrated &&
             std::isfinite(request.device.calibration_confidence) &&

@@ -227,6 +227,34 @@ endif()
 add_test(NAME adaptive_headroom_budget_tests COMMAND adaptive_headroom_budget_tests)
 
 
+# Explicit listener-feedback learning and profile validation.
+add_executable(listener_preference_tests listener_preference_tests.cpp)
+target_include_directories(listener_preference_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(listener_preference_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(listener_preference_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME listener_preference_tests COMMAND listener_preference_tests)
+
+# Public C ABI for host-owned listener preference profile management.
+add_executable(listener_preference_c_api_tests listener_preference_c_api_tests.cpp)
+target_include_directories(listener_preference_c_api_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(listener_preference_c_api_tests PRIVATE dsp_engine)
+if(MSVC)
+    target_compile_options(listener_preference_c_api_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(listener_preference_c_api_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET listener_preference_c_api_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:listener_preference_c_api_tests>)
+endif()
+add_test(NAME listener_preference_c_api_tests COMMAND listener_preference_c_api_tests)
+
+
 # Host-side multi-sweep acoustic calibration aggregation and validation.
 add_executable(acoustic_calibration_tests acoustic_calibration_tests.cpp)
 target_include_directories(acoustic_calibration_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)

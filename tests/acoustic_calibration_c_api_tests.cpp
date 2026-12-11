@@ -16,6 +16,7 @@ int main() {
 
     DspAcousticCalibrationMeasurement measurement{};
     measurement.confidence = 0.9f;
+    measurement.route_identity = 0xA11CEu;
     for (float& value : measurement.measured_band_db) value = -2.f;
 
     assert(dsp_acoustic_calibration_add_measurement(session, &measurement) == DSP_OK);
@@ -26,6 +27,11 @@ int main() {
     assert(dsp_acoustic_calibration_finalize(session, target, 0xA11CEu, &output)
            == DSP_OK);
 
+    auto mixed_route = measurement;
+    mixed_route.route_identity = 0xBEEFu;
+    assert(dsp_acoustic_calibration_add_measurement(session, &mixed_route)
+           == DSP_ERR_INVALID_ARG);
+
     assert(output.valid == 1);
     assert(output.measurement_count == 3);
     assert(output.route_identity == 0xA11CEu);
@@ -35,6 +41,8 @@ int main() {
 
     assert(dsp_device_acoustic_calibration_validate(&output, 0xA11CEu) == DSP_OK);
     assert(dsp_device_acoustic_calibration_validate(&output, 0xBEEFu)
+           == DSP_ERR_INVALID_ARG);
+    assert(dsp_acoustic_calibration_finalize(session, target, 0xBEEFu, &output)
            == DSP_ERR_INVALID_ARG);
     assert(dsp_device_acoustic_calibration_validate(&output, 0)
            == DSP_ERR_INVALID_ARG);

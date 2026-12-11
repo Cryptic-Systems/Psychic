@@ -165,3 +165,13 @@ else()
     target_compile_options(output_device_intelligence_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME output_device_intelligence_tests COMMAND output_device_intelligence_tests)
+
+# Host-side adaptive 31-band EQ planning and mode/headroom regression tests.
+add_executable(adaptive_eq_planner_tests adaptive_eq_planner_tests.cpp)
+target_include_directories(adaptive_eq_planner_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(adaptive_eq_planner_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(adaptive_eq_planner_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME adaptive_eq_planner_tests COMMAND adaptive_eq_planner_tests)

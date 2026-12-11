@@ -76,6 +76,33 @@ int main() {
     if (pcm_result.analysis.bass_prominence_db > 1.5f ||
         pcm_result.analysis.bass_prominence_db < -1.5f) return 33;
     if (!scan.finalize()) return 34;
+    if (std::fabs(pcm_result.analysis.spectral_confidence - 1.0f) > 0.001f)
+        return 45;
+    if (pcm_result.analysis.band_rms_db[0] < -22.f ||
+        pcm_result.analysis.band_rms_db[0] > -10.f) return 46;
+    for (float value : pcm_result.analysis.band_rms_db)
+        if (!std::isfinite(value)) return 47;
+
+    // A 3.2 kHz tone must be represented predominantly in the upper bands,
+    // while the existing 100 Hz tone is represented in the low bands.
+    std::vector<float> high_tone(frames * 2);
+    for (std::size_t i = 0; i < frames; ++i) {
+        const float sample = 1.2f * std::sin(
+            2.0 * 3.14159265358979323846 * 3200.0 *
+            static_cast<double>(i) / 48000.0);
+        high_tone[i * 2] = sample;
+        high_tone[i * 2 + 1] = sample;
+    }
+    if (!scan.begin(1.0)) return 48;
+    if (!scan.add_audio_block(high_tone.data(), frames, 2, 48000.0)) return 49;
+    const auto high_result = scan.snapshot();
+    if (high_result.analysis.band_rms_db[6] <
+        high_result.analysis.band_rms_db[1] + 8.f) return 50;
+    if (high_result.analysis.sample_peak_safety_ceiling_db != -1.f ||
+        high_result.analysis.required_sample_peak_reduction_db < 2.5f ||
+        high_result.analysis.required_sample_peak_reduction_db > 2.7f)
+        return 52;
+    if (!scan.finalize()) return 51;
 
     if (!scan.begin()) return 35;
     if (scan.add_audio_block(nullptr, frames, 2, 48000.0)) return 36;
@@ -93,5 +120,19 @@ int main() {
     const auto sanitized = scan.snapshot();
     if (!std::isfinite(sanitized.analysis.integrated_rms_db) ||
         !std::isfinite(sanitized.analysis.sample_peak_db)) return 44;
+    if (!scan.finalize()) return 58;
+
+    // Sustained digital silence must not claim spectral coverage or require
+    // peak reduction, even when a full-duration PCM scan completes.
+    std::vector<float> silence(frames * 2, 0.0f);
+    if (!scan.begin(1.0)) return 53;
+    if (!scan.add_audio_block(silence.data(), frames, 2, 48000.0)) return 54;
+    const auto silent_result = scan.snapshot();
+    if (silent_result.analysis.spectral_confidence != 0.0f ||
+        silent_result.analysis.required_sample_peak_reduction_db != 0.0f)
+        return 55;
+    for (float value : silent_result.analysis.band_rms_db)
+        if (!std::isfinite(value)) return 56;
+    if (!scan.finalize()) return 57;
     return 0;
 }

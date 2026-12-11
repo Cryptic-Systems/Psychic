@@ -42,8 +42,9 @@ struct TrackScanSnapshot {
  *   zero or more times -> finalize() OR cancel().
  *
  * add_audio_block accepts interleaved float PCM (1-8 channels, 8-384 kHz)
- * and calculates full-band RMS, sample peak, and 120 Hz low-pass RMS. The
- * decoder and worker scheduler remain host-owned. No PCM is retained.
+ * and calculates full-band RMS, sample peak, 120 Hz low-pass RMS, and eight
+ * log-spaced band-pass RMS measurements. The decoder and worker scheduler
+ * remain host-owned. No PCM is retained.
  *
  * A single producer should feed blocks; snapshots may be read concurrently.
  * The mutex is intentionally acceptable here because this API is not real-time.
@@ -57,6 +58,8 @@ public:
         if (state_ == TrackScanState::Scanning) return false;
         analyzer_.reset();
         bass_filter_state_.fill(0.0);
+        for (auto& band : band_filter_state_)
+            for (auto& channel : band) channel = BiquadState{};
         filter_sample_rate_ = 0.0;
         expected_duration_seconds_ = expected_duration_seconds;
         processed_duration_seconds_ = 0.0;
@@ -100,6 +103,20 @@ public:
         // Reset filter history if the host changes stream sample rate.
         if (filter_sample_rate_ != sample_rate) {
             bass_filter_state_.fill(0.0);
+            for (auto& band : band_filter_state_)
+                for (auto& channel : band) channel = BiquadState{};
+            static constexpr double centers[8] =
+                {50.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0, 6400.0};
+            constexpr double q = 0.7071067811865476;
+            for (std::size_t band = 0; band < band_coefficients_.size(); ++band) {
+                const double center = std::min(centers[band], sample_rate * 0.45);
+                const double w = 2.0 * 3.14159265358979323846 * center / sample_rate;
+                const double c = std::cos(w), alpha = std::sin(w) / (2.0 * q);
+                const double a0 = 1.0 + alpha;
+                band_coefficients_[band] = BiquadCoefficients{
+                    (alpha / a0), 0.0, (-alpha / a0),
+                    (-2.0 * c / a0), ((1.0 - alpha) / a0)};
+            }
             filter_sample_rate_ = sample_rate;
         }
 
@@ -108,6 +125,7 @@ public:
             -2.0 * 3.14159265358979323846 * kBassCutoffHz / sample_rate);
         double sum_squares = 0.0;
         double bass_sum_squares = 0.0;
+        std::array<double, 8> band_sum_squares{};
         double peak = 0.0;
         const std::size_t sample_count = frames * channels;
 
@@ -123,6 +141,15 @@ public:
                 double& low_state = bass_filter_state_[channel];
                 low_state = (1.0 - alpha) * raw + alpha * low_state;
                 bass_sum_squares += low_state * low_state;
+
+                for (std::size_t band = 0; band < band_coefficients_.size(); ++band) {
+                    const auto& coeff = band_coefficients_[band];
+                    auto& state = band_filter_state_[band][channel];
+                    const double y = coeff.b0 * raw + state.z1;
+                    state.z1 = coeff.b1 * raw - coeff.a1 * y + state.z2;
+                    state.z2 = coeff.b2 * raw - coeff.a2 * y;
+                    band_sum_squares[band] += y * y;
+                }
             }
         }
 
@@ -138,9 +165,14 @@ public:
         const float bass_rms_db = to_db(bass_mean_square);
         const float peak_db = peak > 1.0e-12
             ? static_cast<float>(20.0 * std::log10(peak)) : -120.0f;
+        std::array<float, 8> band_rms_db{};
+        for (std::size_t band = 0; band < band_rms_db.size(); ++band)
+            band_rms_db[band] = to_db(band_sum_squares[band] /
+                                      static_cast<double>(sample_count));
 
-        analyzer_.add_block(rms_db, peak_db, bass_rms_db, duration,
-                            transition, transition_confidence);
+        analyzer_.add_spectral_block(rms_db, peak_db, bass_rms_db,
+                                     band_rms_db, duration,
+                                     transition, transition_confidence);
         processed_duration_seconds_ += duration;
         return true;
     }
@@ -186,6 +218,10 @@ private:
     AdaptiveTrackAnalyzer analyzer_{};
     TrackIntelligenceReport intelligence_{};
     std::array<double, 8> bass_filter_state_{};
+    struct BiquadState { double z1 = 0.0, z2 = 0.0; };
+    struct BiquadCoefficients { double b0=0.0, b1=0.0, b2=0.0, a1=0.0, a2=0.0; };
+    std::array<std::array<BiquadState, 8>, 8> band_filter_state_{};
+    std::array<BiquadCoefficients, 8> band_coefficients_{};
     double filter_sample_rate_ = 0.0;
     TrackScanState state_ = TrackScanState::Idle;
     double expected_duration_seconds_ = 0.0;

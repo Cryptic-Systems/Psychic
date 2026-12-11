@@ -132,3 +132,36 @@ The dedicated `track_intelligence_tests` target checks loud/steady and quiet/dyn
 The current confidence ramps are explicit engineering heuristics, not learned probabilities. A calibration regression target probes threshold, midpoint, and saturation behaviour for loudness consistency, dynamic range, bass prominence, crest density, section variability, and quiet level. These tests guard intended monotonic response and make future threshold changes reviewable. They do not establish perceptual accuracy or replace listening validation on a representative licensed programme set.
 
 Before classification, the report validates profile duration, active/silence/transition time, finite metric values, expected metric ranges, and loudness percentile ordering. Malformed or non-finite summaries fail closed as insufficient data rather than producing misleading high-confidence findings. This also protects future callers that may construct summaries independently of the current analyzer.
+
+
+## Stage 1: expanded spectral source analysis
+
+The incremental host-side PCM scanner now measures eight overlapping, log-spaced
+band-pass regions centered at 50, 100, 200, 400, 800, 1600, 3200, and 6400 Hz.
+Each band is accumulated as time-weighted energy and reported as RMS dBFS and
+prominence relative to the track's integrated RMS. A spectral-confidence value
+reports the fraction of active programme time for which spectral measurements
+were actually collected. The filters are fixed-state biquads, reset on scan
+restart or sample-rate change; no PCM is retained and no spectral work enters
+the real-time callback. This is source characterization only: it does not
+generate EQ targets, boost bands, or alter playback.
+
+The eight bands are intentionally broad diagnostic regions, not a claim of
+perceptually isolated frequency bands. Device capability and acoustic response
+are separate playback-system inputs and must not be inferred from source
+spectrum. Stage 1 validation includes distinct low- and high-frequency test
+tones, finite outputs, and complete spectral coverage. Further work will add
+transient-specific spectral measures, track-level peak-safety budgeting, and
+calibration-aware interpretation before any adaptive EQ decisions are enabled.
+
+
+### Per-track peak-safety estimate
+
+The whole-track summary also reports the sample-peak reduction required to
+bring the measured track peak to a conservative -1 dBFS reference:
+`required_sample_peak_reduction_db = max(0, sample_peak_db - (-1 dBFS))`.
+This is a track-level planning/diagnostic value, not a limiter command and not
+yet a true-peak guarantee. It gives the host a concrete dB estimate even when
+the creative limiter is disabled; later safety work will add oversampled
+true-peak estimation, a configurable safety ceiling, and a coordinated playback
+gain policy. No audio is attenuated by the scan itself.

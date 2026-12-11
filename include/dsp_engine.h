@@ -114,6 +114,23 @@ typedef struct {
     float confidence;
 } DspListenerPreferenceFeedback;
 
+/** Host-side measurement input for one acoustic calibration sweep. */
+#define DSP_ACOUSTIC_CALIBRATION_BAND_COUNT 8
+typedef struct DspAcousticCalibrationSession DspAcousticCalibrationSession;
+typedef struct {
+    float measured_band_db[DSP_ACOUSTIC_CALIBRATION_BAND_COUNT];
+    float confidence;
+} DspAcousticCalibrationMeasurement;
+
+/** Serializable measurement-derived correction profile. */
+typedef struct {
+    float correction_db[DSP_ACOUSTIC_CALIBRATION_BAND_COUNT];
+    float confidence;
+    uint32_t measurement_count;
+    uint64_t route_identity;
+    int valid;
+} DspDeviceAcousticCalibration;
+
 typedef struct {
     float sample_rate;
     int channels;
@@ -406,6 +423,25 @@ DSP_API DspError dsp_listener_preference_validate(
     const DspListenerPreferenceProfile* profile);
 DSP_API void dsp_listener_preference_reset(
     DspListenerPreferenceProfile* profile);
+
+/**
+ * Host/control-thread acoustic calibration session. Requires at least three
+ * consistent eight-band sweeps. No microphone I/O or audio callback work.
+ */
+DSP_API DspAcousticCalibrationSession* dsp_acoustic_calibration_create(void);
+DSP_API void dsp_acoustic_calibration_destroy(DspAcousticCalibrationSession* session);
+DSP_API DspError dsp_acoustic_calibration_reset(DspAcousticCalibrationSession* session);
+DSP_API DspError dsp_acoustic_calibration_add_measurement(
+    DspAcousticCalibrationSession* session,
+    const DspAcousticCalibrationMeasurement* measurement);
+DSP_API DspError dsp_acoustic_calibration_finalize(
+    const DspAcousticCalibrationSession* session,
+    const float target_band_db[DSP_ACOUSTIC_CALIBRATION_BAND_COUNT],
+    uint64_t route_identity,
+    DspDeviceAcousticCalibration* out);
+DSP_API DspError dsp_device_acoustic_calibration_validate(
+    const DspDeviceAcousticCalibration* calibration,
+    uint64_t current_route_identity);
 
 /* ---------- Extended intelligence (v0.6) ---------- */
 

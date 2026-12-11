@@ -34,6 +34,9 @@ struct TrackAnalysisSummary {
     float true_peak_db = -120.f;
     float true_peak_safety_ceiling_db = -1.f;
     float required_true_peak_reduction_db = 0.f;
+    // Confidence is zero for measurement-only callers using sample-peak fallback.
+    // PCM cubic interpolation is useful but remains an approximation.
+    float true_peak_confidence = 0.f;
     float required_output_reduction_db = 0.f;
     float mean_crest_db = 0.f;
     float max_crest_db = 0.f;
@@ -65,6 +68,7 @@ public:
         spectral_seconds_ = 0.0;
         sample_peak_db_ = -120.f;
         true_peak_db_ = -120.f;
+        true_peak_measured_ = false;
         max_crest_db_ = 0.f;
         rising_seconds_ = falling_seconds_ = transition_seconds_ = 0.0;
     }
@@ -135,6 +139,7 @@ public:
         const float db = static_cast<float>(20.0 * std::log10(bounded));
         true_peak_db_ = std::max(true_peak_db_,
             std::max(-120.f, std::min(24.f, db)));
+        true_peak_measured_ = true;
     }
 
     TrackAnalysisSummary summary() const noexcept {
@@ -148,6 +153,7 @@ public:
         out.true_peak_db = true_peak_db_;
         out.required_true_peak_reduction_db = std::max(0.f,
             out.true_peak_db - out.true_peak_safety_ceiling_db);
+        out.true_peak_confidence = true_peak_measured_ ? 0.80f : 0.f;
         out.required_output_reduction_db = std::max(
             out.required_sample_peak_reduction_db,
             out.required_true_peak_reduction_db);
@@ -239,6 +245,7 @@ private:
     double high_crest_seconds_ = 0.0;
     float sample_peak_db_ = -120.f;
     float true_peak_db_ = -120.f;
+    bool true_peak_measured_ = false;
     float max_crest_db_ = 0.f;
     double rising_seconds_ = 0.0;
     double falling_seconds_ = 0.0;

@@ -102,7 +102,38 @@ int main() {
         high_result.analysis.required_sample_peak_reduction_db < 2.5f ||
         high_result.analysis.required_sample_peak_reduction_db > 2.7f)
         return 52;
+    if (high_result.analysis.true_peak_db + 1.0e-4f <
+        high_result.analysis.sample_peak_db ||
+        high_result.analysis.required_true_peak_reduction_db + 1.0e-4f <
+        high_result.analysis.required_sample_peak_reduction_db ||
+        high_result.analysis.required_output_reduction_db + 1.0e-4f <
+        high_result.analysis.required_true_peak_reduction_db)
+        return 59;
     if (!scan.finalize()) return 51;
+
+    // A phase-offset 8 kHz sine has inter-sample peaks above its sampled
+    // maximum. Split the stream to verify history crosses decoder blocks.
+    std::vector<float> intersample_tone(frames * 2);
+    for (std::size_t i = 0; i < frames; ++i) {
+        const float sample = 1.2f * std::sin(
+            2.0 * 3.14159265358979323846 * 8000.0 *
+            static_cast<double>(i) / 48000.0);
+        intersample_tone[i * 2] = sample;
+        intersample_tone[i * 2 + 1] = sample;
+    }
+    if (!scan.begin(1.0)) return 60;
+    if (!scan.add_audio_block(intersample_tone.data(), frames / 2, 2, 48000.0))
+        return 61;
+    if (!scan.add_audio_block(intersample_tone.data() + frames, frames / 2, 2, 48000.0))
+        return 62;
+    const auto intersample_result = scan.snapshot();
+    if (intersample_result.analysis.true_peak_db <
+        intersample_result.analysis.sample_peak_db + 0.5f)
+        return 63;
+    if (intersample_result.analysis.required_true_peak_reduction_db <=
+        intersample_result.analysis.required_sample_peak_reduction_db)
+        return 64;
+    if (!scan.finalize()) return 65;
 
     if (!scan.begin()) return 35;
     if (scan.add_audio_block(nullptr, frames, 2, 48000.0)) return 36;

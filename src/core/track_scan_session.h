@@ -58,6 +58,8 @@ public:
         if (state_ == TrackScanState::Scanning) return false;
         analyzer_.reset();
         bass_filter_state_.fill(0.0);
+        for (auto& history : true_peak_history_) history.fill(0.0);
+        true_peak_history_count_.fill(0);
         for (auto& band : band_filter_state_)
             for (auto& channel : band) channel = BiquadState{};
         filter_sample_rate_ = 0.0;
@@ -101,8 +103,11 @@ public:
         if (state_ != TrackScanState::Scanning) return false;
 
         // Reset filter history if the host changes stream sample rate.
-        if (filter_sample_rate_ != sample_rate) {
+        if (filter_sample_rate_ != sample_rate || filter_channels_ != channels) {
             bass_filter_state_.fill(0.0);
+            for (auto& history : true_peak_history_) history.fill(0.0);
+            true_peak_history_count_.fill(0);
+            filter_channels_ = channels;
             for (auto& band : band_filter_state_)
                 for (auto& channel : band) channel = BiquadState{};
             static constexpr double centers[8] =
@@ -127,6 +132,7 @@ public:
         double bass_sum_squares = 0.0;
         std::array<double, 8> band_sum_squares{};
         double peak = 0.0;
+        double true_peak = 0.0;
         const std::size_t sample_count = frames * channels;
 
         for (std::size_t frame = 0; frame < frames; ++frame) {
@@ -136,6 +142,31 @@ public:
                     ? static_cast<double>(interleaved[index]) : 0.0;
                 const double magnitude = std::fabs(raw);
                 peak = std::max(peak, magnitude);
+                true_peak = std::max(true_peak, magnitude);
+                auto& history = true_peak_history_[channel];
+                auto& history_count = true_peak_history_count_[channel];
+                if (history_count >= 3) {
+                    // Four-point Catmull-Rom interpolation estimates the
+                    // interval between history[1] and history[2]. Sampling
+                    // four interior phases catches inter-sample overshoot;
+                    // history persists across host block boundaries.
+                    const double p0 = history[0], p1 = history[1];
+                    const double p2 = history[2], p3 = raw;
+                    for (int phase = 0; phase <= 4; ++phase) {
+                        const double t = static_cast<double>(phase) * 0.25;
+                        const double t2 = t * t, t3 = t2 * t;
+                        const double y = 0.5 * (
+                            (2.0 * p1) + (-p0 + p2) * t +
+                            (2.0*p0 - 5.0*p1 + 4.0*p2 - p3) * t2 +
+                            (-p0 + 3.0*p1 - 3.0*p2 + p3) * t3);
+                        true_peak = std::max(true_peak, std::fabs(y));
+                    }
+                    history[0] = history[1];
+                    history[1] = history[2];
+                    history[2] = raw;
+                } else {
+                    history[history_count++] = raw;
+                }
                 sum_squares += raw * raw;
 
                 double& low_state = bass_filter_state_[channel];
@@ -173,6 +204,7 @@ public:
         analyzer_.add_spectral_block(rms_db, peak_db, bass_rms_db,
                                      band_rms_db, duration,
                                      transition, transition_confidence);
+        analyzer_.add_true_peak_linear(true_peak);
         processed_duration_seconds_ += duration;
         return true;
     }
@@ -218,11 +250,14 @@ private:
     AdaptiveTrackAnalyzer analyzer_{};
     TrackIntelligenceReport intelligence_{};
     std::array<double, 8> bass_filter_state_{};
+    std::array<std::array<double, 3>, 8> true_peak_history_{};
+    std::array<uint8_t, 8> true_peak_history_count_{};
     struct BiquadState { double z1 = 0.0, z2 = 0.0; };
     struct BiquadCoefficients { double b0=0.0, b1=0.0, b2=0.0, a1=0.0, a2=0.0; };
     std::array<std::array<BiquadState, 8>, 8> band_filter_state_{};
     std::array<BiquadCoefficients, 8> band_coefficients_{};
     double filter_sample_rate_ = 0.0;
+    uint32_t filter_channels_ = 0;
     TrackScanState state_ = TrackScanState::Idle;
     double expected_duration_seconds_ = 0.0;
     double processed_duration_seconds_ = 0.0;

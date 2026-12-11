@@ -214,3 +214,14 @@ if(WIN32 AND TARGET dsp_engine)
     )
 endif()
 add_test(NAME safety_guard_tests COMMAND safety_guard_tests)
+
+
+# Shared, safety-first headroom allocation across independent enhancement stages.
+add_executable(adaptive_headroom_budget_tests adaptive_headroom_budget_tests.cpp)
+target_include_directories(adaptive_headroom_budget_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(adaptive_headroom_budget_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(adaptive_headroom_budget_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME adaptive_headroom_budget_tests COMMAND adaptive_headroom_budget_tests)

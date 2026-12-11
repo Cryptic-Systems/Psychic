@@ -29,6 +29,12 @@ struct TrackAnalysisSummary {
     float sample_peak_db = -120.f;
     float sample_peak_safety_ceiling_db = -1.f;
     float required_sample_peak_reduction_db = 0.f;
+    // Whole-track cubic inter-sample estimate. Precomputed-measurement callers
+    // conservatively fall back to sample peak until true-peak data is supplied.
+    float true_peak_db = -120.f;
+    float true_peak_safety_ceiling_db = -1.f;
+    float required_true_peak_reduction_db = 0.f;
+    float required_output_reduction_db = 0.f;
     float mean_crest_db = 0.f;
     float max_crest_db = 0.f;
     float crest_p90_db = 0.f;
@@ -58,6 +64,7 @@ public:
         band_energy_.fill(0.0);
         spectral_seconds_ = 0.0;
         sample_peak_db_ = -120.f;
+        true_peak_db_ = -120.f;
         max_crest_db_ = 0.f;
         rising_seconds_ = falling_seconds_ = transition_seconds_ = 0.0;
     }
@@ -76,6 +83,7 @@ public:
 
         duration_seconds_ += duration_seconds;
         sample_peak_db_ = std::max(sample_peak_db_, safe_peak);
+        true_peak_db_ = std::max(true_peak_db_, safe_peak); // safe fallback
         if (safe_rms <= kSilenceThresholdDb) {
             silence_seconds_ += duration_seconds;
         } else {
@@ -121,6 +129,14 @@ public:
         }
     }
 
+    void add_true_peak_linear(double peak) noexcept {
+        if (!std::isfinite(peak) || peak < 0.0) return;
+        const double bounded = std::max(1.0e-12, peak);
+        const float db = static_cast<float>(20.0 * std::log10(bounded));
+        true_peak_db_ = std::max(true_peak_db_,
+            std::max(-120.f, std::min(24.f, db)));
+    }
+
     TrackAnalysisSummary summary() const noexcept {
         TrackAnalysisSummary out{};
         out.duration_seconds = duration_seconds_;
@@ -129,6 +145,12 @@ public:
         out.sample_peak_db = sample_peak_db_;
         out.required_sample_peak_reduction_db = std::max(0.f,
             out.sample_peak_db - out.sample_peak_safety_ceiling_db);
+        out.true_peak_db = true_peak_db_;
+        out.required_true_peak_reduction_db = std::max(0.f,
+            out.true_peak_db - out.true_peak_safety_ceiling_db);
+        out.required_output_reduction_db = std::max(
+            out.required_sample_peak_reduction_db,
+            out.required_true_peak_reduction_db);
         out.max_crest_db = max_crest_db_;
         out.crest_p90_db = crest_percentile(0.90);
         out.high_crest_seconds_ratio = active_seconds_ > 0.0
@@ -216,6 +238,7 @@ private:
     double spectral_seconds_ = 0.0;
     double high_crest_seconds_ = 0.0;
     float sample_peak_db_ = -120.f;
+    float true_peak_db_ = -120.f;
     float max_crest_db_ = 0.f;
     double rising_seconds_ = 0.0;
     double falling_seconds_ = 0.0;

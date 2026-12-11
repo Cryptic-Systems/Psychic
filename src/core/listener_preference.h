@@ -61,8 +61,8 @@ public:
     }
 private:
     static bool finite_range(float v, float lo, float hi) noexcept {
-        uint32_t bits = 0;
-        std::memcpy(&bits, &v, sizeof(bits));
+        volatile uint32_t bits = 0;
+        std::memcpy(const_cast<uint32_t*>(&bits), &v, sizeof(bits));
         if ((bits & 0x7f800000u) == 0x7f800000u) return false;
         return v >= lo && v <= hi;
     }

@@ -278,6 +278,137 @@ class DspBackend {
   }
 }
 
+/// A measurement-derived eight-band acoustic correction profile.
+class AcousticCalibrationProfile {
+  final List<double> correctionDb;
+  final double confidence;
+  final int measurementCount;
+  final int routeIdentity;
+
+  const AcousticCalibrationProfile({
+    required this.correctionDb,
+    required this.confidence,
+    required this.measurementCount,
+    required this.routeIdentity,
+  });
+}
+
+/// Fixed-capacity host-side acoustic calibration session.
+///
+/// Add at least three consistent eight-band sweeps, then finalize against a
+/// target response and the stable identity of the output route being measured.
+/// Microphone capture and microphone-response correction remain host duties.
+class DspAcousticCalibrationSession {
+  DspAcousticCalibrationSession._(this._bindings, this._handle);
+
+  static const int bandCount = 8;
+  final DspEngineBindings _bindings;
+  final Pointer<DspAcousticCalibrationSessionNative> _handle;
+  bool _disposed = false;
+
+  static DspAcousticCalibrationSession create({DynamicLibrary? lib}) {
+    final bindings = DspEngineBindings(lib ?? DspEngineBindings.openLib());
+    final handle = bindings.dsp_acoustic_calibration_create();
+    if (handle == nullptr) {
+      throw DspException('dsp_acoustic_calibration_create failed');
+    }
+    return DspAcousticCalibrationSession._(bindings, handle);
+  }
+
+  void addMeasurement(
+    List<double> measuredBandDb, {
+    required double confidence,
+  }) {
+    _ensure();
+    if (measuredBandDb.length != bandCount) {
+      throw ArgumentError.value(measuredBandDb.length, 'measuredBandDb',
+          'Exactly $bandCount band measurements are required');
+    }
+    final native = calloc<DspAcousticCalibrationMeasurementNative>();
+    try {
+      for (var i = 0; i < bandCount; i++) {
+        native.ref.measured_band_db[i] = measuredBandDb[i];
+      }
+      native.ref.confidence = confidence;
+      _check(_bindings.dsp_acoustic_calibration_add_measurement(_handle, native));
+    } finally {
+      calloc.free(native);
+    }
+  }
+
+  AcousticCalibrationProfile finalize({
+    required List<double> targetBandDb,
+    required int routeIdentity,
+  }) {
+    _ensure();
+    if (targetBandDb.length != bandCount) {
+      throw ArgumentError.value(targetBandDb.length, 'targetBandDb',
+          'Exactly $bandCount target values are required');
+    }
+    final target = calloc<Float>(bandCount);
+    final output = calloc<DspDeviceAcousticCalibrationNative>();
+    try {
+      for (var i = 0; i < bandCount; i++) {
+        target[i] = targetBandDb[i];
+      }
+      _check(_bindings.dsp_acoustic_calibration_finalize(
+          _handle, target, routeIdentity, output));
+      return AcousticCalibrationProfile(
+        correctionDb: List<double>.generate(
+            bandCount, (i) => output.ref.correction_db[i]),
+        confidence: output.ref.confidence,
+        measurementCount: output.ref.measurement_count,
+        routeIdentity: output.ref.route_identity,
+      );
+    } finally {
+      calloc.free(target);
+      calloc.free(output);
+    }
+  }
+
+  bool validateProfile(
+    AcousticCalibrationProfile profile, {
+    required int currentRouteIdentity,
+  }) {
+    _ensure();
+    if (profile.correctionDb.length != bandCount) return false;
+    final native = calloc<DspDeviceAcousticCalibrationNative>();
+    try {
+      for (var i = 0; i < bandCount; i++) {
+        native.ref.correction_db[i] = profile.correctionDb[i];
+      }
+      native.ref.confidence = profile.confidence;
+      native.ref.measurement_count = profile.measurementCount;
+      native.ref.route_identity = profile.routeIdentity;
+      native.ref.valid = 1;
+      return _bindings.dsp_device_acoustic_calibration_validate(
+              native, currentRouteIdentity) ==
+          0;
+    } finally {
+      calloc.free(native);
+    }
+  }
+
+  void reset() {
+    _ensure();
+    _check(_bindings.dsp_acoustic_calibration_reset(_handle));
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _bindings.dsp_acoustic_calibration_destroy(_handle);
+    _disposed = true;
+  }
+
+  void _ensure() {
+    if (_disposed) throw StateError('DspAcousticCalibrationSession disposed');
+  }
+
+  void _check(int code) {
+    if (code != 0) throw DspException('Acoustic calibration error $code');
+  }
+}
+
 enum DitherMode { none, tpdf, shaped }
 
 enum SrcQuality { none, linear, cubic, hq }

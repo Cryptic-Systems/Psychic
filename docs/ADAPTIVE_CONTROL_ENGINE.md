@@ -153,3 +153,15 @@ spectrum. Stage 1 validation includes distinct low- and high-frequency test
 tones, finite outputs, and complete spectral coverage. Further work will add
 transient-specific spectral measures, track-level peak-safety budgeting, and
 calibration-aware interpretation before any adaptive EQ decisions are enabled.
+
+
+### Per-track peak-safety estimate
+
+The whole-track summary also reports the sample-peak reduction required to
+bring the measured track peak to a conservative -1 dBFS reference:
+`required_sample_peak_reduction_db = max(0, sample_peak_db - (-1 dBFS))`.
+This is a track-level planning/diagnostic value, not a limiter command and not
+yet a true-peak guarantee. It gives the host a concrete dB estimate even when
+the creative limiter is disabled; later safety work will add oversampled
+true-peak estimation, a configurable safety ceiling, and a coordinated playback
+gain policy. No audio is attenuated by the scan itself.

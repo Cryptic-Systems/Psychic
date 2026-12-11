@@ -36,6 +36,7 @@ final class DspAcousticCalibrationMeasurementNative extends Struct {
   @Array(8)
   external Array<Float> measured_band_db;
   @Float() external double confidence;
+  @Uint64() external int route_identity;
 }
 
 final class DspDeviceAcousticCalibrationNative extends Struct {

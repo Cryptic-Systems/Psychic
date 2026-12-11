@@ -93,12 +93,18 @@ public:
         const bool preferences_valid = ListenerPreferenceLearner::valid(request.listener_preferences);
         if (!preferences_valid) out.status |= kAdaptiveEqPreferenceRejected;
 
+        const bool calibration_route_matches =
+            request.device.route_identity != 0 &&
+            request.device.calibration_route_identity != 0 &&
+            request.device.route_identity == request.device.calibration_route_identity;
         const bool calibrated = request.device.acoustically_calibrated &&
+            calibration_route_matches &&
             std::isfinite(request.device.calibration_confidence) &&
             request.device.calibration_confidence >= 0.5f &&
             request.device.calibration_confidence <= 1.f &&
             valid_corrections(request.device.acoustic_correction_db);
-        if (request.device.acoustically_calibrated && !calibrated)
+        if ((request.device.acoustically_calibrated && !calibrated) ||
+            request.device.calibration_rejected)
             out.status |= kAdaptiveEqCalibrationRejected;
 
         if (request.device.kind == OutputDeviceKind::Unknown)

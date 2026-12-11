@@ -53,19 +53,40 @@ invalidation; Psychic does not persist or infer route identities.
 - Manual EQ, the C ABI, Flutter package name, native library name, and backend
   lifecycle remain unchanged.
 
-## Host workflow
+## Host API and workflow
+
+The host can use the additive public C ABI without depending on Psychic's
+internal C++ headers:
+
+- Create and destroy a `DspAcousticCalibrationSession` with
+  `dsp_acoustic_calibration_create/destroy`.
+- Submit each `DspAcousticCalibrationMeasurement` with
+  `dsp_acoustic_calibration_add_measurement`.
+- Finalize into a serializable `DspDeviceAcousticCalibration` with
+  `dsp_acoustic_calibration_finalize`.
+- Before reuse, call
+  `dsp_device_acoustic_calibration_validate` with the currently selected
+  route identity. A different or zero route identity fails closed.
+
+The Flutter package exposes the same workflow through
+`DspAcousticCalibrationSession`, `addMeasurement`, `finalize`,
+`validateProfile`, and `reset`.
 
 1. Ask the user to select the output route or confirm the detected route.
 2. Capture several repeatable sweeps with a supported measurement microphone.
 3. Apply microphone correction and normalize measurements to the chosen target
    response in the host.
-4. Feed each eight-band response and its quality confidence to
-   `AcousticCalibrationSession::add_measurement`.
+4. Submit each eight-band response and its quality confidence to the session.
 5. Finalize only after at least three consistent measurements.
-6. Store the resulting POD profile in the host, keyed by output-route identity,
-   and pass it through the existing `OutputDeviceRequest::calibration` field.
+6. Store the resulting profile in the host, keyed by output-route identity,
+   and validate that identity before reuse.
 7. On route change, microphone change, or failed verification, invalidate or
    repeat calibration rather than silently reusing stale measurements.
+
+The C ABI addition is host-side measurement transport and validation only. It
+does not capture microphone audio, persist profiles, or run calibration work
+in the DSP callback. Existing C ABI symbols and struct layouts are unchanged;
+the new functions and types are additive.
 
 ## Validation
 

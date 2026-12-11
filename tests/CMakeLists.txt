@@ -278,7 +278,7 @@ endif()
 add_test(NAME acoustic_calibration_c_api_tests COMMAND acoustic_calibration_c_api_tests)
 
 
-// Public C ABI for host-owned whole-track scan sessions and completed reports.
+# Public C ABI for host-owned whole-track scan sessions and completed reports.
 add_executable(track_scan_c_api_tests track_scan_c_api_tests.cpp)
 target_include_directories(track_scan_c_api_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(track_scan_c_api_tests PRIVATE dsp_engine)

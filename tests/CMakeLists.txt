@@ -175,3 +175,23 @@ else()
     target_compile_options(adaptive_eq_planner_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME adaptive_eq_planner_tests COMMAND adaptive_eq_planner_tests)
+
+# Verify the independent adaptive EQ stage composes after user EQ without
+# overwriting the user's settings or requiring changes to the legacy EQ API.
+add_executable(adaptive_eq_processing_tests adaptive_eq_processing_tests.cpp)
+target_include_directories(adaptive_eq_processing_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(adaptive_eq_processing_tests PRIVATE dsp_engine)
+if(MSVC)
+    target_compile_options(adaptive_eq_processing_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(adaptive_eq_processing_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET adaptive_eq_processing_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:adaptive_eq_processing_tests>
+        COMMENT "Copy dsp_engine.dll next to adaptive EQ processing tests"
+    )
+endif()
+add_test(NAME adaptive_eq_processing_tests COMMAND adaptive_eq_processing_tests)

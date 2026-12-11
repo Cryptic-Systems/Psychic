@@ -29,7 +29,7 @@ struct HeadroomAllocation {
     float remaining_db = 0.f;
     float total_granted_db = 0.f;
 };
-class AdaptiveHeadroomBudget {
+class UnifiedHeadroomAllocator {
 public:
     static HeadroomAllocation allocate(const HeadroomDemand& d) noexcept {
         HeadroomAllocation out{};

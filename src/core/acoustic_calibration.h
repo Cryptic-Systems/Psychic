@@ -54,8 +54,11 @@ public:
     std::size_t measurement_count() const noexcept { return count_; }
 
     bool finalize(const std::array<float, kBandCount>& target_band_db,
+                  uint64_t route_identity,
                   DeviceAcousticCalibration& output) const noexcept {
-        if (count_ < kMinimumMeasurements) return false;
+        // A calibration without a stable route identity cannot be safely
+        // associated with the output on which it was measured.
+        if (count_ < kMinimumMeasurements || route_identity == 0) return false;
         for (float value : target_band_db) {
             if (!std::isfinite(value) || value < -120.f || value > 24.f)
                 return false;
@@ -83,6 +86,7 @@ public:
         }
 
         candidate.measurement_count = static_cast<uint32_t>(count_);
+        candidate.route_identity = route_identity;
         candidate.confidence = clamp01(
             (confidence_sum_ / static_cast<float>(count_)) *
             (consistency_sum / static_cast<float>(kBandCount)));

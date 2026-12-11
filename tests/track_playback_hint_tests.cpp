@@ -30,6 +30,8 @@ int main() {
     if (std::fabs(hint.analysis.bass_energy_db + 22.f) > 1e-5f) { std::fprintf(stderr, "track_playback_hint_tests failure at check 2\n"); return 2; }
     if (std::fabs(hint.analysis.crest_db - 11.5f) > 1e-5f) { std::fprintf(stderr, "track_playback_hint_tests failure at check 3\n"); return 3; }
     if (hint.max_safe_bass_db != 24.f) { std::fprintf(stderr, "track_playback_hint_tests failure at check 4\n"); return 4; }
+    if (std::fabs(hint.required_peak_reduction_db - 3.f) > 1e-5f ||
+        hint.peak_hint_confidence != 1.f) return 22;
 
     // The adapter cannot promote partial or insufficient scans to hints.
     scan.state = TrackScanState::Scanning;

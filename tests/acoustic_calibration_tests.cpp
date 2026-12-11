@@ -18,6 +18,7 @@ int main() {
 
     AcousticCalibrationMeasurement m{};
     m.confidence = 0.9f;
+    m.route_identity = 0xA11CEu;
     m.measured_band_db = {{-4.f,-3.f,-2.f,-1.f,1.f,2.f,3.f,4.f}};
     assert(session.add_measurement(m));
     assert(!session.finalize(target, 0xA11CEu, output));
@@ -39,6 +40,7 @@ int main() {
     AcousticCalibrationSession integrated_session{};
     AcousticCalibrationMeasurement integrated_measurement{};
     integrated_measurement.confidence = 0.9f;
+    integrated_measurement.route_identity = 0xCA11B4u;
     integrated_measurement.measured_band_db.fill(-2.f);
     assert(integrated_session.add_measurement(integrated_measurement));
     assert(integrated_session.add_measurement(integrated_measurement));
@@ -95,9 +97,11 @@ int main() {
     AcousticCalibrationSession inconsistent{};
     AcousticCalibrationMeasurement low{}, high{};
     low.confidence = high.confidence = 0.8f;
+    low.route_identity = high.route_identity = 0xA11CEu;
     low.measured_band_db.fill(-20.f);
     AcousticCalibrationMeasurement middle{};
     middle.confidence = 0.8f;
+    middle.route_identity = 0xA11CEu;
     middle.measured_band_db.fill(-10.f);
     high.measured_band_db.fill(0.f);
     assert(inconsistent.add_measurement(low));
@@ -124,10 +128,23 @@ int main() {
     AcousticCalibrationSession capacity{};
     AcousticCalibrationMeasurement stable{};
     stable.confidence = 0.9f;
+    stable.route_identity = 0xA11CEu;
     for (std::size_t i = 0; i < AcousticCalibrationSession::kMaximumMeasurements; ++i)
         assert(capacity.add_measurement(stable));
     assert(capacity.measurement_count() == AcousticCalibrationSession::kMaximumMeasurements);
     assert(!capacity.add_measurement(stable));
+
+    // A route switch invalidates the current sweep sequence.
+    AcousticCalibrationSession route_bound{};
+    auto first_route = stable;
+    first_route.route_identity = 0x111u;
+    auto second_route = stable;
+    second_route.route_identity = 0x222u;
+    assert(route_bound.add_measurement(first_route));
+    assert(!route_bound.add_measurement(second_route));
+    assert(!route_bound.finalize(target, 0x222u, output));
+    route_bound.reset();
+    assert(route_bound.add_measurement(second_route));
     assert(capacity.measurement_count() == AcousticCalibrationSession::kMaximumMeasurements);
     return 0;
 }

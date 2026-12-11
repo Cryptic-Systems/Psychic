@@ -48,7 +48,7 @@ struct AdaptiveEqRequest {
 };
 
 struct AdaptiveEqPlan {
-    static constexpr std::size_t AdaptiveEqPlan::kBandCount = 31;
+    static constexpr std::size_t kBandCount = 31;
     std::array<float, AdaptiveEqPlan::kBandCount> center_hz{};
     std::array<float, AdaptiveEqPlan::kBandCount> gain_db{};
     std::size_t band_count = AdaptiveEqPlan::kBandCount;

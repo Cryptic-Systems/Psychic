@@ -27,6 +27,8 @@ struct TrackAnalysisSummary {
     std::array<float, 8> band_prominence_db{};
     float spectral_confidence = 0.f;
     float sample_peak_db = -120.f;
+    float sample_peak_safety_ceiling_db = -1.f;
+    float required_sample_peak_reduction_db = 0.f;
     float mean_crest_db = 0.f;
     float max_crest_db = 0.f;
     float crest_p90_db = 0.f;
@@ -125,6 +127,8 @@ public:
         out.active_seconds = active_seconds_;
         out.silence_seconds = silence_seconds_;
         out.sample_peak_db = sample_peak_db_;
+        out.required_sample_peak_reduction_db = std::max(0.f,
+            out.sample_peak_db - out.sample_peak_safety_ceiling_db);
         out.max_crest_db = max_crest_db_;
         out.crest_p90_db = crest_percentile(0.90);
         out.high_crest_seconds_ratio = active_seconds_ > 0.0

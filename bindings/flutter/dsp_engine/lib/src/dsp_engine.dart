@@ -537,7 +537,7 @@ class DspTrackScanSession {
     try {
       _check(_bindings.dsp_track_scan_get_snapshot(_handle, native));
       final s = native.ref;
-      final stateIndex = s.state.clamp(0, TrackScanState.values.length - 1);
+      final stateIndex = s.state.clamp(0, TrackScanState.values.length - 1).toInt();
       final a = s.analysis;
       final report = s.intelligence;
       final findings = <TrackScanFinding>[];

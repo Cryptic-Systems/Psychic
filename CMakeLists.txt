@@ -86,6 +86,16 @@ set(DSP_LIB_SOURCES
     src/realtime/thread_priority.cpp
 )
 
+# Track-scan input validation relies on IEEE non-finite checks. Keep this
+# host-facing adapter precise even when the DSP hot path uses fast-math flags.
+if(MSVC)
+    set_source_files_properties(src/core/track_scan_c_api.cpp
+        PROPERTIES COMPILE_OPTIONS "/fp:precise")
+else()
+    set_source_files_properties(src/core/track_scan_c_api.cpp
+        PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
+endif()
+
 function(configure_dsp_target target_name)
     if(UNIX AND NOT ANDROID)
         find_package(Threads QUIET)

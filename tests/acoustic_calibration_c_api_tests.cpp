@@ -40,6 +40,10 @@ int main() {
         assert(std::fabs(correction - 2.f) < 0.001f);
 
     assert(dsp_device_acoustic_calibration_validate(&output, 0xA11CEu) == DSP_OK);
+    auto malformed_flag = output;
+    malformed_flag.valid = 2;
+    assert(dsp_device_acoustic_calibration_validate(&malformed_flag, 0xA11CEu)
+           == DSP_ERR_INVALID_ARG);
     assert(dsp_device_acoustic_calibration_validate(&output, 0xBEEFu)
            == DSP_ERR_INVALID_ARG);
     assert(dsp_acoustic_calibration_finalize(session, target, 0xBEEFu, &output)

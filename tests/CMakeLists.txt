@@ -294,3 +294,21 @@ if(WIN32 AND TARGET dsp_engine)
             $<TARGET_FILE_DIR:track_scan_c_api_tests>)
 endif()
 add_test(NAME track_scan_c_api_tests COMMAND track_scan_c_api_tests)
+
+# Advisory plan bridge from a completed whole-track scan to the existing
+# device-aware adaptive EQ planner.
+add_executable(track_scan_eq_plan_c_api_tests track_scan_eq_plan_c_api_tests.cpp)
+target_include_directories(track_scan_eq_plan_c_api_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(track_scan_eq_plan_c_api_tests PRIVATE dsp_engine)
+if(MSVC)
+    target_compile_options(track_scan_eq_plan_c_api_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(track_scan_eq_plan_c_api_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET track_scan_eq_plan_c_api_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:track_scan_eq_plan_c_api_tests>)
+endif()
+add_test(NAME track_scan_eq_plan_c_api_tests COMMAND track_scan_eq_plan_c_api_tests)

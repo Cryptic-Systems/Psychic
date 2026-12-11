@@ -459,6 +459,76 @@ class TrackScanSnapshot {
   });
 }
 
+
+/// Output-route classification used when requesting an adaptive EQ proposal.
+enum OutputDeviceKind {
+  unknown, phoneSpeaker, tabletSpeaker, laptopSpeaker, headphones,
+  wiredHeadphones, bluetoothHeadphones, usbDac, carAudio, homeStereo, custom
+}
+
+/// User-selected shaping mode for an advisory 31-band adaptive EQ plan.
+enum AdaptiveEqMode {
+  balanced, maximumBass, maximumMids, maximumTreble, maximumLoudness, custom
+}
+
+class AdaptiveEqPlanRequest {
+  final OutputDeviceKind deviceKind;
+  final double detectionConfidence;
+  final OutputDeviceKind? manualDeviceKind;
+  final int routeIdentity;
+  final AcousticCalibrationProfile? calibration;
+  final AdaptiveEqMode mode;
+  final double availableHeadroomDb;
+  final double safetyMarginDb;
+  final List<double> customPriority;
+  final double preferenceBassDb;
+  final double preferenceMidsDb;
+  final double preferenceTrebleDb;
+  final double preferenceLoudnessDb;
+  final double preferenceConfidence;
+  final int preferenceObservations;
+  final bool enabled;
+
+  const AdaptiveEqPlanRequest({
+    this.deviceKind = OutputDeviceKind.unknown,
+    this.detectionConfidence = 0,
+    this.manualDeviceKind,
+    this.routeIdentity = 0,
+    this.calibration,
+    this.mode = AdaptiveEqMode.balanced,
+    this.availableHeadroomDb = 0,
+    this.safetyMarginDb = 1,
+    this.customPriority = const [0.5, 0.5, 0.5],
+    this.preferenceBassDb = 0,
+    this.preferenceMidsDb = 0,
+    this.preferenceTrebleDb = 0,
+    this.preferenceLoudnessDb = 0,
+    this.preferenceConfidence = 0,
+    this.preferenceObservations = 0,
+    this.enabled = true,
+  });
+}
+
+class AdaptiveEqPlan {
+  final List<double> centerHz;
+  final List<double> gainDb;
+  final double confidence;
+  final double positiveGainSumDb;
+  final double availableBoostBudgetDb;
+  final int status;
+  final bool valid;
+
+  const AdaptiveEqPlan({
+    required this.centerHz,
+    required this.gainDb,
+    required this.confidence,
+    required this.positiveGainSumDb,
+    required this.availableBoostBudgetDb,
+    required this.status,
+    required this.valid,
+  });
+}
+
 /// Background-only incremental whole-track analysis session.
 ///
 /// The host owns decoding, worker scheduling, file access, and persistence.
@@ -594,6 +664,74 @@ class DspTrackScanSession {
       );
     } finally {
       calloc.free(native);
+    }
+  }
+
+
+  /// Build a host-reviewable adaptive EQ proposal from this completed scan.
+  /// This does not apply or enable EQ; the host must explicitly approve and
+  /// pass the selected gains to DspEngine's adaptive EQ controls.
+  AdaptiveEqPlan buildAdaptiveEqPlan(AdaptiveEqPlanRequest request) {
+    _ensure();
+    if (request.customPriority.length != 3) {
+      throw ArgumentError.value(request.customPriority.length,
+          'customPriority', 'Exactly three priority weights are required');
+    }
+    final nativeRequest = calloc<DspAdaptiveEqRequestNative>();
+    final nativePlan = calloc<DspAdaptiveEqPlanNative>();
+    try {
+      nativeRequest.ref
+        ..detected_device_kind = request.deviceKind.index
+        ..detection_confidence = request.detectionConfidence
+        ..has_manual_override = request.manualDeviceKind == null ? 0 : 1
+        ..manual_device_kind = request.manualDeviceKind?.index ?? 0
+        ..route_identity = request.routeIdentity
+        ..mode = request.mode.index
+        ..available_headroom_db = request.availableHeadroomDb
+        ..safety_margin_db = request.safetyMarginDb
+        ..enabled = request.enabled ? 1 : 0;
+      for (var i = 0; i < 3; i++) {
+        nativeRequest.ref.custom_priority[i] = request.customPriority[i];
+      }
+      final calibration = request.calibration;
+      if (calibration != null) {
+        if (calibration.correctionDb.length != 8) {
+          throw ArgumentError.value(calibration.correctionDb.length,
+              'calibration.correctionDb', 'Exactly eight values are required');
+        }
+        for (var i = 0; i < 8; i++) {
+          nativeRequest.ref.calibration.correction_db[i] =
+              calibration.correctionDb[i];
+        }
+        nativeRequest.ref.calibration
+          ..confidence = calibration.confidence
+          ..measurement_count = calibration.measurementCount
+          ..route_identity = calibration.routeIdentity
+          ..valid = 1;
+      }
+      nativeRequest.ref.listener_preferences
+        ..bass_db = request.preferenceBassDb
+        ..mids_db = request.preferenceMidsDb
+        ..treble_db = request.preferenceTrebleDb
+        ..loudness_db = request.preferenceLoudnessDb
+        ..confidence = request.preferenceConfidence
+        ..observations = request.preferenceObservations;
+      _check(_bindings.dsp_track_scan_build_adaptive_eq_plan(
+          _handle, nativeRequest, nativePlan));
+      final result = nativePlan.ref;
+      final count = result.band_count.clamp(0, 31).toInt();
+      return AdaptiveEqPlan(
+        centerHz: List<double>.generate(count, (i) => result.center_hz[i]),
+        gainDb: List<double>.generate(count, (i) => result.gain_db[i]),
+        confidence: result.confidence,
+        positiveGainSumDb: result.positive_gain_sum_db,
+        availableBoostBudgetDb: result.available_boost_budget_db,
+        status: result.status,
+        valid: result.valid != 0,
+      );
+    } finally {
+      calloc.free(nativeRequest);
+      calloc.free(nativePlan);
     }
   }
 

@@ -112,6 +112,42 @@ final class DspTrackScanSnapshotNative extends Struct {
   external DspTrackIntelligenceReportNative intelligence;
 }
 
+
+final class DspListenerPreferenceProfileNative extends Struct {
+  @Float() external double bass_db;
+  @Float() external double mids_db;
+  @Float() external double treble_db;
+  @Float() external double loudness_db;
+  @Float() external double confidence;
+  @Uint32() external int observations;
+}
+
+final class DspAdaptiveEqRequestNative extends Struct {
+  @Uint32() external int detected_device_kind;
+  @Float() external double detection_confidence;
+  @Int32() external int has_manual_override;
+  @Uint32() external int manual_device_kind;
+  @Uint64() external int route_identity;
+  external DspDeviceAcousticCalibrationNative calibration;
+  @Int32() external int mode;
+  @Float() external double available_headroom_db;
+  @Float() external double safety_margin_db;
+  @Array(3) external Array<Float> custom_priority;
+  external DspListenerPreferenceProfileNative listener_preferences;
+  @Int32() external int enabled;
+}
+
+final class DspAdaptiveEqPlanNative extends Struct {
+  @Array(31) external Array<Float> center_hz;
+  @Array(31) external Array<Float> gain_db;
+  @Uint32() external int band_count;
+  @Float() external double confidence;
+  @Float() external double positive_gain_sum_db;
+  @Float() external double available_boost_budget_db;
+  @Uint32() external int status;
+  @Int32() external int valid;
+}
+
 class DspEngineBindings {
   DspEngineBindings(DynamicLibrary lib) : _lib = lib;
   final DynamicLibrary _lib;
@@ -265,6 +301,14 @@ class DspEngineBindings {
   late final int Function(Pointer<DspTrackScanSessionNative>) dsp_track_scan_cancel =
       _lib.lookupFunction<Int32 Function(Pointer<DspTrackScanSessionNative>),
           int Function(Pointer<DspTrackScanSessionNative>)>('dsp_track_scan_cancel');
+  late final int Function(Pointer<DspTrackScanSessionNative>,
+      Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>)
+      dsp_track_scan_build_adaptive_eq_plan = _lib.lookupFunction<
+          Int32 Function(Pointer<DspTrackScanSessionNative>,
+              Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>),
+          int Function(Pointer<DspTrackScanSessionNative>,
+              Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>)>(
+          'dsp_track_scan_build_adaptive_eq_plan');
   late final int Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>)
       dsp_track_scan_get_snapshot = _lib.lookupFunction<
           Int32 Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>),

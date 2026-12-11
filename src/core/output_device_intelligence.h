@@ -35,6 +35,9 @@ struct DeviceAcousticCalibration {
     std::array<float, 8> correction_db{};
     float confidence = 0.f;
     uint32_t measurement_count = 0;
+    // Opaque host-owned identity for the output route measured. Zero is invalid
+    // for application: it cannot prove that a calibration belongs to a route.
+    uint64_t route_identity = 0;
     bool valid = false;
 };
 
@@ -44,6 +47,8 @@ struct OutputDeviceRequest {
     bool has_manual_override = false;
     OutputDeviceKind manual_kind = OutputDeviceKind::Unknown;
     DeviceAcousticCalibration calibration{};
+    // Stable, opaque identity for the currently selected output route.
+    uint64_t route_identity = 0;
 };
 
 struct OutputDeviceProfile {
@@ -57,6 +62,8 @@ struct OutputDeviceProfile {
     bool acoustically_calibrated = false;
     float calibration_confidence = 0.f;
     std::array<float, 8> acoustic_correction_db{};
+    uint64_t route_identity = 0;
+    bool calibration_rejected = false;
 };
 
 class OutputDeviceIntelligence {
@@ -80,11 +87,21 @@ public:
             out.classification_confidence = 0.f;
         }
         out.manually_selected = manual;
+        out.route_identity = request.route_identity;
 
-        if (valid_calibration(request.calibration)) {
+        const bool calibration_supplied = request.calibration.valid ||
+            request.calibration.measurement_count != 0 ||
+            request.calibration.confidence != 0.f;
+        const bool calibration_matches_route =
+            request.route_identity != 0 &&
+            request.calibration.route_identity == request.route_identity;
+        if (valid_calibration(request.calibration) && calibration_matches_route) {
             out.acoustically_calibrated = true;
             out.calibration_confidence = request.calibration.confidence;
             out.acoustic_correction_db = request.calibration.correction_db;
+        } else if (calibration_supplied) {
+            // Stale, unbound, or malformed calibration is ignored as a whole.
+            out.calibration_rejected = true;
         }
         return out;
     }

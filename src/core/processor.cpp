@@ -2365,7 +2365,7 @@ DspError dsp_device_acoustic_calibration_validate(
     candidate.confidence = calibration->confidence;
     candidate.measurement_count = calibration->measurement_count;
     candidate.route_identity = calibration->route_identity;
-    candidate.valid = calibration->valid != 0;
+    candidate.valid = calibration->valid == 1;
     return dsp::OutputDeviceIntelligence::valid_calibration(candidate) &&
            candidate.route_identity == current_route_identity
         ? DSP_OK : DSP_ERR_INVALID_ARG;

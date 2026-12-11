@@ -411,6 +411,207 @@ class DspAcousticCalibrationSession {
   }
 }
 
+/// State of a host-side whole-track analysis session.
+enum TrackScanState { idle, scanning, completed, cancelled }
+
+class TrackScanFinding {
+  final int trait;
+  final double confidence;
+  final double primaryEvidence;
+  final double secondaryEvidence;
+  const TrackScanFinding(this.trait, this.confidence, this.primaryEvidence,
+      this.secondaryEvidence);
+}
+
+class TrackScanAdvice {
+  final int recommendation;
+  final double confidence;
+  final int supportingTrait;
+  const TrackScanAdvice(this.recommendation, this.confidence,
+      this.supportingTrait);
+}
+
+class TrackScanSnapshot {
+  final TrackScanState state;
+  final double expectedDurationSeconds;
+  final double processedDurationSeconds;
+  final double progress;
+  final bool reportReady;
+  final Map<String, double> metrics;
+  final List<double> bandRmsDb;
+  final List<double> bandProminenceDb;
+  final bool sufficientData;
+  final List<TrackScanFinding> findings;
+  final List<TrackScanAdvice> recommendations;
+
+  const TrackScanSnapshot({
+    required this.state,
+    required this.expectedDurationSeconds,
+    required this.processedDurationSeconds,
+    required this.progress,
+    required this.reportReady,
+    required this.metrics,
+    required this.bandRmsDb,
+    required this.bandProminenceDb,
+    required this.sufficientData,
+    required this.findings,
+    required this.recommendations,
+  });
+}
+
+/// Background-only incremental whole-track analysis session.
+///
+/// The host owns decoding, worker scheduling, file access, and persistence.
+/// Never call this API from an audio callback. PCM blocks are copied to native
+/// memory for the duration of each call and are not retained by Psychic.
+class DspTrackScanSession {
+  DspTrackScanSession._(this._bindings, this._handle);
+
+  final DspEngineBindings _bindings;
+  final Pointer<DspTrackScanSessionNative> _handle;
+  bool _disposed = false;
+
+  static DspTrackScanSession create({DynamicLibrary? lib}) {
+    final bindings = DspEngineBindings(lib ?? DspEngineBindings.openLib());
+    final handle = bindings.dsp_track_scan_create();
+    if (handle == nullptr) {
+      throw DspException('dsp_track_scan_create failed');
+    }
+    return DspTrackScanSession._(bindings, handle);
+  }
+
+  void begin({double expectedDurationSeconds = 0}) {
+    _ensure();
+    _check(_bindings.dsp_track_scan_begin(_handle, expectedDurationSeconds));
+  }
+
+  void addAudioBlock(
+    Float32List interleaved, {
+    required int frames,
+    required int channels,
+    required double sampleRate,
+  }) {
+    _ensure();
+    if (frames <= 0 || channels < 1 || channels > 8 ||
+        interleaved.length < frames * channels) {
+      throw ArgumentError('Invalid interleaved PCM dimensions');
+    }
+    final native = calloc<Float>(frames * channels);
+    try {
+      native.asTypedList(frames * channels).setAll(
+          0, interleaved.take(frames * channels));
+      _check(_bindings.dsp_track_scan_add_audio_block(
+          _handle, native, frames, channels, sampleRate));
+    } finally {
+      calloc.free(native);
+    }
+  }
+
+  void addMeasurements({
+    required double rmsDb,
+    required double peakDb,
+    required double bassRmsDb,
+    required double durationSeconds,
+    int transition = 0,
+    double transitionConfidence = 0,
+  }) {
+    _ensure();
+    _check(_bindings.dsp_track_scan_add_block(
+        _handle, rmsDb, peakDb, bassRmsDb, durationSeconds,
+        transition, transitionConfidence));
+  }
+
+  void finalize() {
+    _ensure();
+    _check(_bindings.dsp_track_scan_finalize(_handle));
+  }
+
+  void cancel() {
+    _ensure();
+    _check(_bindings.dsp_track_scan_cancel(_handle));
+  }
+
+  TrackScanSnapshot get snapshot {
+    _ensure();
+    final native = calloc<DspTrackScanSnapshotNative>();
+    try {
+      _check(_bindings.dsp_track_scan_get_snapshot(_handle, native));
+      final s = native.ref;
+      final stateIndex = s.state.clamp(0, TrackScanState.values.length - 1);
+      final a = s.analysis;
+      final report = s.intelligence;
+      final findings = <TrackScanFinding>[];
+      final findingCount = report.finding_count.clamp(0, 6);
+      for (var i = 0; i < findingCount; i++) {
+        final f = report.findings[i];
+        findings.add(TrackScanFinding(
+            f.trait, f.confidence, f.primary_evidence, f.secondary_evidence));
+      }
+      final advice = <TrackScanAdvice>[];
+      final adviceCount = report.recommendation_count.clamp(0, 6);
+      for (var i = 0; i < adviceCount; i++) {
+        final item = report.recommendations[i];
+        advice.add(TrackScanAdvice(
+            item.recommendation, item.confidence, item.supporting_trait));
+      }
+      return TrackScanSnapshot(
+        state: TrackScanState.values[stateIndex],
+        expectedDurationSeconds: s.expected_duration_seconds,
+        processedDurationSeconds: s.processed_duration_seconds,
+        progress: s.progress,
+        reportReady: s.report_ready != 0,
+        metrics: {
+          'integratedRmsDb': a.integrated_rms_db,
+          'bassRmsDb': a.bass_rms_db,
+          'bassProminenceDb': a.bass_prominence_db,
+          'spectralConfidence': a.spectral_confidence,
+          'samplePeakDb': a.sample_peak_db,
+          'requiredSamplePeakReductionDb': a.required_sample_peak_reduction_db,
+          'truePeakDb': a.true_peak_db,
+          'requiredTruePeakReductionDb': a.required_true_peak_reduction_db,
+          'truePeakConfidence': a.true_peak_confidence,
+          'requiredOutputReductionDb': a.required_output_reduction_db,
+          'meanCrestDb': a.mean_crest_db,
+          'maxCrestDb': a.max_crest_db,
+          'crestP90Db': a.crest_p90_db,
+          'highCrestSecondsRatio': a.high_crest_seconds_ratio,
+          'loudnessP10Db': a.loudness_p10_db,
+          'loudnessP50Db': a.loudness_p50_db,
+          'loudnessP95Db': a.loudness_p95_db,
+          'loudnessRangeDb': a.loudness_range_db,
+          'risingSeconds': a.rising_seconds,
+          'fallingSeconds': a.falling_seconds,
+          'transitionSeconds': a.transition_seconds,
+          'activeSeconds': a.active_seconds,
+          'silenceSeconds': a.silence_seconds,
+        },
+        bandRmsDb: List<double>.generate(8, (i) => a.band_rms_db[i]),
+        bandProminenceDb:
+            List<double>.generate(8, (i) => a.band_prominence_db[i]),
+        sufficientData: report.sufficient_data != 0,
+        findings: findings,
+        recommendations: advice,
+      );
+    } finally {
+      calloc.free(native);
+    }
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _bindings.dsp_track_scan_destroy(_handle);
+    _disposed = true;
+  }
+
+  void _ensure() {
+    if (_disposed) throw StateError('DspTrackScanSession disposed');
+  }
+
+  void _check(int code) {
+    if (code != 0) throw DspException('Track scan error $code');
+  }
+}
+
 enum DitherMode { none, tpdf, shaped }
 
 enum SrcQuality { none, linear, cubic, hq }

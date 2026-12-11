@@ -71,6 +71,8 @@ int main() {
     // after confidence and all eight values pass validation.
     request.device = headphone_profile();
     request.device.acoustically_calibrated = true;
+    request.device.route_identity = 0xA11CEu;
+    request.device.calibration_route_identity = 0xA11CEu;
     request.device.calibration_confidence = 0.8f;
     request.device.acoustic_correction_db.fill(2.f);
     request.mode = AdaptiveEqMode::Balanced;
@@ -78,6 +80,14 @@ int main() {
     if (!calibrated.valid || calibrated.positive_gain_sum_db > 3.0001f)
         return fail(11);
     if (!(calibrated.gain_db[17] > 0.f)) return fail(12);
+
+    // A profile from a different route must not leak into the new output.
+    request.device.route_identity = 0xBEEFu;
+    auto stale_route = AdaptiveEqPlanner::plan(request);
+    if ((stale_route.status & kAdaptiveEqCalibrationRejected) == 0)
+        return fail(23);
+    if (stale_route.gain_db[17] != 0.f) return fail(24);
+    request.device.route_identity = 0xA11CEu;
 
     request.device.acoustic_correction_db[2] =
         std::numeric_limits<float>::quiet_NaN();

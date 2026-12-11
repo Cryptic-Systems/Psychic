@@ -87,7 +87,7 @@ int main() {
     // while the existing 100 Hz tone is represented in the low bands.
     std::vector<float> high_tone(frames * 2);
     for (std::size_t i = 0; i < frames; ++i) {
-        const float sample = 0.25f * std::sin(
+        const float sample = 1.2f * std::sin(
             2.0 * 3.14159265358979323846 * 3200.0 *
             static_cast<double>(i) / 48000.0);
         high_tone[i * 2] = sample;
@@ -98,6 +98,10 @@ int main() {
     const auto high_result = scan.snapshot();
     if (high_result.analysis.band_rms_db[6] <
         high_result.analysis.band_rms_db[1] + 8.f) return 50;
+    if (high_result.analysis.sample_peak_safety_ceiling_db != -1.f ||
+        high_result.analysis.required_sample_peak_reduction_db < 2.5f ||
+        high_result.analysis.required_sample_peak_reduction_db > 2.7f)
+        return 52;
     if (!scan.finalize()) return 51;
 
     if (!scan.begin()) return 35;

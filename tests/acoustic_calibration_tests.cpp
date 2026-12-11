@@ -54,10 +54,13 @@ int main() {
     AcousticCalibrationMeasurement low{}, high{};
     low.confidence = high.confidence = 0.8f;
     low.measured_band_db.fill(-20.f);
+    AcousticCalibrationMeasurement middle{};
+    middle.confidence = 0.8f;
+    middle.measured_band_db.fill(-10.f);
     high.measured_band_db.fill(0.f);
     assert(inconsistent.add_measurement(low));
+    assert(inconsistent.add_measurement(middle));
     assert(inconsistent.add_measurement(high));
-    assert(inconsistent.add_measurement(low));
     DeviceAcousticCalibration untouched{};
     untouched.valid = true;
     assert(!inconsistent.finalize(target, untouched));

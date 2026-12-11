@@ -53,6 +53,10 @@ int main() {
         }
         frame += block;
     }
+    // Both channels must follow the same transition envelope and remain
+    // sample-identical for identical input.
+    if (std::fabs(output[0] - output[1]) > 1e-7f) return fail(15);
+
     // The crossfade must converge to the requested 6 dB boost.
     double energy = 0.0;
     for (int pass = 0; pass < 12; ++pass) {

@@ -55,6 +55,7 @@ public:
 
     bool set_gains(const double* gains_db, int count) noexcept {
         if (!gains_db || count != kEqMaxBands) return false;
+        std::lock_guard<std::mutex> lock(writer_mutex_);
         std::array<BiquadCoeffs, kEqMaxBands> prepared{};
         std::array<bool, kEqMaxBands> active{};
         for (int i = 0; i < kEqMaxBands; ++i) {
@@ -68,8 +69,6 @@ public:
                 : BiquadCoeffs{};
         }
 
-        std::lock_guard<std::mutex> lock(writer_mutex_);
-        published_gains_ = {};
         for (int i = 0; i < kEqMaxBands; ++i)
             published_gains_[i] = gains_db[i];
         generation_.fetch_add(1, std::memory_order_acq_rel); // odd: writing
@@ -108,14 +107,15 @@ public:
     }
 
     void configure(double sample_rate, int channels) noexcept {
+        std::array<double, kEqMaxBands> gains{};
         {
             std::lock_guard<std::mutex> lock(writer_mutex_);
             sample_rate_ = sample_rate > 0.0 ? sample_rate : 48000.0;
             channels_ = std::max(1, std::min(channels, kEqMaxChannels));
+            gains = published_gains_;
         }
         // Rebuild the published coefficients for the new Nyquist limit while
         // preserving the host's most recently selected 31-band gain plan.
-        const auto gains = published_gains_;
         set_gains(gains.data(), kEqMaxBands);
         reset_state();
     }

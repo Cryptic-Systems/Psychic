@@ -954,7 +954,7 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
     }
 #endif
 
-    /* Output-side RMS telemetry, after adaptive bass and preamp. */
+    /* Output-side RMS telemetry, after adaptive bass, preamp and adaptive EQ. */
     {
         double block_ms = 0.0;
         const int n = frames * ch;

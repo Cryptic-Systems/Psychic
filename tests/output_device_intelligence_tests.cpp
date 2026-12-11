@@ -40,11 +40,21 @@ int main() {
     calibration.measurement_count = 5;
     calibration.confidence = 0.85f;
     calibration.correction_db = {{-2.f, -1.f, 0.f, 1.f, 2.f, 1.f, 0.f, -1.f}};
+    request.route_identity = 0xA11CEu;
+    calibration.route_identity = 0xA11CEu;
     request.calibration = calibration;
     auto calibrated = OutputDeviceIntelligence::resolve(request);
     assert(calibrated.acoustically_calibrated);
     assert(calibrated.calibration_confidence == 0.85f);
     assert(calibrated.acoustic_correction_db[0] == -2.f);
+
+    // A calibration measured on a different route is rejected, not reused.
+    request.route_identity = 0xBEEFu;
+    auto stale_route = OutputDeviceIntelligence::resolve(request);
+    assert(!stale_route.acoustically_calibrated);
+    assert(stale_route.calibration_rejected);
+    assert(stale_route.acoustic_correction_db[0] == 0.f);
+    request.route_identity = 0xA11CEu;
 
     // Bad measurements are rejected as a whole; no partial calibration leaks.
     request.calibration.correction_db[3] =

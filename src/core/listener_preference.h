@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 namespace dsp {
 struct ListenerPreferenceProfile {
     float bass_db = 0.f;
@@ -60,7 +61,10 @@ public:
     }
 private:
     static bool finite_range(float v, float lo, float hi) noexcept {
-        return std::isfinite(v) && v >= lo && v <= hi;
+        uint32_t bits = 0;
+        std::memcpy(&bits, &v, sizeof(bits));
+        if ((bits & 0x7f800000u) == 0x7f800000u) return false;
+        return v >= lo && v <= hi;
     }
     static float approach(float current, float target, float rate) noexcept {
         const float delta = std::max(-kMaximumStepDb,

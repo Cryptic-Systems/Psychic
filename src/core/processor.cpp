@@ -123,9 +123,8 @@ struct DspEngine {
     float meter_short_term_rms_db = -120.f;
     // Independent final true-peak safety guard; never tied to creative limiter.
     sample_t safety_gain = sample_t(1);
-    float safety_true_peak_db = -120.f; // audio-thread peak-hold state
+    std::atomic<float> safety_true_peak_db{-120.f};
     std::atomic<float> safety_reduction_db{0.f};
-    std::atomic<float> meter_safety_true_peak_db{-120.f};
     float meter_control_rms_db = -120.f;
     double rms_control_env_ms = 0.0;
     double rms_control_bass_lp_z[kMaxChannels]{};
@@ -288,8 +287,7 @@ struct DspEngine {
         safety_reduction_db.store(safety_gain > sample_t(1e-12)
             ? -20.f * std::log10(static_cast<float>(safety_gain)) : 120.f,
             std::memory_order_relaxed);
-        safety_true_peak_db = -120.f;
-        meter_safety_true_peak_db.store(-120.f, std::memory_order_relaxed);
+        safety_true_peak_db.store(-120.f, std::memory_order_relaxed);
         meter_control_rms_db = -120.f;
         rms_control_env_ms = 0.0;
         std::memset(rms_control_bass_lp_z, 0, sizeof(rms_control_bass_lp_z));
@@ -550,9 +548,11 @@ static void apply_independent_safety_guard(DspEngine* eng, int frames) {
     const sample_t peak = estimate_block_true_peak_4x(eng, frames);
     const float peak_db = dsp::linear_to_db_f(static_cast<float>(
         peak > sample_t(1e-12) ? peak : sample_t(1e-12)));
-    meter_hold(eng->safety_true_peak_db, peak_db, 0.02f);
-    eng->meter_safety_true_peak_db.store(eng->safety_true_peak_db,
-                                         std::memory_order_relaxed);
+    float held_true_peak_db =
+        eng->safety_true_peak_db.load(std::memory_order_relaxed);
+    meter_hold(held_true_peak_db, peak_db, 0.02f);
+    eng->safety_true_peak_db.store(held_true_peak_db,
+                                   std::memory_order_relaxed);
 
     sample_t target_gain = sample_t(1);
     if (peak > static_cast<sample_t>(kSafetyCeilingLinear))
@@ -1923,7 +1923,7 @@ float dsp_safety_get_reduction_db(const DspEngine* eng) {
 }
 
 float dsp_safety_get_true_peak_db(const DspEngine* eng) {
-    return eng ? eng->meter_safety_true_peak_db.load(std::memory_order_relaxed) : -120.f;
+    return eng ? eng->safety_true_peak_db.load(std::memory_order_relaxed) : -120.f;
 }
 
 DspError dsp_auto_bass_enable(DspEngine* eng, int enable) {

@@ -283,7 +283,8 @@ struct DspEngine {
         meter_bass_peak_db = -120.f;
         meter_headroom_db = limiter_ceiling_db + 120.f;
         meter_short_term_rms_db = -120.f;
-        safety_reduction_db = 0.f;
+        safety_reduction_db = safety_gain > sample_t(1e-12)
+            ? -20.f * std::log10(static_cast<float>(safety_gain)) : 120.f;
         meter_safety_true_peak_db = -120.f;
         meter_control_rms_db = -120.f;
         rms_control_env_ms = 0.0;
@@ -1908,6 +1909,14 @@ DspError dsp_reset_level_meters(DspEngine* eng) {
     if (!eng) return DSP_ERR_INVALID_ARG;
     eng->reset_level_meters();
     return DSP_OK;
+}
+
+float dsp_safety_get_reduction_db(const DspEngine* eng) {
+    return eng ? eng->safety_reduction_db : 0.f;
+}
+
+float dsp_safety_get_true_peak_db(const DspEngine* eng) {
+    return eng ? eng->meter_safety_true_peak_db : -120.f;
 }
 
 DspError dsp_auto_bass_enable(DspEngine* eng, int enable) {

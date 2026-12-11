@@ -225,3 +225,14 @@ else()
     target_compile_options(adaptive_headroom_budget_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME adaptive_headroom_budget_tests COMMAND adaptive_headroom_budget_tests)
+
+
+# Host-side multi-sweep acoustic calibration aggregation and validation.
+add_executable(acoustic_calibration_tests acoustic_calibration_tests.cpp)
+target_include_directories(acoustic_calibration_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(acoustic_calibration_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(acoustic_calibration_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME acoustic_calibration_tests COMMAND acoustic_calibration_tests)

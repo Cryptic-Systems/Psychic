@@ -30,6 +30,24 @@ final class DspBackendConfigNative extends Struct {
   @Int32() external int device_id;
 }
 
+final class DspAcousticCalibrationSessionNative extends Opaque {}
+
+final class DspAcousticCalibrationMeasurementNative extends Struct {
+  @Array(8)
+  external Array<Float> measured_band_db;
+  @Float() external double confidence;
+  @Uint64() external int route_identity;
+}
+
+final class DspDeviceAcousticCalibrationNative extends Struct {
+  @Array(8)
+  external Array<Float> correction_db;
+  @Float() external double confidence;
+  @Uint32() external int measurement_count;
+  @Uint64() external int route_identity;
+  @Int32() external int valid;
+}
+
 class DspEngineBindings {
   DspEngineBindings(DynamicLibrary lib) : _lib = lib;
   final DynamicLibrary _lib;
@@ -131,4 +149,31 @@ class DspEngineBindings {
       _lib.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>('dsp_backend_actual_channels');
   late final int Function(Pointer<Void>) dsp_backend_actual_buffer_frames =
       _lib.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>('dsp_backend_actual_buffer_frames');
+
+  late final Pointer<DspAcousticCalibrationSessionNative> Function() dsp_acoustic_calibration_create =
+      _lib.lookupFunction<Pointer<DspAcousticCalibrationSessionNative> Function(),
+          Pointer<DspAcousticCalibrationSessionNative> Function()>('dsp_acoustic_calibration_create');
+  late final void Function(Pointer<DspAcousticCalibrationSessionNative>) dsp_acoustic_calibration_destroy =
+      _lib.lookupFunction<Void Function(Pointer<DspAcousticCalibrationSessionNative>),
+          void Function(Pointer<DspAcousticCalibrationSessionNative>)>('dsp_acoustic_calibration_destroy');
+  late final int Function(Pointer<DspAcousticCalibrationSessionNative>) dsp_acoustic_calibration_reset =
+      _lib.lookupFunction<Int32 Function(Pointer<DspAcousticCalibrationSessionNative>),
+          int Function(Pointer<DspAcousticCalibrationSessionNative>)>('dsp_acoustic_calibration_reset');
+  late final int Function(Pointer<DspAcousticCalibrationSessionNative>,
+      Pointer<DspAcousticCalibrationMeasurementNative>) dsp_acoustic_calibration_add_measurement =
+      _lib.lookupFunction<Int32 Function(Pointer<DspAcousticCalibrationSessionNative>,
+          Pointer<DspAcousticCalibrationMeasurementNative>),
+          int Function(Pointer<DspAcousticCalibrationSessionNative>,
+              Pointer<DspAcousticCalibrationMeasurementNative>)>('dsp_acoustic_calibration_add_measurement');
+  late final int Function(Pointer<DspAcousticCalibrationSessionNative>, Pointer<Float>, int,
+      Pointer<DspDeviceAcousticCalibrationNative>) dsp_acoustic_calibration_finalize =
+      _lib.lookupFunction<Int32 Function(Pointer<DspAcousticCalibrationSessionNative>,
+          Pointer<Float>, Uint64, Pointer<DspDeviceAcousticCalibrationNative>),
+          int Function(Pointer<DspAcousticCalibrationSessionNative>, Pointer<Float>, int,
+              Pointer<DspDeviceAcousticCalibrationNative>)>('dsp_acoustic_calibration_finalize');
+  late final int Function(Pointer<DspDeviceAcousticCalibrationNative>, int)
+      dsp_device_acoustic_calibration_validate =
+      _lib.lookupFunction<Int32 Function(Pointer<DspDeviceAcousticCalibrationNative>, Uint64),
+          int Function(Pointer<DspDeviceAcousticCalibrationNative>, int)>(
+              'dsp_device_acoustic_calibration_validate');
 }

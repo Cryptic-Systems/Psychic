@@ -14,6 +14,7 @@
 #include "core/dvc.h"
 #include "core/adaptive_controller.h"
 #include "core/listener_preference.h"
+#include "core/acoustic_calibration.h"
 #include "core/resampler.h"
 #include "core/resonate_ext.h"
 #include "utils/math_utils.h"
@@ -302,6 +303,10 @@ struct DspEngine {
         rms_env_ms = 0.0;
     }
 
+};
+
+struct DspAcousticCalibrationSession {
+    dsp::AcousticCalibrationSession implementation;
 };
 
 static sample_t true_peak_pair(sample_t a, sample_t b) {
@@ -2297,6 +2302,73 @@ DspError dsp_listener_preference_validate(
 void dsp_listener_preference_reset(DspListenerPreferenceProfile* profile) {
     if (!profile) return;
     *profile = DspListenerPreferenceProfile{};
+}
+
+DspAcousticCalibrationSession* dsp_acoustic_calibration_create(void) {
+    return new (std::nothrow) DspAcousticCalibrationSession{};
+}
+
+void dsp_acoustic_calibration_destroy(DspAcousticCalibrationSession* session) {
+    delete session;
+}
+
+DspError dsp_acoustic_calibration_reset(DspAcousticCalibrationSession* session) {
+    if (!session) return DSP_ERR_INVALID_ARG;
+    session->implementation.reset();
+    return DSP_OK;
+}
+
+DspError dsp_acoustic_calibration_add_measurement(
+    DspAcousticCalibrationSession* session,
+    const DspAcousticCalibrationMeasurement* measurement) {
+    if (!session || !measurement) return DSP_ERR_INVALID_ARG;
+    dsp::AcousticCalibrationMeasurement input{};
+    for (std::size_t i = 0; i < dsp::AcousticCalibrationSession::kBandCount; ++i)
+        input.measured_band_db[i] = measurement->measured_band_db[i];
+    input.confidence = measurement->confidence;
+    input.route_identity = measurement->route_identity;
+    return session->implementation.add_measurement(input)
+        ? DSP_OK : DSP_ERR_INVALID_ARG;
+}
+
+DspError dsp_acoustic_calibration_finalize(
+    const DspAcousticCalibrationSession* session,
+    const float target_band_db[DSP_ACOUSTIC_CALIBRATION_BAND_COUNT],
+    uint64_t route_identity,
+    DspDeviceAcousticCalibration* out) {
+    if (!session || !target_band_db || !out) return DSP_ERR_INVALID_ARG;
+    std::array<float, dsp::AcousticCalibrationSession::kBandCount> target{};
+    for (std::size_t i = 0; i < target.size(); ++i)
+        target[i] = target_band_db[i];
+    dsp::DeviceAcousticCalibration candidate{};
+    if (!session->implementation.finalize(target, route_identity, candidate))
+        return DSP_ERR_INVALID_ARG;
+
+    DspDeviceAcousticCalibration result{};
+    for (std::size_t i = 0; i < target.size(); ++i)
+        result.correction_db[i] = candidate.correction_db[i];
+    result.confidence = candidate.confidence;
+    result.measurement_count = candidate.measurement_count;
+    result.route_identity = candidate.route_identity;
+    result.valid = candidate.valid ? 1 : 0;
+    *out = result;
+    return DSP_OK;
+}
+
+DspError dsp_device_acoustic_calibration_validate(
+    const DspDeviceAcousticCalibration* calibration,
+    uint64_t current_route_identity) {
+    if (!calibration || current_route_identity == 0) return DSP_ERR_INVALID_ARG;
+    dsp::DeviceAcousticCalibration candidate{};
+    for (std::size_t i = 0; i < dsp::AcousticCalibrationSession::kBandCount; ++i)
+        candidate.correction_db[i] = calibration->correction_db[i];
+    candidate.confidence = calibration->confidence;
+    candidate.measurement_count = calibration->measurement_count;
+    candidate.route_identity = calibration->route_identity;
+    candidate.valid = calibration->valid == 1;
+    return dsp::OutputDeviceIntelligence::valid_calibration(candidate) &&
+           candidate.route_identity == current_route_identity
+        ? DSP_OK : DSP_ERR_INVALID_ARG;
 }
 
 DspError dsp_silence_hygiene_enable(DspEngine* eng, int enable) {

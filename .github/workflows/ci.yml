@@ -120,3 +120,32 @@ jobs:
             -DDSP_BACKEND_ALSA=OFF
       - name: Build
         run: cmake --build build-android -j$(nproc)
+
+  build-flutter-bindings:
+    name: Validate Flutter FFI package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Resolve package dependencies
+        working-directory: bindings/flutter/dsp_engine
+        run: flutter pub get
+      - name: Analyze Dart bindings
+        working-directory: bindings/flutter/dsp_engine
+        shell: bash
+        run: |
+          set +e
+          flutter analyze --no-pub > analyze.log 2>&1
+          cat analyze.log
+          if grep -qE ' error • ' analyze.log; then
+            exit 1
+          fi
+          # The existing FFI layer intentionally mirrors C ABI snake_case names;
+          # keep analyzer warnings visible without treating legacy style notices
+          # as compilation failures.
+          exit 0

@@ -411,17 +411,19 @@ public:
         // Peak reduction and safety margin were already removed above.
         demand.required_peak_reduction_db = 0.f;
         demand.safety_margin_db = 0.f;
+        // Array order follows HeadroomConsumer: adaptive EQ, bass,
+        // preamp, then auto-gain.
         demand.requested_db = {{
+            std::max(0.f, adaptive_eq_request_db),
             std::max(0.f, bass_request_db),
             std::max(0.f, preamp_request_db),
-            std::max(0.f, gain_request_db),
-            std::max(0.f, adaptive_eq_request_db)
+            std::max(0.f, gain_request_db)
         }};
         demand.weight = {{
+            std::max(0.f, adaptive_eq_weight),
             std::max(0.f, bass_weight),
             std::max(0.f, preamp_weight),
-            std::max(0.f, gain_weight),
-            std::max(0.f, adaptive_eq_weight)
+            std::max(0.f, gain_weight)
         }};
         const HeadroomAllocation allocation =
             UnifiedHeadroomAllocator::allocate(demand);

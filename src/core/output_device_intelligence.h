@@ -90,9 +90,12 @@ public:
         out.manually_selected = manual;
         out.route_identity = request.route_identity;
 
-        const bool calibration_supplied = request.calibration.valid ||
+        bool calibration_supplied = request.calibration.valid ||
             request.calibration.measurement_count != 0 ||
-            request.calibration.confidence != 0.f;
+            request.calibration.confidence != 0.f ||
+            request.calibration.route_identity != 0;
+        for (float correction : request.calibration.correction_db)
+            calibration_supplied = calibration_supplied || correction != 0.f;
         out.calibration_route_identity = request.calibration.route_identity;
         const bool calibration_matches_route =
             request.route_identity != 0 &&

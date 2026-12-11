@@ -1,0 +1,62 @@
+#include "core/output_device_intelligence.h"
+#include <cassert>
+#include <cmath>
+#include <limits>
+
+using namespace dsp;
+
+int main() {
+    OutputDeviceRequest request{};
+    auto unknown = OutputDeviceIntelligence::resolve(request);
+    assert(unknown.kind == OutputDeviceKind::Unknown);
+    assert(unknown.max_bass_enhancement_db == 0.f);
+    assert(unknown.max_total_adaptive_boost_db == 0.f);
+
+    request.detected_kind = OutputDeviceKind::PhoneSpeaker;
+    request.detection_confidence = 0.9f;
+    auto phone = OutputDeviceIntelligence::resolve(request);
+    assert(phone.kind == OutputDeviceKind::PhoneSpeaker);
+    assert(phone.classification_confidence == 0.9f);
+    assert(phone.max_bass_enhancement_db < 1.f);
+    assert(phone.bass_protection_start_hz > 100.f);
+
+    // An uncertain automatic classification must fail closed.
+    request.detection_confidence = 0.4f;
+    auto uncertain = OutputDeviceIntelligence::resolve(request);
+    assert(uncertain.kind == OutputDeviceKind::Unknown);
+    assert(uncertain.max_total_adaptive_boost_db == 0.f);
+
+    // Manual selection overrides uncertain route classification.
+    request.has_manual_override = true;
+    request.manual_kind = OutputDeviceKind::WiredHeadphones;
+    auto manual = OutputDeviceIntelligence::resolve(request);
+    assert(manual.kind == OutputDeviceKind::WiredHeadphones);
+    assert(manual.manually_selected);
+    assert(manual.classification_confidence == 1.f);
+    assert(manual.max_bass_enhancement_db > phone.max_bass_enhancement_db);
+
+    DeviceAcousticCalibration calibration{};
+    calibration.valid = true;
+    calibration.measurement_count = 5;
+    calibration.confidence = 0.85f;
+    calibration.correction_db = {{-2.f, -1.f, 0.f, 1.f, 2.f, 1.f, 0.f, -1.f}};
+    request.calibration = calibration;
+    auto calibrated = OutputDeviceIntelligence::resolve(request);
+    assert(calibrated.acoustically_calibrated);
+    assert(calibrated.calibration_confidence == 0.85f);
+    assert(calibrated.acoustic_correction_db[0] == -2.f);
+
+    // Bad measurements are rejected as a whole; no partial calibration leaks.
+    request.calibration.correction_db[3] =
+        std::numeric_limits<float>::quiet_NaN();
+    auto rejected = OutputDeviceIntelligence::resolve(request);
+    assert(!rejected.acoustically_calibrated);
+    assert(rejected.acoustic_correction_db[0] == 0.f);
+
+    request.calibration = calibration;
+    request.calibration.measurement_count = 2;
+    assert(!OutputDeviceIntelligence::valid_calibration(request.calibration));
+
+    assert(std::isfinite(calibrated.max_total_adaptive_boost_db));
+    return 0;
+}

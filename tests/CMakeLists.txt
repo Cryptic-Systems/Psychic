@@ -155,3 +155,13 @@ if(WIN32 AND TARGET dsp_engine)
         COMMENT "Package Psychic test player dependencies beside the GUI"
     )
 endif()
+
+# Host-side output-device policy and measured acoustic calibration validation.
+add_executable(output_device_intelligence_tests output_device_intelligence_tests.cpp)
+target_include_directories(output_device_intelligence_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(output_device_intelligence_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(output_device_intelligence_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME output_device_intelligence_tests COMMAND output_device_intelligence_tests)

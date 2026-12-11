@@ -65,7 +65,7 @@ int main() {
     if (!user_only) return fail(1);
     const double user_rms = render_rms(user_only);
     dsp_destroy(user_only);
-    if (!(user_rms > 0.04 && user_rms < 0.07)) return fail(2);
+    if (!(user_rms > 0.03 && user_rms < 0.045)) return fail(2);
 
     DspEngine* layered = make_engine();
     if (!layered) return fail(3);

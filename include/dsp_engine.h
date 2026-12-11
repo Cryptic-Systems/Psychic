@@ -132,6 +132,78 @@ typedef struct {
     int valid;
 } DspDeviceAcousticCalibration;
 
+/** Opaque host/background-only whole-track scan session. */
+typedef struct DspTrackScanSession DspTrackScanSession;
+
+typedef enum {
+    DSP_TRACK_SCAN_IDLE = 0,
+    DSP_TRACK_SCAN_SCANNING = 1,
+    DSP_TRACK_SCAN_COMPLETED = 2,
+    DSP_TRACK_SCAN_CANCELLED = 3
+} DspTrackScanState;
+
+typedef struct {
+    double duration_seconds;
+    double active_seconds;
+    double silence_seconds;
+    float integrated_rms_db;
+    float bass_rms_db;
+    float bass_prominence_db;
+    float band_rms_db[8];
+    float band_prominence_db[8];
+    float spectral_confidence;
+    float sample_peak_db;
+    float sample_peak_safety_ceiling_db;
+    float required_sample_peak_reduction_db;
+    float true_peak_db;
+    float true_peak_safety_ceiling_db;
+    float required_true_peak_reduction_db;
+    float true_peak_confidence;
+    float required_output_reduction_db;
+    float mean_crest_db;
+    float max_crest_db;
+    float crest_p90_db;
+    float high_crest_seconds_ratio;
+    float loudness_p10_db;
+    float loudness_p50_db;
+    float loudness_p95_db;
+    float loudness_range_db;
+    double rising_seconds;
+    double falling_seconds;
+    double transition_seconds;
+} DspTrackAnalysisSummary;
+
+typedef struct {
+    uint32_t trait;
+    float confidence;
+    float primary_evidence;
+    float secondary_evidence;
+} DspTrackIntelligenceFinding;
+
+typedef struct {
+    uint32_t recommendation;
+    float confidence;
+    uint32_t supporting_trait;
+} DspTrackIntelligenceAdvice;
+
+typedef struct {
+    int sufficient_data;
+    uint32_t finding_count;
+    uint32_t recommendation_count;
+    DspTrackIntelligenceFinding findings[6];
+    DspTrackIntelligenceAdvice recommendations[6];
+} DspTrackIntelligenceReport;
+
+typedef struct {
+    uint32_t state;
+    double expected_duration_seconds;
+    double processed_duration_seconds;
+    float progress;
+    int report_ready;
+    DspTrackAnalysisSummary analysis;
+    DspTrackIntelligenceReport intelligence;
+} DspTrackScanSnapshot;
+
 typedef struct {
     float sample_rate;
     int channels;
@@ -443,6 +515,28 @@ DSP_API DspError dsp_acoustic_calibration_finalize(
 DSP_API DspError dsp_device_acoustic_calibration_validate(
     const DspDeviceAcousticCalibration* calibration,
     uint64_t current_route_identity);
+
+/**
+ * Host/background-only incremental whole-track scan. The host owns decoding,
+ * worker scheduling, file access, and cancellation policy. Never call these
+ * functions from the real-time audio callback. PCM is consumed synchronously
+ * and not retained. A completed report is valid only after finalize succeeds.
+ */
+DSP_API DspTrackScanSession* dsp_track_scan_create(void);
+DSP_API void dsp_track_scan_destroy(DspTrackScanSession* session);
+DSP_API DspError dsp_track_scan_begin(DspTrackScanSession* session,
+                                      double expected_duration_seconds);
+DSP_API DspError dsp_track_scan_add_audio_block(
+    DspTrackScanSession* session, const float* interleaved,
+    size_t frames, uint32_t channels, double sample_rate);
+DSP_API DspError dsp_track_scan_add_block(
+    DspTrackScanSession* session, float rms_db, float peak_db,
+    float bass_rms_db, double duration_seconds,
+    uint32_t transition, float transition_confidence);
+DSP_API DspError dsp_track_scan_finalize(DspTrackScanSession* session);
+DSP_API DspError dsp_track_scan_cancel(DspTrackScanSession* session);
+DSP_API DspError dsp_track_scan_get_snapshot(
+    const DspTrackScanSession* session, DspTrackScanSnapshot* out);
 
 /* ---------- Extended intelligence (v0.6) ---------- */
 

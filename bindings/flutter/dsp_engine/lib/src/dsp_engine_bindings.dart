@@ -48,6 +48,70 @@ final class DspDeviceAcousticCalibrationNative extends Struct {
   @Int32() external int valid;
 }
 
+final class DspTrackScanSessionNative extends Opaque {}
+
+final class DspTrackAnalysisSummaryNative extends Struct {
+  @Double() external double duration_seconds;
+  @Double() external double active_seconds;
+  @Double() external double silence_seconds;
+  @Float() external double integrated_rms_db;
+  @Float() external double bass_rms_db;
+  @Float() external double bass_prominence_db;
+  @Array(8) external Array<Float> band_rms_db;
+  @Array(8) external Array<Float> band_prominence_db;
+  @Float() external double spectral_confidence;
+  @Float() external double sample_peak_db;
+  @Float() external double sample_peak_safety_ceiling_db;
+  @Float() external double required_sample_peak_reduction_db;
+  @Float() external double true_peak_db;
+  @Float() external double true_peak_safety_ceiling_db;
+  @Float() external double required_true_peak_reduction_db;
+  @Float() external double true_peak_confidence;
+  @Float() external double required_output_reduction_db;
+  @Float() external double mean_crest_db;
+  @Float() external double max_crest_db;
+  @Float() external double crest_p90_db;
+  @Float() external double high_crest_seconds_ratio;
+  @Float() external double loudness_p10_db;
+  @Float() external double loudness_p50_db;
+  @Float() external double loudness_p95_db;
+  @Float() external double loudness_range_db;
+  @Double() external double rising_seconds;
+  @Double() external double falling_seconds;
+  @Double() external double transition_seconds;
+}
+
+final class DspTrackIntelligenceFindingNative extends Struct {
+  @Uint32() external int trait;
+  @Float() external double confidence;
+  @Float() external double primary_evidence;
+  @Float() external double secondary_evidence;
+}
+
+final class DspTrackIntelligenceAdviceNative extends Struct {
+  @Uint32() external int recommendation;
+  @Float() external double confidence;
+  @Uint32() external int supporting_trait;
+}
+
+final class DspTrackIntelligenceReportNative extends Struct {
+  @Int32() external int sufficient_data;
+  @Uint32() external int finding_count;
+  @Uint32() external int recommendation_count;
+  @Array(6) external Array<DspTrackIntelligenceFindingNative> findings;
+  @Array(6) external Array<DspTrackIntelligenceAdviceNative> recommendations;
+}
+
+final class DspTrackScanSnapshotNative extends Struct {
+  @Uint32() external int state;
+  @Double() external double expected_duration_seconds;
+  @Double() external double processed_duration_seconds;
+  @Float() external double progress;
+  @Int32() external int report_ready;
+  external DspTrackAnalysisSummaryNative analysis;
+  external DspTrackIntelligenceReportNative intelligence;
+}
+
 class DspEngineBindings {
   DspEngineBindings(DynamicLibrary lib) : _lib = lib;
   final DynamicLibrary _lib;
@@ -176,4 +240,35 @@ class DspEngineBindings {
       _lib.lookupFunction<Int32 Function(Pointer<DspDeviceAcousticCalibrationNative>, Uint64),
           int Function(Pointer<DspDeviceAcousticCalibrationNative>, int)>(
               'dsp_device_acoustic_calibration_validate');
+  late final Pointer<DspTrackScanSessionNative> Function() dsp_track_scan_create =
+      _lib.lookupFunction<Pointer<DspTrackScanSessionNative> Function(),
+          Pointer<DspTrackScanSessionNative> Function()>('dsp_track_scan_create');
+  late final void Function(Pointer<DspTrackScanSessionNative>) dsp_track_scan_destroy =
+      _lib.lookupFunction<Void Function(Pointer<DspTrackScanSessionNative>),
+          void Function(Pointer<DspTrackScanSessionNative>)>('dsp_track_scan_destroy');
+  late final int Function(Pointer<DspTrackScanSessionNative>, double) dsp_track_scan_begin =
+      _lib.lookupFunction<Int32 Function(Pointer<DspTrackScanSessionNative>, Double),
+          int Function(Pointer<DspTrackScanSessionNative>, double)>('dsp_track_scan_begin');
+  late final int Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>, int, int, double)
+      dsp_track_scan_add_audio_block = _lib.lookupFunction<
+          Int32 Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>, UintPtr, Uint32, Double),
+          int Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>, int, int, double)>(
+              'dsp_track_scan_add_audio_block');
+  late final int Function(Pointer<DspTrackScanSessionNative>, double, double, double, double, int, double)
+      dsp_track_scan_add_block = _lib.lookupFunction<
+          Int32 Function(Pointer<DspTrackScanSessionNative>, Float, Float, Float, Double, Uint32, Float),
+          int Function(Pointer<DspTrackScanSessionNative>, double, double, double, double, int, double)>(
+              'dsp_track_scan_add_block');
+  late final int Function(Pointer<DspTrackScanSessionNative>) dsp_track_scan_finalize =
+      _lib.lookupFunction<Int32 Function(Pointer<DspTrackScanSessionNative>),
+          int Function(Pointer<DspTrackScanSessionNative>)>('dsp_track_scan_finalize');
+  late final int Function(Pointer<DspTrackScanSessionNative>) dsp_track_scan_cancel =
+      _lib.lookupFunction<Int32 Function(Pointer<DspTrackScanSessionNative>),
+          int Function(Pointer<DspTrackScanSessionNative>)>('dsp_track_scan_cancel');
+  late final int Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>)
+      dsp_track_scan_get_snapshot = _lib.lookupFunction<
+          Int32 Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>),
+          int Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>)>(
+              'dsp_track_scan_get_snapshot');
+
 }

@@ -387,6 +387,18 @@ DSP_API DspError dsp_headroom_budget_get(const DspEngine* eng,
                                          float* bass_weight,
                                          float* preamp_weight,
                                          float* gain_weight);
+/**
+ * Extended four-way shared headroom weights. Existing three-way API remains
+ * unchanged; this additive form includes adaptive EQ as a fourth consumer.
+ * Weights are normalized internally by the live allocator.
+ */
+DSP_API DspError dsp_headroom_budget_set_extended(DspEngine* eng,
+                                                  float bass_weight,
+                                                  float preamp_weight,
+                                                  float gain_weight,
+                                                  float adaptive_eq_weight);
+/** Current adaptive-EQ share (dB) from the latest live decision snapshot. */
+DSP_API float dsp_adaptive_eq_get_headroom_budget_db(const DspEngine* eng);
 
 /**
  * Clip-aware auto-preamp: servos preamp dB toward target, capped by its

@@ -318,6 +318,7 @@ class DspAcousticCalibrationSession {
   void addMeasurement(
     List<double> measuredBandDb, {
     required double confidence,
+    required int routeIdentity,
   }) {
     _ensure();
     if (measuredBandDb.length != bandCount) {
@@ -330,6 +331,7 @@ class DspAcousticCalibrationSession {
         native.ref.measured_band_db[i] = measuredBandDb[i];
       }
       native.ref.confidence = confidence;
+      native.ref.route_identity = routeIdentity;
       _check(_bindings.dsp_acoustic_calibration_add_measurement(_handle, native));
     } finally {
       calloc.free(native);

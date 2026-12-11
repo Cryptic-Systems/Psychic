@@ -120,5 +120,18 @@ int main() {
     const auto sanitized = scan.snapshot();
     if (!std::isfinite(sanitized.analysis.integrated_rms_db) ||
         !std::isfinite(sanitized.analysis.sample_peak_db)) return 44;
+
+    // Sustained digital silence must not claim spectral coverage or require
+    // peak reduction, even when a full-duration PCM scan completes.
+    std::vector<float> silence(frames * 2, 0.0f);
+    if (!scan.begin(1.0)) return 53;
+    if (!scan.add_audio_block(silence.data(), frames, 2, 48000.0)) return 54;
+    const auto silent_result = scan.snapshot();
+    if (silent_result.analysis.spectral_confidence != 0.0f ||
+        silent_result.analysis.required_sample_peak_reduction_db != 0.0f)
+        return 55;
+    for (float value : silent_result.analysis.band_rms_db)
+        if (!std::isfinite(value)) return 56;
+    if (!scan.finalize()) return 57;
     return 0;
 }

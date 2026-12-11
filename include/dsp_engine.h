@@ -375,9 +375,9 @@ DSP_API float    dsp_get_short_term_rms_db(const DspEngine* eng);
 /* ---------- Extended intelligence (v0.6) ---------- */
 
 /**
- * Shared headroom budget weights (normalized internally).
- * bass / preamp / gain share the available headroom so they do not all
- * spend the full margin independently. Defaults: 0.50 / 0.20 / 0.30.
+ * Legacy three-consumer headroom weights (normalized with the adaptive-EQ
+ * weight). Bass / preamp / gain / adaptive EQ share one available pool.
+ * Defaults: 0.50 / 0.20 / 0.30 / 0.15.
  */
 DSP_API DspError dsp_headroom_budget_set(DspEngine* eng,
                                          float bass_weight,
@@ -387,6 +387,18 @@ DSP_API DspError dsp_headroom_budget_get(const DspEngine* eng,
                                          float* bass_weight,
                                          float* preamp_weight,
                                          float* gain_weight);
+/**
+ * Extended four-way shared headroom weights. Existing three-way API remains
+ * unchanged; this additive form includes adaptive EQ as a fourth consumer.
+ * Weights are normalized internally by the live allocator.
+ */
+DSP_API DspError dsp_headroom_budget_set_extended(DspEngine* eng,
+                                                  float bass_weight,
+                                                  float preamp_weight,
+                                                  float gain_weight,
+                                                  float adaptive_eq_weight);
+/** Current adaptive-EQ share (dB) from the latest live decision snapshot. */
+DSP_API float dsp_adaptive_eq_get_headroom_budget_db(const DspEngine* eng);
 
 /**
  * Clip-aware auto-preamp: servos preamp dB toward target, capped by its

@@ -107,5 +107,37 @@ int main() {
         return fail(11);
     }
     dsp_destroy(invalid);
+
+    // The live engine publishes an adaptive-EQ share from the same finite
+    // allocation used by bass, preamp and auto-gain.
+    DspEngine* budgeted = make_engine();
+    if (!budgeted) return fail(12);
+    if (dsp_headroom_budget_set_extended(
+            budgeted, 0.425f, 0.17f, 0.255f, 0.15f) != DSP_OK)
+        return fail(13);
+    if (dsp_auto_bass_set_target_db(budgeted, 8.f) != DSP_OK ||
+        dsp_auto_bass_enable(budgeted, 1) != DSP_OK ||
+        dsp_auto_preamp_set_target_db(budgeted, 8.f) != DSP_OK ||
+        dsp_auto_preamp_enable(budgeted, 1) != DSP_OK ||
+        dsp_auto_gain_set_max_boost_db(budgeted, 6.f) != DSP_OK ||
+        dsp_auto_gain_enable(budgeted, 1) != DSP_OK) {
+        dsp_destroy(budgeted);
+        return fail(14);
+    }
+    float budget_input[1024]{}, budget_output[1024]{};
+    for (int i = 0; i < 512; ++i) {
+        const float x = 0.1f * static_cast<float>(std::sin(
+            2.0 * 3.14159265358979323846 * 440.0 * i / 48000.0));
+        budget_input[i * 2] = x;
+        budget_input[i * 2 + 1] = x;
+    }
+    if (dsp_process(budgeted, budget_input, budget_output, 512) != DSP_OK) {
+        dsp_destroy(budgeted);
+        return fail(15);
+    }
+    const float eq_budget = dsp_adaptive_eq_get_headroom_budget_db(budgeted);
+    dsp_destroy(budgeted);
+    if (!(eq_budget > 0.f && eq_budget <= 12.f)) return fail(16);
+
     return 0;
 }

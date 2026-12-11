@@ -154,6 +154,7 @@ struct DspEngine {
     float budget_bass = 0.50f;
     float budget_preamp = 0.20f;
     float budget_gain = 0.30f;
+    float budget_adaptive_eq = 0.15f;
     dsp::AdaptiveController adaptive_controller;
     dsp::AdaptiveDecisionTelemetry adaptive_telemetry;
     uint32_t adaptive_block_index = 0;
@@ -899,15 +900,19 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
         eng->adaptive_controller.allocate_headroom(
             source_peak_db, source_rms_db, eng->limiter_ceiling_db, eng->auto_bass_margin_db,
             eng->budget_bass, eng->budget_preamp, eng->budget_gain,
+            eng->budget_adaptive_eq, eng->auto_bass_target_db,
+            eng->auto_preamp_target_db, eng->auto_gain_max_boost_db, 12.f,
             eng->sample_rate, frames);
     const float bass_share = adaptive_budget.bass_db;
     const float preamp_share = adaptive_budget.preamp_db;
     const float gain_share = adaptive_budget.gain_boost_db;
+    const float adaptive_eq_share = adaptive_budget.adaptive_eq_db;
     decision.budget_peak_db = adaptive_budget.budget_peak_db;
     decision.available_headroom_db = adaptive_budget.available_db;
     decision.bass_budget_db = bass_share;
     decision.preamp_budget_db = preamp_share;
     decision.gain_budget_db = gain_share;
+    decision.adaptive_eq_budget_db = adaptive_eq_share;
 
     /* Auto-bass servo (budget-capped). */
     if (eng->auto_bass_enabled) {
@@ -2109,6 +2114,31 @@ DspError dsp_headroom_budget_get(const DspEngine* eng, float* bass_weight,
     if (preamp_weight) *preamp_weight = eng->budget_preamp;
     if (gain_weight) *gain_weight = eng->budget_gain;
     return DSP_OK;
+}
+
+DspError dsp_headroom_budget_set_extended(DspEngine* eng, float bass_weight,
+                                          float preamp_weight, float gain_weight,
+                                          float adaptive_eq_weight) {
+    if (!eng) return DSP_ERR_INVALID_ARG;
+    const float values[] = {bass_weight, preamp_weight, gain_weight,
+                            adaptive_eq_weight};
+    for (float value : values)
+        if (!std::isfinite(value) || value < 0.f || value > 100.f)
+            return DSP_ERR_INVALID_ARG;
+    if (bass_weight + preamp_weight + gain_weight + adaptive_eq_weight < 1.0e-6f)
+        return DSP_ERR_INVALID_ARG;
+    eng->budget_bass = bass_weight;
+    eng->budget_preamp = preamp_weight;
+    eng->budget_gain = gain_weight;
+    eng->budget_adaptive_eq = adaptive_eq_weight;
+    return DSP_OK;
+}
+
+float dsp_adaptive_eq_get_headroom_budget_db(const DspEngine* eng) {
+    if (!eng) return 0.f;
+    dsp::AdaptiveDecisionSnapshot snapshot{};
+    return eng->adaptive_telemetry.read(snapshot)
+        ? snapshot.adaptive_eq_budget_db : 0.f;
 }
 
 DspError dsp_auto_preamp_enable(DspEngine* eng, int enable) {

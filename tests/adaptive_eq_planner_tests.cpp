@@ -93,6 +93,15 @@ int main() {
     if ((no_headroom.status & kAdaptiveEqNoHeadroom) == 0 ||
         no_headroom.positive_gain_sum_db > 1e-5f) return fail(14);
 
+    // Oversampled/inter-sample reduction is reserved even when sample peak
+    // alone would leave a positive boost allowance.
+    request.analysis = balanced_analysis();
+    request.analysis.required_true_peak_reduction_db = 2.5f;
+    request.available_headroom_db = 3.f;
+    auto true_peak_reserved = AdaptiveEqPlanner::plan(request);
+    if ((true_peak_reserved.status & kAdaptiveEqNoHeadroom) == 0 ||
+        true_peak_reserved.positive_gain_sum_db > 1e-5f) return fail(19);
+
     // Low-confidence analysis and malformed data fail closed.
     request.analysis = balanced_analysis();
     request.analysis.spectral_confidence = 0.2f;

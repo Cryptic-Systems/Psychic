@@ -41,6 +41,7 @@ public:
         target_active_.fill(false);
         for (auto& channel : current_state_) channel.fill(BiquadState{});
         for (auto& channel : target_state_) channel.fill(BiquadState{});
+        published_gains_.fill(0.0);
         generation_.store(0, std::memory_order_relaxed);
         consumed_generation_ = 0;
         enabled_.store(false, std::memory_order_relaxed);
@@ -68,6 +69,9 @@ public:
         }
 
         std::lock_guard<std::mutex> lock(writer_mutex_);
+        published_gains_ = {};
+        for (int i = 0; i < kEqMaxBands; ++i)
+            published_gains_[i] = gains_db[i];
         generation_.fetch_add(1, std::memory_order_acq_rel); // odd: writing
         for (int i = 0; i < kEqMaxBands; ++i) {
             published_coeffs_[i * 5 + 0].store(prepared[i].b0, std::memory_order_relaxed);
@@ -103,44 +107,63 @@ public:
         for (auto& channel : target_state_) channel.fill(BiquadState{});
     }
 
+    void configure(double sample_rate, int channels) noexcept {
+        {
+            std::lock_guard<std::mutex> lock(writer_mutex_);
+            sample_rate_ = sample_rate > 0.0 ? sample_rate : 48000.0;
+            channels_ = std::max(1, std::min(channels, kEqMaxChannels));
+        }
+        // Rebuild the published coefficients for the new Nyquist limit while
+        // preserving the host's most recently selected 31-band gain plan.
+        const auto gains = published_gains_;
+        set_gains(gains.data(), kEqMaxBands);
+        reset_state();
+    }
+
     void process(double** channels, int frames) noexcept {
         if (!channels || frames <= 0) return;
         consume_published_plan();
         update_wet_target();
 
-        for (int ch = 0; ch < channels_; ++ch) {
-            double* samples = channels[ch];
-            if (!samples) continue;
-            for (int i = 0; i < frames; ++i) {
+        // Advance transitions once per frame, not once per channel. All
+        // channels therefore share an identical fade trajectory.
+        for (int i = 0; i < frames; ++i) {
+            const bool transitioning = transition_remaining_frames_ > 0;
+            const double alpha = transitioning
+                ? 1.0 - static_cast<double>(transition_remaining_frames_) /
+                    static_cast<double>(transition_total_frames_)
+                : 1.0;
+            for (int ch = 0; ch < channels_; ++ch) {
+                double* samples = channels[ch];
+                if (!samples) continue;
                 const double dry = samples[i];
                 double filtered = dry;
-                if (transition_remaining_frames_ > 0) {
+                if (transitioning) {
                     const double old_value = process_chain(
                         dry, current_coeffs_, current_active_, current_state_[ch]);
                     const double new_value = process_chain(
                         dry, target_coeffs_, target_active_, target_state_[ch]);
-                    const double alpha = 1.0 -
-                        static_cast<double>(transition_remaining_frames_) /
-                        static_cast<double>(transition_total_frames_);
                     filtered = old_value + (new_value - old_value) * alpha;
-                    --transition_remaining_frames_;
-                    if (transition_remaining_frames_ == 0) {
-                        current_coeffs_ = target_coeffs_;
-                        current_active_ = target_active_;
-                        current_state_ = target_state_;
-                    }
                 } else {
                     filtered = process_chain(
                         dry, current_coeffs_, current_active_, current_state_[ch]);
                 }
-
-                if (wet_remaining_frames_ > 0) {
-                    wet_mix_ += (wet_target_ - wet_mix_) /
-                        static_cast<double>(wet_remaining_frames_);
-                    --wet_remaining_frames_;
-                    if (wet_remaining_frames_ == 0) wet_mix_ = wet_target_;
-                }
                 samples[i] = dry + (filtered - dry) * wet_mix_;
+            }
+
+            if (transitioning) {
+                --transition_remaining_frames_;
+                if (transition_remaining_frames_ == 0) {
+                    current_coeffs_ = target_coeffs_;
+                    current_active_ = target_active_;
+                    current_state_ = target_state_;
+                }
+            }
+            if (wet_remaining_frames_ > 0) {
+                wet_mix_ += (wet_target_ - wet_mix_) /
+                    static_cast<double>(wet_remaining_frames_);
+                --wet_remaining_frames_;
+                if (wet_remaining_frames_ == 0) wet_mix_ = wet_target_;
             }
         }
     }
@@ -219,6 +242,7 @@ private:
     std::array<std::array<BiquadState, kEqMaxBands>, kEqMaxChannels> current_state_{};
     std::array<std::array<BiquadState, kEqMaxBands>, kEqMaxChannels> target_state_{};
     std::array<std::atomic<double>, kEqMaxBands * 5> published_coeffs_{};
+    std::array<double, kEqMaxBands> published_gains_{};
     std::array<std::atomic<uint32_t>, kEqMaxBands> published_active_{};
     std::atomic<uint64_t> generation_{0};
     std::atomic<bool> enabled_{false};

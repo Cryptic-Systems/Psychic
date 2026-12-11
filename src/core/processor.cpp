@@ -1300,6 +1300,7 @@ DspError dsp_reset(DspEngine* eng) {
 DspError dsp_set_sample_rate(DspEngine* eng, float rate) {
     if (!eng || rate < 8000.f || rate > 384000.f) return DSP_ERR_INVALID_ARG;
     eng->sample_rate = rate;
+    eng->adaptive_eq.configure(rate, eng->channels);
     eng->adaptive_controller.reset();
     eng->rms_control_env_ms = 0.0;
     std::memset(eng->rms_control_bass_lp_z, 0, sizeof(eng->rms_control_bass_lp_z));
@@ -1321,6 +1322,7 @@ DspError dsp_set_sample_rate(DspEngine* eng, float rate) {
 DspError dsp_set_channels(DspEngine* eng, int channels) {
     if (!eng || channels < 1 || channels > kMaxChannels) return DSP_ERR_INVALID_ARG;
     eng->channels = channels;
+    eng->adaptive_eq.configure(eng->sample_rate, channels);
     eng->adaptive_controller.reset();
     eng->rms_control_env_ms = 0.0;
     std::memset(eng->rms_control_bass_lp_z, 0, sizeof(eng->rms_control_bass_lp_z));

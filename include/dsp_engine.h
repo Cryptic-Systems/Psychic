@@ -341,6 +341,10 @@ DSP_API int      dsp_eq_is_enabled(const DspEngine* eng);
  */
 DSP_API DspError dsp_adaptive_eq_set_gains(DspEngine* eng,
                                            const float* gains_db, int count);
+/** Set the adaptive EQ plan/enable transition time (0-500 ms; default 25 ms). */
+DSP_API DspError dsp_adaptive_eq_set_transition_ms(DspEngine* eng,
+                                                   float milliseconds);
+DSP_API float dsp_adaptive_eq_get_transition_ms(const DspEngine* eng);
 DSP_API DspError dsp_adaptive_eq_enable(DspEngine* eng, int enable);
 DSP_API int      dsp_adaptive_eq_is_enabled(const DspEngine* eng);
 

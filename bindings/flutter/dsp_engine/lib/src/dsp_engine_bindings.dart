@@ -184,6 +184,21 @@ class DspEngineBindings {
           int Function(Pointer<Void>, Pointer<Float>, int, Pointer<Float>, Pointer<Int32>, double, int)>('dsp_process_src');
   late final int Function(Pointer<Void>, int) dsp_eq_enable =
       _lib.lookupFunction<Int32 Function(Pointer<Void>, Int32), int Function(Pointer<Void>, int)>('dsp_eq_enable');
+  late final int Function(Pointer<Void>, Pointer<Float>, int) dsp_adaptive_eq_set_gains =
+      _lib.lookupFunction<Int32 Function(Pointer<Void>, Pointer<Float>, Int32),
+          int Function(Pointer<Void>, Pointer<Float>, int)>('dsp_adaptive_eq_set_gains');
+  late final int Function(Pointer<Void>, int) dsp_adaptive_eq_enable =
+      _lib.lookupFunction<Int32 Function(Pointer<Void>, Int32),
+          int Function(Pointer<Void>, int)>('dsp_adaptive_eq_enable');
+  late final int Function(Pointer<Void>) dsp_adaptive_eq_is_enabled =
+      _lib.lookupFunction<Int32 Function(Pointer<Void>),
+          int Function(Pointer<Void>)>('dsp_adaptive_eq_is_enabled');
+  late final int Function(Pointer<Void>, double) dsp_adaptive_eq_set_transition_ms =
+      _lib.lookupFunction<Int32 Function(Pointer<Void>, Float),
+          int Function(Pointer<Void>, double)>('dsp_adaptive_eq_set_transition_ms');
+  late final double Function(Pointer<Void>) dsp_adaptive_eq_get_transition_ms =
+      _lib.lookupFunction<Float Function(Pointer<Void>),
+          double Function(Pointer<Void>)>('dsp_adaptive_eq_get_transition_ms');
   late final int Function(Pointer<Void>, Pointer<DspEqBandNative>, int) dsp_eq_set_bands =
       _lib.lookupFunction<Int32 Function(Pointer<Void>, Pointer<DspEqBandNative>, Int32),
           int Function(Pointer<Void>, Pointer<DspEqBandNative>, int)>('dsp_eq_set_bands');

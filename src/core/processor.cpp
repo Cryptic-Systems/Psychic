@@ -13,6 +13,7 @@
 #include "core/eq_biquad.h"
 #include "core/dvc.h"
 #include "core/adaptive_controller.h"
+#include "core/adaptive_eq_runtime.h"
 #include "core/listener_preference.h"
 #include "core/acoustic_calibration.h"
 #include "core/resampler.h"
@@ -70,7 +71,7 @@ struct DspEngine {
 
     dsp::MultiBandEq eq;
     // Separate adaptive layer: never overwrites the user's manual EQ bank.
-    dsp::MultiBandEq adaptive_eq;
+    dsp::AdaptiveEqRuntime adaptive_eq;
     int eq_band_count = 0;
     DspEqBand eq_bands[kMaxEqBands]{};
 
@@ -1299,6 +1300,7 @@ DspError dsp_reset(DspEngine* eng) {
 DspError dsp_set_sample_rate(DspEngine* eng, float rate) {
     if (!eng || rate < 8000.f || rate > 384000.f) return DSP_ERR_INVALID_ARG;
     eng->sample_rate = rate;
+    eng->adaptive_eq.configure(rate, eng->channels);
     eng->adaptive_controller.reset();
     eng->rms_control_env_ms = 0.0;
     std::memset(eng->rms_control_bass_lp_z, 0, sizeof(eng->rms_control_bass_lp_z));
@@ -1320,6 +1322,7 @@ DspError dsp_set_sample_rate(DspEngine* eng, float rate) {
 DspError dsp_set_channels(DspEngine* eng, int channels) {
     if (!eng || channels < 1 || channels > kMaxChannels) return DSP_ERR_INVALID_ARG;
     eng->channels = channels;
+    eng->adaptive_eq.configure(eng->sample_rate, channels);
     eng->adaptive_controller.reset();
     eng->rms_control_env_ms = 0.0;
     std::memset(eng->rms_control_bass_lp_z, 0, sizeof(eng->rms_control_bass_lp_z));
@@ -1457,12 +1460,25 @@ DspError dsp_adaptive_eq_set_gains(DspEngine* eng, const float* gains_db, int co
         return DSP_ERR_INVALID_ARG;
     double gains[DSP_EQ_MAX_BANDS];
     for (int i = 0; i < DSP_EQ_MAX_BANDS; ++i) {
-        if (!std::isfinite(gains_db[i]) || gains_db[i] < -12.f || gains_db[i] > 12.f)
+        if (!dsp::AdaptiveEqRuntime::finite_float(gains_db[i]) ||
+            gains_db[i] < -12.f || gains_db[i] > 12.f)
             return DSP_ERR_INVALID_ARG;
         gains[i] = static_cast<double>(gains_db[i]);
     }
-    eng->adaptive_eq.set_bands(nullptr, gains, DSP_EQ_MAX_BANDS);
+    if (!eng->adaptive_eq.set_gains(gains, DSP_EQ_MAX_BANDS))
+        return DSP_ERR_INVALID_ARG;
     return DSP_OK;
+}
+
+DspError dsp_adaptive_eq_set_transition_ms(DspEngine* eng, float milliseconds) {
+    if (!eng || !eng->adaptive_eq.set_transition_ms(milliseconds))
+        return DSP_ERR_INVALID_ARG;
+    return DSP_OK;
+}
+
+float dsp_adaptive_eq_get_transition_ms(const DspEngine* eng) {
+    return eng ? eng->adaptive_eq.transition_ms()
+               : static_cast<float>(dsp::AdaptiveEqRuntime::kTransitionDefaultMs);
 }
 
 DspError dsp_adaptive_eq_enable(DspEngine* eng, int enable) {

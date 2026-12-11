@@ -121,6 +121,66 @@ class DspEngine {
     calloc.free(ptr);
   }
 
+  /// Set the independent 31-band adaptive EQ gain bank.
+  ///
+  /// This updates only Psychic's adaptive layer; the manual EQ is untouched.
+  /// Coefficients are prepared off the audio thread and crossfaded by native
+  /// processing. Call from a host/control thread, never the audio callback.
+  void setAdaptiveEqGains(List<double> gainsDb) {
+    _ensure();
+    if (gainsDb.length != 31) {
+      throw ArgumentError.value(gainsDb.length, 'gainsDb',
+          'Exactly 31 adaptive EQ gains are required');
+    }
+    for (final gain in gainsDb) {
+      if (!gain.isFinite || gain < -12 || gain > 12) {
+        throw ArgumentError.value(gain, 'gainsDb',
+            'Each gain must be finite and between -12 and +12 dB');
+      }
+    }
+    final ptr = calloc<Float>(31);
+    try {
+      for (var i = 0; i < 31; i++) {
+        ptr[i] = gainsDb[i];
+      }
+      _check(_b.dsp_adaptive_eq_set_gains(_handle, ptr, 31));
+    } finally {
+      calloc.free(ptr);
+    }
+  }
+
+  /// Explicitly apply an approved Stage 11 proposal to the adaptive layer.
+  /// Planning remains advisory; this method is the host's deliberate apply step.
+  void applyAdaptiveEqPlan(AdaptiveEqPlan plan, {bool enable = true}) {
+    _ensure();
+    if (!plan.valid || plan.gainDb.length != 31) {
+      throw ArgumentError.value(plan, 'plan',
+          'A valid 31-band adaptive EQ plan is required');
+    }
+    setAdaptiveEqGains(plan.gainDb);
+    setAdaptiveEqEnabled(enable);
+  }
+
+  void setAdaptiveEqEnabled(bool enable) {
+    _ensure();
+    _check(_b.dsp_adaptive_eq_enable(_handle, enable ? 1 : 0));
+  }
+
+  bool get adaptiveEqEnabled => _b.dsp_adaptive_eq_is_enabled(_handle) != 0;
+
+  /// Configure plan/enable crossfade duration in the inclusive range 0–500 ms.
+  void setAdaptiveEqTransitionMs(double milliseconds) {
+    _ensure();
+    if (!milliseconds.isFinite || milliseconds < 0 || milliseconds > 500) {
+      throw ArgumentError.value(milliseconds, 'milliseconds',
+          'Transition duration must be between 0 and 500 ms');
+    }
+    _check(_b.dsp_adaptive_eq_set_transition_ms(_handle, milliseconds));
+  }
+
+  double get adaptiveEqTransitionMs =>
+      _b.dsp_adaptive_eq_get_transition_ms(_handle);
+
   void setEqBand(int index, EqBand band) {
     final ptr = calloc<DspEqBandNative>();
     ptr.ref

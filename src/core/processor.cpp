@@ -2326,6 +2326,7 @@ DspError dsp_acoustic_calibration_add_measurement(
     for (std::size_t i = 0; i < dsp::AcousticCalibrationSession::kBandCount; ++i)
         input.measured_band_db[i] = measurement->measured_band_db[i];
     input.confidence = measurement->confidence;
+    input.route_identity = measurement->route_identity;
     return session->implementation.add_measurement(input)
         ? DSP_OK : DSP_ERR_INVALID_ARG;
 }

@@ -221,6 +221,18 @@ DSP_API DspError dsp_eq_set_band(DspEngine* eng, int index, const DspEqBand* ban
 DSP_API int      dsp_eq_band_count(const DspEngine* eng);
 DSP_API int      dsp_eq_is_enabled(const DspEngine* eng);
 
+/**
+ * Independent adaptive EQ layer. Set exactly DSP_EQ_MAX_BANDS (31) gains,
+ * mapped to the engine's standard 20 Hz–20 kHz centers. This does not alter
+ * the user's manual EQ settings. Supply a new plan from the host/control
+ * thread; the audio callback only consumes the staged coefficient bank.
+ * Gains are bounded to [-12, +12] dB per band. Adaptive layer defaults off.
+ */
+DSP_API DspError dsp_adaptive_eq_set_gains(DspEngine* eng,
+                                           const float* gains_db, int count);
+DSP_API DspError dsp_adaptive_eq_enable(DspEngine* eng, int enable);
+DSP_API int      dsp_adaptive_eq_is_enabled(const DspEngine* eng);
+
 DSP_API DspError dsp_dvc_set_gain_db(DspEngine* eng, float gain_db);
 DSP_API float    dsp_dvc_get_gain_db(const DspEngine* eng);
 DSP_API DspError dsp_dvc_enable(DspEngine* eng, int enable);

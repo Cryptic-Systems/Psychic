@@ -66,6 +66,8 @@ struct DspEngine {
     float preamp_linear            = 1.f;
 
     dsp::MultiBandEq eq;
+    // Separate adaptive layer: never overwrites the user's manual EQ bank.
+    dsp::MultiBandEq adaptive_eq;
     int eq_band_count = 0;
     DspEqBand eq_bands[kMaxEqBands]{};
 
@@ -926,7 +928,33 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
                 eng->temp[c][i] *= g;
     }
 
-    /* Output-side RMS telemetry, after adaptive bass and preamp. */
+    /*
+     * Apply the independent adaptive EQ after control-RMS/auto-gain decisions.
+     * This prevents auto-gain from chasing the adaptive EQ's own tonal changes.
+     * The post-EQ peak meter and limiter still observe the resulting signal.
+     */
+#ifdef DSP_USE_DOUBLE
+    if (eng->adaptive_eq.is_enabled()) {
+        for (int c = 0; c < ch; ++c) eng->eq_ptrs[c] = eng->temp[c];
+        eng->adaptive_eq.process(eng->eq_ptrs, frames);
+    }
+#else
+    if (eng->adaptive_eq.is_enabled()) {
+        static thread_local double adaptive_dbuf[kMaxChannels][kMaxBlock];
+        double* adaptive_ptrs[kMaxChannels];
+        for (int c = 0; c < ch; ++c) {
+            for (int i = 0; i < frames; ++i)
+                adaptive_dbuf[c][i] = static_cast<double>(eng->temp[c][i]);
+            adaptive_ptrs[c] = adaptive_dbuf[c];
+        }
+        eng->adaptive_eq.process(adaptive_ptrs, frames);
+        for (int c = 0; c < ch; ++c)
+            for (int i = 0; i < frames; ++i)
+                eng->temp[c][i] = static_cast<sample_t>(adaptive_dbuf[c][i]);
+    }
+#endif
+
+    /* Output-side RMS telemetry, after adaptive bass, preamp and adaptive EQ. */
     {
         double block_ms = 0.0;
         const int n = frames * ch;
@@ -1121,6 +1149,8 @@ DspEngine* dsp_create(const DspConfig* cfg) {
         eng->limiter_attack_ms, eng->limiter_release_ms);
     eng->eq.init(eng->sample_rate, eng->channels);
     eng->eq.set_enabled(eng->eq_enabled);
+    eng->adaptive_eq.init(eng->sample_rate, eng->channels);
+    eng->adaptive_eq.set_enabled(false);
     eng->reset_level_meters();
     eng->rebuild_auto_bass();
     return eng;
@@ -1131,6 +1161,7 @@ void dsp_destroy(DspEngine* eng) { delete eng; }
 DspError dsp_reset(DspEngine* eng) {
     if (!eng) return DSP_ERR_INVALID_ARG;
     eng->eq.reset_state();
+    eng->adaptive_eq.reset_state();
     for (int c = 0; c < eng->channels; ++c) {
         eng->lim_env[c]  = sample_t(0);
         eng->lim_gain[c] = sample_t(1);
@@ -1306,6 +1337,33 @@ DspError dsp_eq_set_band(DspEngine* eng, int index, const DspEqBand* band) {
 }
 
 int dsp_eq_band_count(const DspEngine* eng) { return eng ? eng->eq_band_count : 0; }
+
+/*
+ * Independent adaptive EQ bank. Exactly 31 gains are accepted, aligned with
+ * the engine's standard 20 Hz–20 kHz centers. User EQ parameters are untouched.
+ */
+DspError dsp_adaptive_eq_set_gains(DspEngine* eng, const float* gains_db, int count) {
+    if (!eng || !gains_db || count != DSP_EQ_MAX_BANDS)
+        return DSP_ERR_INVALID_ARG;
+    double gains[DSP_EQ_MAX_BANDS];
+    for (int i = 0; i < DSP_EQ_MAX_BANDS; ++i) {
+        if (!std::isfinite(gains_db[i]) || gains_db[i] < -12.f || gains_db[i] > 12.f)
+            return DSP_ERR_INVALID_ARG;
+        gains[i] = static_cast<double>(gains_db[i]);
+    }
+    eng->adaptive_eq.set_bands(nullptr, gains, DSP_EQ_MAX_BANDS);
+    return DSP_OK;
+}
+
+DspError dsp_adaptive_eq_enable(DspEngine* eng, int enable) {
+    if (!eng) return DSP_ERR_INVALID_ARG;
+    eng->adaptive_eq.set_enabled(enable != 0);
+    return DSP_OK;
+}
+
+int dsp_adaptive_eq_is_enabled(const DspEngine* eng) {
+    return eng && eng->adaptive_eq.is_enabled() ? 1 : 0;
+}
 
 DspError dsp_dvc_set_gain_db(DspEngine* eng, float gain_db) {
     if (!eng) return DSP_ERR_INVALID_ARG;

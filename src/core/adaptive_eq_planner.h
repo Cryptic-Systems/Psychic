@@ -104,7 +104,8 @@ public:
         const float margin = finite_clamp(request.safety_margin_db,
                                            0.f, 12.f, 1.f);
         const float required_cut = finite_clamp(
-            request.analysis.required_sample_peak_reduction_db,
+            std::max(request.analysis.required_sample_peak_reduction_db,
+                     request.analysis.required_true_peak_reduction_db),
             0.f, 48.f, 48.f);
         const float safety_budget = std::max(0.f, headroom - margin - required_cut);
         const float device_budget = finite_clamp(
@@ -194,7 +195,10 @@ private:
             a.spectral_confidence < 0.f || a.spectral_confidence > 1.f ||
             !std::isfinite(a.required_sample_peak_reduction_db) ||
             a.required_sample_peak_reduction_db < 0.f ||
-            a.required_sample_peak_reduction_db > 48.f)
+            a.required_sample_peak_reduction_db > 48.f ||
+            !std::isfinite(a.required_true_peak_reduction_db) ||
+            a.required_true_peak_reduction_db < 0.f ||
+            a.required_true_peak_reduction_db > 48.f)
             return false;
         for (float v : a.band_prominence_db)
             if (!std::isfinite(v) || v < -144.f || v > 144.f) return false;

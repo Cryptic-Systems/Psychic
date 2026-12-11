@@ -1,7 +1,8 @@
 /**
  * Psychic — Core processor (`dsp_*` C ABI)
  *
- * Pipeline: EQ → auto-bass shelf → speaker/VB → preamp → DVC → limiter → dither
+ * Pipeline: user EQ → adaptive bass/VB/preamp → adaptive EQ → DVC → limiter
+ * → independent true-peak safety → dither
  * Optional SRC via dsp_process_src then full pipeline.
  * Control mailbox applied at start of each process block.
  * v0.6.0: level meters, offline analyze/probe, online auto-bass, auto-DVC (RMS),
@@ -538,7 +539,6 @@ static sample_t estimate_block_true_peak_4x(DspEngine* eng, int frames) {
 
 static void apply_independent_safety_guard(DspEngine* eng, int frames) {
     if (frames <= 0) return;
-    constexpr float kSafetyCeilingDb = -1.0f;
     constexpr float kSafetyReleaseMs = 50.f;
     constexpr float kSafetyCeilingLinear = 0.891250938f;
 
@@ -571,7 +571,6 @@ static void apply_independent_safety_guard(DspEngine* eng, int frames) {
 
     eng->safety_reduction_db = eng->safety_gain > sample_t(1e-12)
         ? -20.f * std::log10(static_cast<float>(eng->safety_gain)) : 120.f;
-    (void)kSafetyCeilingDb;
 }
 
 static void limiter_truepeak(DspEngine* eng, int frames) {

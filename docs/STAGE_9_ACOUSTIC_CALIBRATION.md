@@ -26,11 +26,14 @@ inconsistent sessions fail without modifying the caller's output profile.
 
 The resulting `DeviceAcousticCalibration` carries eight bounded corrections,
 measurement count, confidence, and the host-provided opaque route identity.
-Finalization requires a nonzero route identity. The host must use a stable
-identity for the selected output route (not a display name); a route change
-must produce a different identity. Corrections are limited to ±6 dB in this
-stage (stricter than the existing ±12 dB transport validator). Existing device
-intelligence and adaptive EQ validation remain the final acceptance boundary.
+Every sweep must carry the same nonzero route identity; a missing or changed
+identity rejects that sweep without mutating the session. Finalization also
+requires the caller's route identity to match the session identity. The host
+must use a stable identity for the selected output route (not a display name);
+a route change must produce a different identity. Corrections are limited to
+±6 dB in this stage (stricter than the existing ±12 dB transport validator).
+Existing device intelligence and adaptive EQ validation remain the final
+acceptance boundary.
 
 A calibration is applied only when its nonzero route identity exactly matches
 the currently selected output route identity. Missing identities, route
@@ -61,7 +64,8 @@ internal C++ headers:
 - Create and destroy a `DspAcousticCalibrationSession` with
   `dsp_acoustic_calibration_create/destroy`.
 - Submit each `DspAcousticCalibrationMeasurement` with
-  `dsp_acoustic_calibration_add_measurement`.
+  `dsp_acoustic_calibration_add_measurement`, including the current route
+  identity on every sweep. The session rejects mixed-route measurements.
 - Finalize into a serializable `DspDeviceAcousticCalibration` with
   `dsp_acoustic_calibration_finalize`.
 - Before reuse, call
@@ -69,8 +73,8 @@ internal C++ headers:
   route identity. A different or zero route identity fails closed.
 
 The Flutter package exposes the same workflow through
-`DspAcousticCalibrationSession`, `addMeasurement`, `finalize`,
-`validateProfile`, and `reset`.
+`DspAcousticCalibrationSession`, `addMeasurement` (with a route identity),
+`finalize`, `validateProfile`, and `reset`.
 
 1. Ask the user to select the output route or confirm the detected route.
 2. Capture several repeatable sweeps with a supported measurement microphone.

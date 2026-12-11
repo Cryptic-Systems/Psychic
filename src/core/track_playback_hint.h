@@ -24,9 +24,11 @@ struct TrackPlaybackHint {
  * - bass_rms_db is the scanner's 120 Hz low-pass RMS measurement;
  * - mean_crest_db is its time-weighted mean block crest factor.
  *
- * The scan does not calculate true peak or a safe bass-boost ceiling. Those
- * fields are intentionally not fabricated; dsp_apply_analysis_hint currently
- * consumes only bass_energy_db and crest_db from DspAnalysisResult.
+ * The scan calculates sample peak and a confidence-labelled cubic
+ * inter-sample estimate. The peak requirement is forwarded through the
+ * separate predictive headroom API; dsp_apply_analysis_hint still consumes
+ * only bass_energy_db and crest_db from DspAnalysisResult.
+ * No safe bass-boost ceiling is fabricated because no bass-gain probe ran.
  *
  * Insufficient, incomplete, or malformed scans fail closed. This adapter
  * never changes user EQ, gain targets, or enhancement enablement.

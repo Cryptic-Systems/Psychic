@@ -48,10 +48,10 @@ struct AdaptiveEqRequest {
 };
 
 struct AdaptiveEqPlan {
-    static constexpr std::size_t kBandCount = 31;
-    std::array<float, kBandCount> center_hz{};
-    std::array<float, kBandCount> gain_db{};
-    std::size_t band_count = kBandCount;
+    static constexpr std::size_t AdaptiveEqPlan::kBandCount = 31;
+    std::array<float, AdaptiveEqPlan::kBandCount> center_hz{};
+    std::array<float, AdaptiveEqPlan::kBandCount> gain_db{};
+    std::size_t band_count = AdaptiveEqPlan::kBandCount;
     float confidence = 0.f;
     float positive_gain_sum_db = 0.f;
     float available_boost_budget_db = 0.f;
@@ -118,14 +118,14 @@ public:
             mean_prominence += value;
         mean_prominence /= static_cast<float>(request.analysis.band_prominence_db.size());
 
-        std::array<float, kBandCount> raw{};
+        std::array<float, AdaptiveEqPlan::kBandCount> raw{};
         float positive_sum = 0.f;
         const float bass_limit = finite_clamp(
             request.device.max_bass_enhancement_db, 0.f, 6.f, 0.f);
         const float bass_start = finite_clamp(
             request.device.bass_protection_start_hz, 20.f, 1000.f, 120.f);
 
-        for (std::size_t i = 0; i < kBandCount; ++i) {
+        for (std::size_t i = 0; i < AdaptiveEqPlan::kBandCount; ++i) {
             const float hz = kEqCentersHz[i];
             const float source_prominence = interpolate_log(
                 request.analysis.band_prominence_db, hz);
@@ -169,7 +169,7 @@ public:
         const float scale = positive_sum > out.available_boost_budget_db &&
                             positive_sum > 0.f
             ? out.available_boost_budget_db / positive_sum : 1.f;
-        for (std::size_t i = 0; i < kBandCount; ++i) {
+        for (std::size_t i = 0; i < AdaptiveEqPlan::kBandCount; ++i) {
             out.gain_db[i] = raw[i] > 0.f ? raw[i] * scale : raw[i];
             if (out.gain_db[i] > 0.f)
                 out.positive_gain_sum_db += out.gain_db[i];

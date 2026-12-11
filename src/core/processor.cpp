@@ -123,8 +123,9 @@ struct DspEngine {
     float meter_short_term_rms_db = -120.f;
     // Independent final true-peak safety guard; never tied to creative limiter.
     sample_t safety_gain = sample_t(1);
-    float safety_reduction_db = 0.f;
-    float meter_safety_true_peak_db = -120.f;
+    float safety_true_peak_db = -120.f; // audio-thread peak-hold state
+    std::atomic<float> safety_reduction_db{0.f};
+    std::atomic<float> meter_safety_true_peak_db{-120.f};
     float meter_control_rms_db = -120.f;
     double rms_control_env_ms = 0.0;
     double rms_control_bass_lp_z[kMaxChannels]{};
@@ -284,9 +285,11 @@ struct DspEngine {
         meter_bass_peak_db = -120.f;
         meter_headroom_db = limiter_ceiling_db + 120.f;
         meter_short_term_rms_db = -120.f;
-        safety_reduction_db = safety_gain > sample_t(1e-12)
-            ? -20.f * std::log10(static_cast<float>(safety_gain)) : 120.f;
-        meter_safety_true_peak_db = -120.f;
+        safety_reduction_db.store(safety_gain > sample_t(1e-12)
+            ? -20.f * std::log10(static_cast<float>(safety_gain)) : 120.f,
+            std::memory_order_relaxed);
+        safety_true_peak_db = -120.f;
+        meter_safety_true_peak_db.store(-120.f, std::memory_order_relaxed);
         meter_control_rms_db = -120.f;
         rms_control_env_ms = 0.0;
         std::memset(rms_control_bass_lp_z, 0, sizeof(rms_control_bass_lp_z));
@@ -547,7 +550,9 @@ static void apply_independent_safety_guard(DspEngine* eng, int frames) {
     const sample_t peak = estimate_block_true_peak_4x(eng, frames);
     const float peak_db = dsp::linear_to_db_f(static_cast<float>(
         peak > sample_t(1e-12) ? peak : sample_t(1e-12)));
-    meter_hold(eng->meter_safety_true_peak_db, peak_db, 0.02f);
+    meter_hold(eng->safety_true_peak_db, peak_db, 0.02f);
+    eng->meter_safety_true_peak_db.store(eng->safety_true_peak_db,
+                                         std::memory_order_relaxed);
 
     sample_t target_gain = sample_t(1);
     if (peak > static_cast<sample_t>(kSafetyCeilingLinear))
@@ -571,8 +576,9 @@ static void apply_independent_safety_guard(DspEngine* eng, int frames) {
         for (int i = 0; i < frames; ++i)
             eng->temp[c][i] *= eng->safety_gain;
 
-    eng->safety_reduction_db = eng->safety_gain > sample_t(1e-12)
-        ? -20.f * std::log10(static_cast<float>(eng->safety_gain)) : 120.f;
+    eng->safety_reduction_db.store(eng->safety_gain > sample_t(1e-12)
+        ? -20.f * std::log10(static_cast<float>(eng->safety_gain)) : 120.f,
+        std::memory_order_relaxed);
 }
 
 static void limiter_truepeak(DspEngine* eng, int frames) {
@@ -1242,7 +1248,7 @@ DspError dsp_reset(DspEngine* eng) {
     eng->eq.reset_state();
     eng->adaptive_eq.reset_state();
     eng->safety_gain = sample_t(1);
-    eng->safety_reduction_db = 0.f;
+    eng->safety_reduction_db.store(0.f, std::memory_order_relaxed);
     for (int c = 0; c < eng->channels; ++c) {
         eng->lim_env[c]  = sample_t(0);
         eng->lim_gain[c] = sample_t(1);
@@ -1913,11 +1919,11 @@ DspError dsp_reset_level_meters(DspEngine* eng) {
 }
 
 float dsp_safety_get_reduction_db(const DspEngine* eng) {
-    return eng ? eng->safety_reduction_db : 0.f;
+    return eng ? eng->safety_reduction_db.load(std::memory_order_relaxed) : 0.f;
 }
 
 float dsp_safety_get_true_peak_db(const DspEngine* eng) {
-    return eng ? eng->meter_safety_true_peak_db : -120.f;
+    return eng ? eng->meter_safety_true_peak_db.load(std::memory_order_relaxed) : -120.f;
 }
 
 DspError dsp_auto_bass_enable(DspEngine* eng, int enable) {

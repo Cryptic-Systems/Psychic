@@ -25,9 +25,20 @@ median absolute deviation to estimate repeatability. Low-confidence or
 inconsistent sessions fail without modifying the caller's output profile.
 
 The resulting `DeviceAcousticCalibration` carries eight bounded corrections,
-measurement count, and confidence. Corrections are limited to ±6 dB in this
+measurement count, confidence, and the host-provided opaque route identity.
+Finalization requires a nonzero route identity. The host must use a stable
+identity for the selected output route (not a display name); a route change
+must produce a different identity. Corrections are limited to ±6 dB in this
 stage (stricter than the existing ±12 dB transport validator). Existing device
 intelligence and adaptive EQ validation remain the final acceptance boundary.
+
+A calibration is applied only when its nonzero route identity exactly matches
+the currently selected output route identity. Missing identities, route
+mismatches, malformed values, and stale profiles are rejected as a whole and
+reported through the existing calibration-rejected planner status. A profile
+from one headphone, speaker, DAC, or Bluetooth route can therefore never be
+silently reused on another route. The host owns identity generation and
+invalidation; Psychic does not persist or infer route identities.
 
 ## Safety and real-time boundaries
 

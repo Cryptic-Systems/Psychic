@@ -38,6 +38,15 @@ inside the audio callback.
 4. Supply the matching profile to AdaptiveEqRequest for the next adaptive EQ plan.
 5. Treat loudness_db as a bounded desired bias input to host auto-gain policy,
    not as a direct DVC gain command.
-6. Offer reset through ListenerPreferenceLearner::reset.
+6. Use the additive public C helpers `dsp_listener_preference_update`,
+   `dsp_listener_preference_validate`, and
+   `dsp_listener_preference_reset` to manage the POD profile without depending
+   on Psychic's internal C++ headers.
 
-No existing C ABI, Dart API, manual EQ API, or audio callback behavior changes.
+The C helpers are pure host/control-thread operations and do not require a
+DspEngine instance. They reject null pointers, non-finite/out-of-range values,
+and zero-confidence feedback without partially changing the profile. They do
+not persist data; the host serializes the profile fields it owns.
+
+The existing C ABI remains compatible: these are additive symbols and structs.
+The manual EQ API and audio callback behavior are unchanged.

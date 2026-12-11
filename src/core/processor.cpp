@@ -719,14 +719,12 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
     }
 
 #ifdef DSP_USE_DOUBLE
-    if (eng->eq_enabled || eng->adaptive_eq.is_enabled()) {
+    if (eng->eq_enabled) {
         for (int c = 0; c < ch; ++c) eng->eq_ptrs[c] = eng->temp[c];
-        // User EQ remains first; the independent adaptive layer follows it.
         eng->eq.process(eng->eq_ptrs, frames);
-        eng->adaptive_eq.process(eng->eq_ptrs, frames);
     }
 #else
-    if (eng->eq_enabled || eng->adaptive_eq.is_enabled()) {
+    if (eng->eq_enabled) {
         static thread_local double dbuf[kMaxChannels][kMaxBlock];
         double* ptrs[kMaxChannels];
         for (int c = 0; c < ch; ++c) {
@@ -735,7 +733,6 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
             ptrs[c] = dbuf[c];
         }
         eng->eq.process(ptrs, frames);
-        eng->adaptive_eq.process(ptrs, frames);
         for (int c = 0; c < ch; ++c)
             for (int i = 0; i < frames; ++i)
                 eng->temp[c][i] = static_cast<sample_t>(dbuf[c][i]);
@@ -930,6 +927,32 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
             for (int i = 0; i < frames; ++i)
                 eng->temp[c][i] *= g;
     }
+
+    /*
+     * Apply the independent adaptive EQ after control-RMS/auto-gain decisions.
+     * This prevents auto-gain from chasing the adaptive EQ's own tonal changes.
+     * The post-EQ peak meter and limiter still observe the resulting signal.
+     */
+#ifdef DSP_USE_DOUBLE
+    if (eng->adaptive_eq.is_enabled()) {
+        for (int c = 0; c < ch; ++c) eng->eq_ptrs[c] = eng->temp[c];
+        eng->adaptive_eq.process(eng->eq_ptrs, frames);
+    }
+#else
+    if (eng->adaptive_eq.is_enabled()) {
+        static thread_local double adaptive_dbuf[kMaxChannels][kMaxBlock];
+        double* adaptive_ptrs[kMaxChannels];
+        for (int c = 0; c < ch; ++c) {
+            for (int i = 0; i < frames; ++i)
+                adaptive_dbuf[c][i] = static_cast<double>(eng->temp[c][i]);
+            adaptive_ptrs[c] = adaptive_dbuf[c];
+        }
+        eng->adaptive_eq.process(adaptive_ptrs, frames);
+        for (int c = 0; c < ch; ++c)
+            for (int i = 0; i < frames; ++i)
+                eng->temp[c][i] = static_cast<sample_t>(adaptive_dbuf[c][i]);
+    }
+#endif
 
     /* Output-side RMS telemetry, after adaptive bass and preamp. */
     {

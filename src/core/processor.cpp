@@ -13,6 +13,7 @@
 #include "core/eq_biquad.h"
 #include "core/dvc.h"
 #include "core/adaptive_controller.h"
+#include "core/listener_preference.h"
 #include "core/resampler.h"
 #include "core/resonate_ext.h"
 #include "utils/math_utils.h"
@@ -2256,6 +2257,46 @@ DspError dsp_apply_track_headroom_hint(DspEngine* eng,
     eng->mb_flags.fetch_or(2097152 | 4194304, std::memory_order_acq_rel);
     eng->ctrl_seq.fetch_add(1, std::memory_order_release);
     return DSP_OK;
+}
+
+
+DspError dsp_listener_preference_update(
+    DspListenerPreferenceProfile* profile,
+    const DspListenerPreferenceFeedback* feedback) {
+    if (!profile || !feedback) return DSP_ERR_INVALID_ARG;
+    dsp::ListenerPreferenceProfile p{
+        profile->bass_db, profile->mids_db, profile->treble_db,
+        profile->loudness_db, profile->confidence, profile->observations
+    };
+    const dsp::ListenerPreferenceFeedback f{
+        feedback->bass_db, feedback->mids_db, feedback->treble_db,
+        feedback->loudness_db, feedback->confidence
+    };
+    if (!dsp::ListenerPreferenceLearner::update(p, f))
+        return DSP_ERR_INVALID_ARG;
+    profile->bass_db = p.bass_db;
+    profile->mids_db = p.mids_db;
+    profile->treble_db = p.treble_db;
+    profile->loudness_db = p.loudness_db;
+    profile->confidence = p.confidence;
+    profile->observations = p.observations;
+    return DSP_OK;
+}
+
+DspError dsp_listener_preference_validate(
+    const DspListenerPreferenceProfile* profile) {
+    if (!profile) return DSP_ERR_INVALID_ARG;
+    const dsp::ListenerPreferenceProfile p{
+        profile->bass_db, profile->mids_db, profile->treble_db,
+        profile->loudness_db, profile->confidence, profile->observations
+    };
+    return dsp::ListenerPreferenceLearner::valid(p)
+        ? DSP_OK : DSP_ERR_INVALID_ARG;
+}
+
+void dsp_listener_preference_reset(DspListenerPreferenceProfile* profile) {
+    if (!profile) return;
+    *profile = DspListenerPreferenceProfile{};
 }
 
 DspError dsp_silence_hygiene_enable(DspEngine* eng, int enable) {

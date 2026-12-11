@@ -312,3 +312,20 @@ if(WIN32 AND TARGET dsp_engine)
             $<TARGET_FILE_DIR:track_scan_eq_plan_c_api_tests>)
 endif()
 add_test(NAME track_scan_eq_plan_c_api_tests COMMAND track_scan_eq_plan_c_api_tests)
+
+# Adaptive EQ control-thread publication and click-smoothed runtime transition tests.
+add_executable(adaptive_eq_transition_tests adaptive_eq_transition_tests.cpp)
+target_include_directories(adaptive_eq_transition_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(adaptive_eq_transition_tests PRIVATE dsp_engine)
+if(MSVC)
+    target_compile_options(adaptive_eq_transition_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(adaptive_eq_transition_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET adaptive_eq_transition_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:adaptive_eq_transition_tests>)
+endif()
+add_test(NAME adaptive_eq_transition_tests COMMAND adaptive_eq_transition_tests)

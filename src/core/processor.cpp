@@ -13,6 +13,7 @@
 #include "core/eq_biquad.h"
 #include "core/dvc.h"
 #include "core/adaptive_controller.h"
+#include "core/adaptive_eq_runtime.h"
 #include "core/listener_preference.h"
 #include "core/acoustic_calibration.h"
 #include "core/resampler.h"
@@ -70,7 +71,7 @@ struct DspEngine {
 
     dsp::MultiBandEq eq;
     // Separate adaptive layer: never overwrites the user's manual EQ bank.
-    dsp::MultiBandEq adaptive_eq;
+    dsp::AdaptiveEqRuntime adaptive_eq;
     int eq_band_count = 0;
     DspEqBand eq_bands[kMaxEqBands]{};
 
@@ -1461,8 +1462,20 @@ DspError dsp_adaptive_eq_set_gains(DspEngine* eng, const float* gains_db, int co
             return DSP_ERR_INVALID_ARG;
         gains[i] = static_cast<double>(gains_db[i]);
     }
-    eng->adaptive_eq.set_bands(nullptr, gains, DSP_EQ_MAX_BANDS);
+    if (!eng->adaptive_eq.set_gains(gains, DSP_EQ_MAX_BANDS))
+        return DSP_ERR_INVALID_ARG;
     return DSP_OK;
+}
+
+DspError dsp_adaptive_eq_set_transition_ms(DspEngine* eng, float milliseconds) {
+    if (!eng || !eng->adaptive_eq.set_transition_ms(milliseconds))
+        return DSP_ERR_INVALID_ARG;
+    return DSP_OK;
+}
+
+float dsp_adaptive_eq_get_transition_ms(const DspEngine* eng) {
+    return eng ? eng->adaptive_eq.transition_ms()
+               : static_cast<float>(dsp::AdaptiveEqRuntime::kTransitionDefaultMs);
 }
 
 DspError dsp_adaptive_eq_enable(DspEngine* eng, int enable) {

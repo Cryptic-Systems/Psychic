@@ -516,6 +516,73 @@ DSP_API DspError dsp_device_acoustic_calibration_validate(
     const DspDeviceAcousticCalibration* calibration,
     uint64_t current_route_identity);
 
+
+/** Device categories accepted by the advisory adaptive-EQ planner. */
+typedef enum {
+    DSP_OUTPUT_DEVICE_UNKNOWN = 0,
+    DSP_OUTPUT_DEVICE_PHONE_SPEAKER = 1,
+    DSP_OUTPUT_DEVICE_TABLET_SPEAKER = 2,
+    DSP_OUTPUT_DEVICE_LAPTOP_SPEAKER = 3,
+    DSP_OUTPUT_DEVICE_HEADPHONES = 4,
+    DSP_OUTPUT_DEVICE_WIRED_HEADPHONES = 5,
+    DSP_OUTPUT_DEVICE_BLUETOOTH_HEADPHONES = 6,
+    DSP_OUTPUT_DEVICE_USB_DAC = 7,
+    DSP_OUTPUT_DEVICE_CAR_AUDIO = 8,
+    DSP_OUTPUT_DEVICE_HOME_STEREO = 9,
+    DSP_OUTPUT_DEVICE_CUSTOM = 10
+} DspOutputDeviceKind;
+
+typedef enum {
+    DSP_ADAPTIVE_EQ_BALANCED = 0,
+    DSP_ADAPTIVE_EQ_MAXIMUM_BASS = 1,
+    DSP_ADAPTIVE_EQ_MAXIMUM_MIDS = 2,
+    DSP_ADAPTIVE_EQ_MAXIMUM_TREBLE = 3,
+    DSP_ADAPTIVE_EQ_MAXIMUM_LOUDNESS = 4,
+    DSP_ADAPTIVE_EQ_CUSTOM = 5
+} DspAdaptiveEqMode;
+
+enum {
+    DSP_ADAPTIVE_EQ_READY = 0,
+    DSP_ADAPTIVE_EQ_INSUFFICIENT_ANALYSIS = 1u << 0,
+    DSP_ADAPTIVE_EQ_UNKNOWN_OUTPUT = 1u << 1,
+    DSP_ADAPTIVE_EQ_NO_HEADROOM = 1u << 2,
+    DSP_ADAPTIVE_EQ_CALIBRATION_REJECTED = 1u << 3,
+    DSP_ADAPTIVE_EQ_PREFERENCE_REJECTED = 1u << 4
+};
+
+/**
+ * Inputs for a host-requested plan. Device ceilings are selected by Psychic's
+ * conservative device policy; they are not hardware/SPL safety guarantees.
+ * A manual kind overrides detection. Calibration is accepted only when its
+ * opaque route identity matches route_identity.
+ */
+typedef struct {
+    uint32_t detected_device_kind;
+    float detection_confidence;
+    int has_manual_override;
+    uint32_t manual_device_kind;
+    uint64_t route_identity;
+    DspDeviceAcousticCalibration calibration;
+    DspAdaptiveEqMode mode;
+    float available_headroom_db;
+    float safety_margin_db;
+    float custom_priority[3];
+    DspListenerPreferenceProfile listener_preferences;
+    int enabled;
+} DspAdaptiveEqRequest;
+
+/** Advisory 31-band result. It is not applied to the engine automatically. */
+typedef struct {
+    float center_hz[DSP_EQ_MAX_BANDS];
+    float gain_db[DSP_EQ_MAX_BANDS];
+    uint32_t band_count;
+    float confidence;
+    float positive_gain_sum_db;
+    float available_boost_budget_db;
+    uint32_t status;
+    int valid;
+} DspAdaptiveEqPlan;
+
 /**
  * Host/background-only incremental whole-track scan. The host owns decoding,
  * worker scheduling, file access, and cancellation policy. Never call these
@@ -537,6 +604,17 @@ DSP_API DspError dsp_track_scan_finalize(DspTrackScanSession* session);
 DSP_API DspError dsp_track_scan_cancel(DspTrackScanSession* session);
 DSP_API DspError dsp_track_scan_get_snapshot(
     const DspTrackScanSession* session, DspTrackScanSnapshot* out);
+
+/**
+ * Build an advisory 31-band plan from a completed scan. This is a host/control
+ * thread operation: it never changes manual EQ, adaptive EQ, or engine state.
+ * The host must explicitly review and apply the returned gains using
+ * dsp_adaptive_eq_set_gains / dsp_adaptive_eq_enable. A scan must be completed.
+ */
+DSP_API DspError dsp_track_scan_build_adaptive_eq_plan(
+    const DspTrackScanSession* session,
+    const DspAdaptiveEqRequest* request,
+    DspAdaptiveEqPlan* out);
 
 /* ---------- Extended intelligence (v0.6) ---------- */
 

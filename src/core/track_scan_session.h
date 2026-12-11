@@ -108,7 +108,8 @@ public:
                 {50.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0, 6400.0};
             constexpr double q = 0.7071067811865476;
             for (std::size_t band = 0; band < band_coefficients_.size(); ++band) {
-                const double w = 2.0 * 3.14159265358979323846 * centers[band] / sample_rate;
+                const double center = std::min(centers[band], sample_rate * 0.45);
+                const double w = 2.0 * 3.14159265358979323846 * center / sample_rate;
                 const double c = std::cos(w), alpha = std::sin(w) / (2.0 * q);
                 const double a0 = 1.0 + alpha;
                 band_coefficients_[band] = BiquadCoefficients{

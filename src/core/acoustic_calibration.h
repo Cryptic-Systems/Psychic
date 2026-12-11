@@ -19,6 +19,7 @@ namespace dsp {
 struct AcousticCalibrationMeasurement {
     std::array<float, 8> measured_band_db{};
     float confidence = 0.f;
+    uint64_t route_identity = 0;
 };
 
 class AcousticCalibrationSession {
@@ -31,13 +32,16 @@ public:
     void reset() noexcept {
         measurements_ = {};
         confidence_sum_ = 0.f;
+        route_identity_ = 0;
         count_ = 0;
     }
 
     bool add_measurement(const AcousticCalibrationMeasurement& measurement) noexcept {
         if (count_ >= kMaximumMeasurements ||
             !std::isfinite(measurement.confidence) ||
-            measurement.confidence < 0.5f || measurement.confidence > 1.f)
+            measurement.confidence < 0.5f || measurement.confidence > 1.f ||
+            measurement.route_identity == 0 ||
+            (count_ != 0 && measurement.route_identity != route_identity_))
             return false;
         for (float value : measurement.measured_band_db) {
             if (!std::isfinite(value) || value < -120.f || value > 24.f)
@@ -46,6 +50,7 @@ public:
         // Validate the entire sweep before mutating session state.
         for (std::size_t band = 0; band < kBandCount; ++band)
             measurements_[band][count_] = measurement.measured_band_db[band];
+        if (count_ == 0) route_identity_ = measurement.route_identity;
         confidence_sum_ += measurement.confidence;
         ++count_;
         return true;
@@ -58,7 +63,8 @@ public:
                   DeviceAcousticCalibration& output) const noexcept {
         // A calibration without a stable route identity cannot be safely
         // associated with the output on which it was measured.
-        if (count_ < kMinimumMeasurements || route_identity == 0) return false;
+        if (count_ < kMinimumMeasurements || route_identity == 0 ||
+            route_identity != route_identity_) return false;
         for (float value : target_band_db) {
             if (!std::isfinite(value) || value < -120.f || value > 24.f)
                 return false;
@@ -110,6 +116,7 @@ private:
 
     std::array<std::array<float, kMaximumMeasurements>, kBandCount> measurements_{};
     float confidence_sum_ = 0.f;
+    uint64_t route_identity_ = 0;
     std::size_t count_ = 0;
 };
 

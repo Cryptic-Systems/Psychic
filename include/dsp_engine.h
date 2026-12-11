@@ -93,6 +93,27 @@ typedef enum {
 
 typedef struct DspEngine DspEngine;
 
+/**
+ * Host-serializable listener preference profile. Values are requests, not
+ * gain grants. Keep one profile per host-selected context (genre/device).
+ */
+typedef struct {
+    float bass_db;
+    float mids_db;
+    float treble_db;
+    float loudness_db;
+    float confidence;
+    uint32_t observations;
+} DspListenerPreferenceProfile;
+
+typedef struct {
+    float bass_db;
+    float mids_db;
+    float treble_db;
+    float loudness_db;
+    float confidence;
+} DspListenerPreferenceFeedback;
+
 typedef struct {
     float sample_rate;
     int channels;
@@ -371,6 +392,20 @@ DSP_API DspError dsp_auto_gain_set_window_ms(DspEngine* eng, float window_ms);
 DSP_API float    dsp_auto_gain_get_window_ms(const DspEngine* eng);
 DSP_API float    dsp_auto_gain_get_applied_db(const DspEngine* eng);
 DSP_API float    dsp_get_short_term_rms_db(const DspEngine* eng);
+
+
+/**
+ * Explicit-feedback preference learning. Feedback values are desired offsets
+ * in [-3,+3] dB and confidence in (0,1]. Updates are bounded to 0.25 dB per
+ * event. These pure host/control-thread helpers do not access audio state.
+ */
+DSP_API DspError dsp_listener_preference_update(
+    DspListenerPreferenceProfile* profile,
+    const DspListenerPreferenceFeedback* feedback);
+DSP_API DspError dsp_listener_preference_validate(
+    const DspListenerPreferenceProfile* profile);
+DSP_API void dsp_listener_preference_reset(
+    DspListenerPreferenceProfile* profile);
 
 /* ---------- Extended intelligence (v0.6) ---------- */
 

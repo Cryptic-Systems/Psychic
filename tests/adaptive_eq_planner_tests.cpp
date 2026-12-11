@@ -113,6 +113,29 @@ int main() {
     auto malformed = AdaptiveEqPlanner::plan(request);
     if (malformed.valid) return fail(16);
 
+    // Explicit listener preferences shape the adaptive plan, but the
+    // existing headroom/device budget still caps all positive gain.
+    request.analysis = balanced_analysis();
+    request.available_headroom_db = 5.f;
+    request.mode = AdaptiveEqMode::Balanced;
+    request.listener_preferences = ListenerPreferenceProfile{};
+    request.listener_preferences.bass_db = 1.f;
+    request.listener_preferences.mids_db = 0.f;
+    request.listener_preferences.treble_db = -1.f;
+    auto preference_plan = AdaptiveEqPlanner::plan(request);
+    if (!preference_plan.valid || !(preference_plan.gain_db[7] > 0.f) ||
+        !(preference_plan.gain_db[25] < 0.f)) return fail(20);
+    if (preference_plan.positive_gain_sum_db >
+        preference_plan.available_boost_budget_db + 1e-4f) return fail(21);
+
+    // A malformed restored profile is ignored and explicitly reported.
+    request.listener_preferences.bass_db =
+        std::numeric_limits<float>::quiet_NaN();
+    auto rejected_preferences = AdaptiveEqPlanner::plan(request);
+    if ((rejected_preferences.status & kAdaptiveEqPreferenceRejected) == 0)
+        return fail(22);
+    request.listener_preferences = ListenerPreferenceProfile{};
+
     // Disabling the adaptive layer returns a valid flat plan.
     request.enabled = false;
     auto disabled = AdaptiveEqPlanner::plan(request);

@@ -9,6 +9,7 @@
 #include "core/eq_biquad.h"
 #include "core/output_device_intelligence.h"
 #include "core/track_analyzer.h"
+#include "core/listener_preference.h"
 
 #include <algorithm>
 #include <array>
@@ -31,7 +32,8 @@ enum AdaptiveEqPlanStatus : uint32_t {
     kAdaptiveEqInsufficientAnalysis = 1u << 0,
     kAdaptiveEqUnknownOutput = 1u << 1,
     kAdaptiveEqNoHeadroom = 1u << 2,
-    kAdaptiveEqCalibrationRejected = 1u << 3
+    kAdaptiveEqCalibrationRejected = 1u << 3,
+    kAdaptiveEqPreferenceRejected = 1u << 4
 };
 
 struct AdaptiveEqRequest {
@@ -44,6 +46,7 @@ struct AdaptiveEqRequest {
     float safety_margin_db = 1.f;
     // Custom mode uses bass/mid/treble priority weights in [0, 1].
     std::array<float, 3> custom_priority{{0.5f, 0.5f, 0.5f}};
+    ListenerPreferenceProfile listener_preferences{};
     bool enabled = true;
 };
 
@@ -87,6 +90,8 @@ public:
             return out;
         }
         out.status = kAdaptiveEqReady;
+        const bool preferences_valid = ListenerPreferenceLearner::valid(request.listener_preferences);
+        if (!preferences_valid) out.status |= kAdaptiveEqPreferenceRejected;
 
         const bool calibrated = request.device.acoustically_calibrated &&
             std::isfinite(request.device.calibration_confidence) &&
@@ -139,6 +144,12 @@ public:
 
             const float priority = mode_priority(request, hz);
             gain += priority * mode_gain_shape(hz);
+
+            if (preferences_valid) {
+                if (hz <= 160.f) gain += request.listener_preferences.bass_db;
+                else if (hz <= 4000.f) gain += request.listener_preferences.mids_db;
+                else gain += request.listener_preferences.treble_db;
+            }
 
             if (calibrated) {
                 const float correction = interpolate_log(

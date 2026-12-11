@@ -120,6 +120,7 @@ typedef struct DspAcousticCalibrationSession DspAcousticCalibrationSession;
 typedef struct {
     float measured_band_db[DSP_ACOUSTIC_CALIBRATION_BAND_COUNT];
     float confidence;
+    uint64_t route_identity;
 } DspAcousticCalibrationMeasurement;
 
 /** Serializable measurement-derived correction profile. */

@@ -264,3 +264,9 @@ else()
     target_compile_options(acoustic_calibration_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME acoustic_calibration_tests COMMAND acoustic_calibration_tests)
+
+# Public C ABI for host-side acoustic calibration sessions.
+add_executable(acoustic_calibration_c_api_tests acoustic_calibration_c_api_tests.cpp)
+target_include_directories(acoustic_calibration_c_api_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(acoustic_calibration_c_api_tests PRIVATE dsp_engine_static)
+add_test(NAME acoustic_calibration_c_api_tests COMMAND acoustic_calibration_c_api_tests)

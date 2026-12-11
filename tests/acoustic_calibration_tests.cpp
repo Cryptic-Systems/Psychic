@@ -20,6 +20,11 @@ int main() {
     m.confidence = 0.9f;
     m.route_identity = 0xA11CEu;
     m.measured_band_db = {{-4.f,-3.f,-2.f,-1.f,1.f,2.f,3.f,4.f}};
+
+    auto unbound_measurement = m;
+    unbound_measurement.route_identity = 0;
+    assert(!session.add_measurement(unbound_measurement));
+    assert(session.measurement_count() == 0);
     assert(session.add_measurement(m));
     assert(!session.finalize(target, 0xA11CEu, output));
 

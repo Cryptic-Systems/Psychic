@@ -375,9 +375,9 @@ DSP_API float    dsp_get_short_term_rms_db(const DspEngine* eng);
 /* ---------- Extended intelligence (v0.6) ---------- */
 
 /**
- * Shared headroom budget weights (normalized internally).
- * bass / preamp / gain share the available headroom so they do not all
- * spend the full margin independently. Defaults: 0.50 / 0.20 / 0.30.
+ * Legacy three-consumer headroom weights (normalized with the adaptive-EQ
+ * weight). Bass / preamp / gain / adaptive EQ share one available pool.
+ * Defaults: 0.50 / 0.20 / 0.30 / 0.15.
  */
 DSP_API DspError dsp_headroom_budget_set(DspEngine* eng,
                                          float bass_weight,

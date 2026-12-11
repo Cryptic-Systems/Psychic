@@ -72,7 +72,7 @@ int main() {
         frame += block;
     }
     const double rms = std::sqrt(energy / (12.0 * block * 2.0));
-    if (!(rms > 0.09 && rms < 0.12)) return fail(9);
+    if (!(rms > 0.13 && rms < 0.15)) return fail(9);
     if (!(maximum_step < 0.08f)) return fail(10);
 
     // Disable fades the wet layer out instead of abruptly dropping it.

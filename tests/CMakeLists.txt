@@ -268,5 +268,11 @@ add_test(NAME acoustic_calibration_tests COMMAND acoustic_calibration_tests)
 # Public C ABI for host-side acoustic calibration sessions.
 add_executable(acoustic_calibration_c_api_tests acoustic_calibration_c_api_tests.cpp)
 target_include_directories(acoustic_calibration_c_api_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
-target_link_libraries(acoustic_calibration_c_api_tests PRIVATE dsp_engine_static)
+target_link_libraries(acoustic_calibration_c_api_tests PRIVATE dsp_engine)
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET acoustic_calibration_c_api_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:acoustic_calibration_c_api_tests>)
+endif()
 add_test(NAME acoustic_calibration_c_api_tests COMMAND acoustic_calibration_c_api_tests)

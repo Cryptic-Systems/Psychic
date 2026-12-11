@@ -225,3 +225,14 @@ else()
     target_compile_options(adaptive_headroom_budget_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME adaptive_headroom_budget_tests COMMAND adaptive_headroom_budget_tests)
+
+
+# Explicit listener-feedback learning and profile validation.
+add_executable(listener_preference_tests listener_preference_tests.cpp)
+target_include_directories(listener_preference_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(listener_preference_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(listener_preference_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME listener_preference_tests COMMAND listener_preference_tests)

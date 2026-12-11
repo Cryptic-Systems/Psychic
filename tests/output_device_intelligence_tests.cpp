@@ -49,6 +49,10 @@ int main() {
     assert(calibrated.acoustic_correction_db[0] == -2.f);
 
     // A calibration measured on a different route is rejected, not reused.
+    request.route_identity = 0; // missing identity must fail closed too
+    auto unbound_route = OutputDeviceIntelligence::resolve(request);
+    assert(!unbound_route.acoustically_calibrated);
+    assert(unbound_route.calibration_rejected);
     request.route_identity = 0xBEEFu;
     auto stale_route = OutputDeviceIntelligence::resolve(request);
     assert(!stale_route.acoustically_calibrated);

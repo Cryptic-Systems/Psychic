@@ -120,3 +120,21 @@ jobs:
             -DDSP_BACKEND_ALSA=OFF
       - name: Build
         run: cmake --build build-android -j$(nproc)
+
+  build-flutter-bindings:
+    name: Validate Flutter FFI package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Resolve package dependencies
+        working-directory: bindings/flutter/dsp_engine
+        run: flutter pub get
+      - name: Analyze Dart bindings
+        working-directory: bindings/flutter/dsp_engine
+        run: flutter analyze --no-pub

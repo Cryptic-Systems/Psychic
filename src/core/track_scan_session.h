@@ -42,8 +42,9 @@ struct TrackScanSnapshot {
  *   zero or more times -> finalize() OR cancel().
  *
  * add_audio_block accepts interleaved float PCM (1-8 channels, 8-384 kHz)
- * and calculates full-band RMS, sample peak, and 120 Hz low-pass RMS. The
- * decoder and worker scheduler remain host-owned. No PCM is retained.
+ * and calculates full-band RMS, sample peak, 120 Hz low-pass RMS, and eight
+ * log-spaced band-pass RMS measurements. The decoder and worker scheduler
+ * remain host-owned. No PCM is retained.
  *
  * A single producer should feed blocks; snapshots may be read concurrently.
  * The mutex is intentionally acceptable here because this API is not real-time.

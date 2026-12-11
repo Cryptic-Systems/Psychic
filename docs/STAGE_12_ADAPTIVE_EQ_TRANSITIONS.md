@@ -36,3 +36,10 @@ Use one host/control-thread producer for adaptive EQ plan updates and one audio
 thread consumer, consistent with the engine processing contract. Do not call
 these APIs from the audio callback. The transition smooths the adaptive layer;
 it does not guarantee loudspeaker safety or replace clipping protection.
+
+## Flutter host controls
+
+The Dart `DspEngine` wrapper exposes `applyAdaptiveEqPlan` as the explicit
+host approval/apply step, plus `setAdaptiveEqGains`, enable/disable controls,
+and transition-duration configuration. These are host/control-thread methods;
+do not call them from a render callback.

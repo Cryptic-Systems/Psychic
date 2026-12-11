@@ -63,6 +63,7 @@ struct OutputDeviceProfile {
     float calibration_confidence = 0.f;
     std::array<float, 8> acoustic_correction_db{};
     uint64_t route_identity = 0;
+    uint64_t calibration_route_identity = 0;
     bool calibration_rejected = false;
 };
 
@@ -92,6 +93,7 @@ public:
         const bool calibration_supplied = request.calibration.valid ||
             request.calibration.measurement_count != 0 ||
             request.calibration.confidence != 0.f;
+        out.calibration_route_identity = request.calibration.route_identity;
         const bool calibration_matches_route =
             request.route_identity != 0 &&
             request.calibration.route_identity == request.route_identity;

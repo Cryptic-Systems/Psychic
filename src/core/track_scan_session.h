@@ -103,8 +103,11 @@ public:
         if (state_ != TrackScanState::Scanning) return false;
 
         // Reset filter history if the host changes stream sample rate.
-        if (filter_sample_rate_ != sample_rate) {
+        if (filter_sample_rate_ != sample_rate || filter_channels_ != channels) {
             bass_filter_state_.fill(0.0);
+            for (auto& history : true_peak_history_) history.fill(0.0);
+            true_peak_history_count_.fill(0);
+            filter_channels_ = channels;
             for (auto& band : band_filter_state_)
                 for (auto& channel : band) channel = BiquadState{};
             static constexpr double centers[8] =
@@ -254,6 +257,7 @@ private:
     std::array<std::array<BiquadState, 8>, 8> band_filter_state_{};
     std::array<BiquadCoefficients, 8> band_coefficients_{};
     double filter_sample_rate_ = 0.0;
+    uint32_t filter_channels_ = 0;
     TrackScanState state_ = TrackScanState::Idle;
     double expected_duration_seconds_ = 0.0;
     double processed_duration_seconds_ = 0.0;

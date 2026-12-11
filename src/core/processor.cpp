@@ -1,7 +1,8 @@
 /**
  * Psychic — Core processor (`dsp_*` C ABI)
  *
- * Pipeline: EQ → auto-bass shelf → speaker/VB → preamp → DVC → limiter → dither
+ * Pipeline: user EQ → adaptive bass/VB/preamp → adaptive EQ → DVC → limiter
+ * → independent true-peak safety → dither
  * Optional SRC via dsp_process_src then full pipeline.
  * Control mailbox applied at start of each process block.
  * v0.6.0: level meters, offline analyze/probe, online auto-bass, auto-DVC (RMS),
@@ -120,6 +121,10 @@ struct DspEngine {
     float meter_bass_peak_db = -120.f;
     float meter_headroom_db = 0.f;
     float meter_short_term_rms_db = -120.f;
+    // Independent final true-peak safety guard; never tied to creative limiter.
+    sample_t safety_gain = sample_t(1);
+    std::atomic<float> safety_true_peak_db{-120.f};
+    std::atomic<float> safety_reduction_db{0.f};
     float meter_control_rms_db = -120.f;
     double rms_control_env_ms = 0.0;
     double rms_control_bass_lp_z[kMaxChannels]{};
@@ -279,6 +284,10 @@ struct DspEngine {
         meter_bass_peak_db = -120.f;
         meter_headroom_db = limiter_ceiling_db + 120.f;
         meter_short_term_rms_db = -120.f;
+        safety_reduction_db.store(safety_gain > sample_t(1e-12)
+            ? -20.f * std::log10(static_cast<float>(safety_gain)) : 120.f,
+            std::memory_order_relaxed);
+        safety_true_peak_db.store(-120.f, std::memory_order_relaxed);
         meter_control_rms_db = -120.f;
         rms_control_env_ms = 0.0;
         std::memset(rms_control_bass_lp_z, 0, sizeof(rms_control_bass_lp_z));
@@ -497,6 +506,79 @@ static sample_t cubic_tp(sample_t ym1, sample_t y0, sample_t y1, sample_t y2, sa
         (-ym1 + y1) * t +
         (sample_t(2) * ym1 - sample_t(5) * y0 + sample_t(4) * y1 - y2) * t2 +
         (-ym1 + sample_t(3) * y0 - sample_t(3) * y1 + y2) * t3);
+}
+
+static void meter_hold(float& held_db, float instant_db, float decay);
+
+/*
+ * Four-phase cubic inter-sample peak estimate for the final output block.
+ * This estimator is independent of the creative limiter and is also used
+ * when that limiter is disabled.
+ */
+static sample_t estimate_block_true_peak_4x(DspEngine* eng, int frames) {
+    sample_t peak = sample_t(0);
+    const int ch = eng->channels;
+    for (int c = 0; c < ch; ++c) {
+        for (int i = 0; i < frames; ++i) {
+            sample_t y0 = eng->temp[c][i];
+            if (!sample_finite(y0)) {
+                y0 = sample_t(0);
+                eng->temp[c][i] = y0;
+            }
+            const sample_t ym1 = i > 0 ? eng->temp[c][i - 1] : y0;
+            const sample_t y1 = i + 1 < frames ? eng->temp[c][i + 1] : y0;
+            const sample_t y2 = i + 2 < frames ? eng->temp[c][i + 2] : y1;
+            for (int phase = 0; phase < 4; ++phase) {
+                const sample_t t = static_cast<sample_t>(phase) * sample_t(0.25);
+                const sample_t value = cubic_tp(ym1, y0, y1, y2, t);
+                const sample_t magnitude = value >= 0 ? value : -value;
+                if (sample_finite(magnitude) && magnitude > peak)
+                    peak = magnitude;
+            }
+        }
+    }
+    return peak;
+}
+
+static void apply_independent_safety_guard(DspEngine* eng, int frames) {
+    if (frames <= 0) return;
+    constexpr float kSafetyReleaseMs = 50.f;
+    constexpr float kSafetyCeilingLinear = 0.891250938f;
+
+    const sample_t peak = estimate_block_true_peak_4x(eng, frames);
+    const float peak_db = dsp::linear_to_db_f(static_cast<float>(
+        peak > sample_t(1e-12) ? peak : sample_t(1e-12)));
+    float held_true_peak_db =
+        eng->safety_true_peak_db.load(std::memory_order_relaxed);
+    meter_hold(held_true_peak_db, peak_db, 0.02f);
+    eng->safety_true_peak_db.store(held_true_peak_db,
+                                   std::memory_order_relaxed);
+
+    sample_t target_gain = sample_t(1);
+    if (peak > static_cast<sample_t>(kSafetyCeilingLinear))
+        target_gain = static_cast<sample_t>(kSafetyCeilingLinear) / peak;
+
+    // Immediate attack, smooth release. A block already over ceiling is
+    // attenuated before output; a quieter block cannot release above unity.
+    if (target_gain < eng->safety_gain) {
+        eng->safety_gain = target_gain;
+    } else {
+        const float release_coeff = 1.f - std::exp(
+            -static_cast<float>(frames) /
+            (std::max(1.f, kSafetyReleaseMs * 0.001f * eng->sample_rate)));
+        eng->safety_gain += static_cast<sample_t>(release_coeff) *
+            (target_gain - eng->safety_gain);
+    }
+    if (eng->safety_gain < sample_t(0)) eng->safety_gain = sample_t(0);
+    if (eng->safety_gain > sample_t(1)) eng->safety_gain = sample_t(1);
+
+    for (int c = 0; c < eng->channels; ++c)
+        for (int i = 0; i < frames; ++i)
+            eng->temp[c][i] *= eng->safety_gain;
+
+    eng->safety_reduction_db.store(eng->safety_gain > sample_t(1e-12)
+        ? -20.f * std::log10(static_cast<float>(eng->safety_gain)) : 120.f,
+        std::memory_order_relaxed);
 }
 
 static void limiter_truepeak(DspEngine* eng, int frames) {
@@ -1055,6 +1137,9 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
             limiter_fast(eng, frames);
     }
 
+    // This final safety guard remains active with the creative limiter OFF.
+    apply_independent_safety_guard(eng, frames);
+
     decision.bass_reasons = bass_reasons;
     decision.preamp_reasons = preamp_reasons;
     decision.gain_reasons = gain_reasons;
@@ -1162,6 +1247,8 @@ DspError dsp_reset(DspEngine* eng) {
     if (!eng) return DSP_ERR_INVALID_ARG;
     eng->eq.reset_state();
     eng->adaptive_eq.reset_state();
+    eng->safety_gain = sample_t(1);
+    eng->safety_reduction_db.store(0.f, std::memory_order_relaxed);
     for (int c = 0; c < eng->channels; ++c) {
         eng->lim_env[c]  = sample_t(0);
         eng->lim_gain[c] = sample_t(1);
@@ -1829,6 +1916,14 @@ DspError dsp_reset_level_meters(DspEngine* eng) {
     if (!eng) return DSP_ERR_INVALID_ARG;
     eng->reset_level_meters();
     return DSP_OK;
+}
+
+float dsp_safety_get_reduction_db(const DspEngine* eng) {
+    return eng ? eng->safety_reduction_db.load(std::memory_order_relaxed) : 0.f;
+}
+
+float dsp_safety_get_true_peak_db(const DspEngine* eng) {
+    return eng ? eng->safety_true_peak_db.load(std::memory_order_relaxed) : -120.f;
 }
 
 DspError dsp_auto_bass_enable(DspEngine* eng, int enable) {

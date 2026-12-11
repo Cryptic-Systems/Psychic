@@ -71,11 +71,13 @@ TEST(dvc_smoothing) {
     EXPECT_EQ(dsp_dvc_set_gain_db(eng, -6.0f), DSP_OK);
     /* ~960 samples ≈ 20 ms @ 48 kHz; after one tau gain ≈ 0.63 toward target. */
     const int frames = 1024;
-    std::vector<float> in(frames * 2, 1.0f), out(frames * 2);
+    // Keep the source below the independent -1 dBFS safety ceiling so this
+    // assertion isolates DVC smoothing rather than final output protection.
+    std::vector<float> in(frames * 2, 0.85f), out(frames * 2);
     EXPECT_EQ(dsp_process(eng, in.data(), out.data(), frames), DSP_OK);
-    EXPECT_GT(out[0], 0.95f);
-    EXPECT_LT(out[(frames - 1) * 2], 0.75f);
-    EXPECT_GT(out[(frames - 1) * 2], 0.55f);
+    EXPECT_GT(out[0], 0.80f);
+    EXPECT_LT(out[(frames - 1) * 2], 0.64f);
+    EXPECT_GT(out[(frames - 1) * 2], 0.45f);
     dsp_destroy(eng);
 }
 

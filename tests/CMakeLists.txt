@@ -195,3 +195,22 @@ if(WIN32 AND TARGET dsp_engine)
     )
 endif()
 add_test(NAME adaptive_eq_processing_tests COMMAND adaptive_eq_processing_tests)
+
+# Verify final true-peak protection is independent of the creative limiter.
+add_executable(safety_guard_tests safety_guard_tests.cpp)
+target_include_directories(safety_guard_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(safety_guard_tests PRIVATE dsp_engine)
+if(MSVC)
+    target_compile_options(safety_guard_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(safety_guard_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET safety_guard_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:safety_guard_tests>
+        COMMENT "Copy dsp_engine.dll next to safety guard tests"
+    )
+endif()
+add_test(NAME safety_guard_tests COMMAND safety_guard_tests)

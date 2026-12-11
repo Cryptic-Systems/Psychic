@@ -322,6 +322,15 @@ DSP_API DspError dsp_get_level_meter(const DspEngine* eng, DspLevelMeter* out);
 DSP_API DspError dsp_reset_level_meters(DspEngine* eng);
 
 /**
+ * Independent final true-peak safety stage. It remains active when the
+ * creative limiter is disabled (unless the entire DSP pipeline is bypassed).
+ * The fixed safety ceiling is -1 dBFS. These getters report current safety
+ * gain reduction and the peak-hold true-peak estimate before safety attenuation.
+ */
+DSP_API float dsp_safety_get_reduction_db(const DspEngine* eng);
+DSP_API float dsp_safety_get_true_peak_db(const DspEngine* eng);
+
+/**
  * Online auto-bass: dedicated low-shelf after user EQ.
  * applied_db tracks min(target_db, headroom_db - margin_db), smoothed.
  * Does not disable the limiter — it remains the hard ceiling.

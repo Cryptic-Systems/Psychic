@@ -507,6 +507,8 @@ static sample_t cubic_tp(sample_t ym1, sample_t y0, sample_t y1, sample_t y2, sa
         (-ym1 + sample_t(3) * y0 - sample_t(3) * y1 + y2) * t3);
 }
 
+static void meter_hold(float& held_db, float instant_db, float decay);
+
 /*
  * Four-phase cubic inter-sample peak estimate for the final output block.
  * This estimator is independent of the creative limiter and is also used

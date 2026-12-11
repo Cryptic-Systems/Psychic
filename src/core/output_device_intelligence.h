@@ -172,6 +172,10 @@ private:
             p.bass_protection_start_hz = 40.f;
             break;
         case OutputDeviceKind::Custom:
+            p.max_bass_enhancement_db = 0.f;
+            p.max_total_adaptive_boost_db = 0.f;
+            p.bass_protection_start_hz = 120.f;
+            break;
         case OutputDeviceKind::Unknown:
         default:
             p.kind = OutputDeviceKind::Unknown;

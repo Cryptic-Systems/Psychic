@@ -119,5 +119,15 @@ int main() {
     session.reset();
     assert(session.measurement_count() == 0);
     assert(!session.finalize(target, 0xA11CEu, output));
+
+    // Fixed-capacity sessions accept exactly the documented maximum.
+    AcousticCalibrationSession capacity{};
+    AcousticCalibrationMeasurement stable{};
+    stable.confidence = 0.9f;
+    for (std::size_t i = 0; i < AcousticCalibrationSession::kMaximumMeasurements; ++i)
+        assert(capacity.add_measurement(stable));
+    assert(capacity.measurement_count() == AcousticCalibrationSession::kMaximumMeasurements);
+    assert(!capacity.add_measurement(stable));
+    assert(capacity.measurement_count() == AcousticCalibrationSession::kMaximumMeasurements);
     return 0;
 }

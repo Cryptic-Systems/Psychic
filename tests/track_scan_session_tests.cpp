@@ -76,6 +76,29 @@ int main() {
     if (pcm_result.analysis.bass_prominence_db > 1.5f ||
         pcm_result.analysis.bass_prominence_db < -1.5f) return 33;
     if (!scan.finalize()) return 34;
+    if (std::fabs(pcm_result.analysis.spectral_confidence - 1.0f) > 0.001f)
+        return 45;
+    if (pcm_result.analysis.band_rms_db[0] < -22.f ||
+        pcm_result.analysis.band_rms_db[0] > -10.f) return 46;
+    for (float value : pcm_result.analysis.band_rms_db)
+        if (!std::isfinite(value)) return 47;
+
+    // A 3.2 kHz tone must be represented predominantly in the upper bands,
+    // while the existing 100 Hz tone is represented in the low bands.
+    std::vector<float> high_tone(frames * 2);
+    for (std::size_t i = 0; i < frames; ++i) {
+        const float sample = 0.25f * std::sin(
+            2.0 * 3.14159265358979323846 * 3200.0 *
+            static_cast<double>(i) / 48000.0);
+        high_tone[i * 2] = sample;
+        high_tone[i * 2 + 1] = sample;
+    }
+    if (!scan.begin(1.0)) return 48;
+    if (!scan.add_audio_block(high_tone.data(), frames, 2, 48000.0)) return 49;
+    const auto high_result = scan.snapshot();
+    if (high_result.analysis.band_rms_db[6] <
+        high_result.analysis.band_rms_db[1] + 8.f) return 50;
+    if (!scan.finalize()) return 51;
 
     if (!scan.begin()) return 35;
     if (scan.add_audio_block(nullptr, frames, 2, 48000.0)) return 36;

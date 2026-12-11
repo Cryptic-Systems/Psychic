@@ -109,6 +109,9 @@ int main() {
         high_result.analysis.required_output_reduction_db + 1.0e-4f <
         high_result.analysis.required_true_peak_reduction_db)
         return 59;
+    if (high_result.analysis.true_peak_confidence < 0.75f ||
+        high_result.analysis.true_peak_confidence > 0.85f)
+        return 66;
     if (!scan.finalize()) return 51;
 
     // A phase-offset 8 kHz sine has inter-sample peaks above its sampled

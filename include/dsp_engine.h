@@ -436,6 +436,16 @@ DSP_API float    dsp_limiter_get_crest_hint(const DspEngine* eng);
  */
 DSP_API DspError dsp_apply_analysis_hint(DspEngine* eng, const DspAnalysisResult* analysis,
                                          float max_safe_bass_db);
+/**
+ * Apply a whole-track peak requirement to the live shared headroom controller.
+ * required_reduction_db is the measured reduction needed against the track
+ * safety ceiling; confidence [0,1] scales the reserved amount. Pass (0,0) to
+ * clear a previous track hint when changing tracks or disabling prediction.
+ * The update is queued and takes effect at the next process block.
+ */
+DSP_API DspError dsp_apply_track_headroom_hint(DspEngine* eng,
+                                               float required_reduction_db,
+                                               float confidence);
 
 /**
  * Silence hygiene: when short-term RMS stays below threshold for hold_ms,

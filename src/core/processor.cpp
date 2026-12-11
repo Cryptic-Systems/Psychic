@@ -107,6 +107,9 @@ struct DspEngine {
     std::atomic<float> mb_hint_crest_db{0.f};
     std::atomic<float> mb_hint_max_safe_bass_db{24.f};
     std::atomic<int>   mb_hint_has_max_safe{0};
+    /* bit21 whole-track peak reduction, bit22 confidence */
+    std::atomic<float> mb_track_peak_reduction_db{0.f};
+    std::atomic<float> mb_track_peak_confidence{0.f};
 
     int64_t stats_calls = 0;
     int64_t stats_total_ns = 0;
@@ -171,6 +174,8 @@ struct DspEngine {
     float hint_bass_energy_db = -40.f;
     float hint_max_safe_bass_db = 24.f;
     bool  hint_has_max_safe = false;
+    float track_peak_reduction_hint_db = 0.f;
+    float track_peak_hint_confidence = 0.f;
 
     /* Crest personality */
     float crest_hint_db = 0.f; /* 0 = off */
@@ -722,6 +727,10 @@ static void apply_mailbox(DspEngine* eng) {
         eng->hint_max_safe_bass_db = eng->mb_hint_max_safe_bass_db.load(std::memory_order_relaxed);
     if (flags & 1048576)
         eng->hint_has_max_safe = eng->mb_hint_has_max_safe.load(std::memory_order_relaxed) != 0;
+    if (flags & 2097152)
+        eng->track_peak_reduction_hint_db = eng->mb_track_peak_reduction_db.load(std::memory_order_relaxed);
+    if (flags & 4194304)
+        eng->track_peak_hint_confidence = eng->mb_track_peak_confidence.load(std::memory_order_relaxed);
 }
 
 static void meter_hold(float& held_db, float instant_db, float decay) {
@@ -902,6 +911,7 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
             eng->budget_bass, eng->budget_preamp, eng->budget_gain,
             eng->budget_adaptive_eq, eng->auto_bass_target_db,
             eng->auto_preamp_target_db, eng->auto_gain_max_boost_db, 12.f,
+            eng->track_peak_reduction_hint_db, eng->track_peak_hint_confidence,
             eng->sample_rate, frames);
     const float bass_share = adaptive_budget.bass_db;
     const float preamp_share = adaptive_budget.preamp_db;
@@ -913,6 +923,8 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
     decision.preamp_budget_db = preamp_share;
     decision.gain_budget_db = gain_share;
     decision.adaptive_eq_budget_db = adaptive_eq_share;
+    decision.track_peak_hint_reduction_db = adaptive_budget.track_peak_hint_reserve_db;
+    decision.track_peak_hint_confidence = eng->track_peak_hint_confidence;
 
     /* Auto-bass servo (budget-capped). */
     if (eng->auto_bass_enabled) {
@@ -2226,6 +2238,22 @@ DspError dsp_apply_analysis_hint(DspEngine* eng, const DspAnalysisResult* analys
                                     std::memory_order_relaxed);
     eng->mb_flags.fetch_or(131072 | 262144 | 524288 | 1048576,
                            std::memory_order_acq_rel);
+    eng->ctrl_seq.fetch_add(1, std::memory_order_release);
+    return DSP_OK;
+}
+
+DspError dsp_apply_track_headroom_hint(DspEngine* eng,
+                                       float required_reduction_db,
+                                       float confidence) {
+    if (!eng || !std::isfinite(required_reduction_db) ||
+        !std::isfinite(confidence) || required_reduction_db < 0.f ||
+        required_reduction_db > 48.f || confidence < 0.f || confidence > 1.f)
+        return DSP_ERR_INVALID_ARG;
+    eng->mb_track_peak_reduction_db.store(required_reduction_db,
+                                           std::memory_order_relaxed);
+    eng->mb_track_peak_confidence.store(confidence,
+                                         std::memory_order_relaxed);
+    eng->mb_flags.fetch_or(2097152 | 4194304, std::memory_order_acq_rel);
     eng->ctrl_seq.fetch_add(1, std::memory_order_release);
     return DSP_OK;
 }

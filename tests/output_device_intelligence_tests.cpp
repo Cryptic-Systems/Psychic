@@ -71,6 +71,13 @@ int main() {
     request.calibration.measurement_count = 2;
     assert(!OutputDeviceIntelligence::valid_calibration(request.calibration));
 
+    // Partially populated calibration data is reported as rejected too.
+    request.calibration = DeviceAcousticCalibration{};
+    request.calibration.route_identity = 0xA11CEu;
+    auto partial_calibration = OutputDeviceIntelligence::resolve(request);
+    assert(!partial_calibration.acoustically_calibrated);
+    assert(partial_calibration.calibration_rejected);
+
     assert(std::isfinite(calibrated.max_total_adaptive_boost_db));
     return 0;
 }

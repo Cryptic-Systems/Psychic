@@ -7,7 +7,7 @@ int main() {
 
     // The positive-gain budget is shared, weighted, and margin-aware.
     const auto budget = controller.allocate_headroom(
-        -6.0f, -18.0f, -0.1f, 1.0f, 0.5f, 0.2f, 0.3f, 0.f, 12.f, 12.f, 6.f, 0.f, 48000.0f, 480);
+        -6.0f, -18.0f, -0.1f, 1.0f, 0.5f, 0.2f, 0.3f, 0.f, 12.f, 12.f, 6.f, 0.f, 0.f, 0.f, 48000.0f, 480);
     if (std::fabs(budget.available_db - 4.4f) >= 1.0e-3f) return 1;
     if (std::fabs((budget.bass_db + budget.preamp_db +
                    budget.gain_boost_db) - budget.available_db) >= 1.0e-3f) return 2;
@@ -18,7 +18,7 @@ int main() {
     const auto shared = four_way.allocate_headroom(
         -6.f, -18.f, -0.1f, 1.f,
         0.425f, 0.17f, 0.255f, 0.15f,
-        12.f, 12.f, 6.f, 12.f, 48000.f, 480);
+        12.f, 12.f, 6.f, 12.f, 0.f, 0.f, 48000.f, 480);
     const float shared_total = shared.bass_db + shared.preamp_db +
         shared.gain_boost_db + shared.adaptive_eq_db;
     if (shared.adaptive_eq_db <= 0.f) return 64;
@@ -26,10 +26,24 @@ int main() {
     if (shared.adaptive_eq_db > 12.f || shared.gain_boost_db > 6.f)
         return 66;
 
+    // A confidence-weighted whole-track peak requirement is reserved before
+    // distributing any boost. A zero-confidence hint has no effect.
+    dsp::AdaptiveController unhinted_controller, hinted_controller;
+    const auto unhinted = unhinted_controller.allocate_headroom(
+        -6.f, -18.f, -0.1f, 1.f, 0.5f, 0.2f, 0.3f, 0.f,
+        12.f, 12.f, 6.f, 0.f, 0.f, 0.f, 48000.f, 480);
+    const auto hinted = hinted_controller.allocate_headroom(
+        -6.f, -18.f, -0.1f, 1.f, 0.5f, 0.2f, 0.3f, 0.f,
+        12.f, 12.f, 6.f, 0.f, 3.f, 0.8f, 48000.f, 480);
+    if (std::fabs((unhinted.available_db - hinted.available_db) - 2.4f) >
+        1.0e-3f) return 67;
+    if (std::fabs(hinted.track_peak_hint_reserve_db - 2.4f) > 1.0e-4f)
+        return 68;
+
     // One isolated high-crest peak is discounted instead of withdrawing
     // enhancement headroom; the limiter remains responsible for peak safety.
     const auto transient = controller.allocate_headroom(
-        0.0f, -30.0f, -0.1f, 1.0f, 0.5f, 0.2f, 0.3f, 0.f, 12.f, 12.f, 6.f, 0.f, 48000.0f, 480);
+        0.0f, -30.0f, -0.1f, 1.0f, 0.5f, 0.2f, 0.3f, 0.f, 12.f, 12.f, 6.f, 0.f, 0.f, 0.f, 48000.0f, 480);
     if (transient.available_db <= 0.0f) return 3;
     if (transient.available_db < budget.available_db) return 4;
 
@@ -37,12 +51,12 @@ int main() {
     // budget; one isolated peak must not trigger the same response.
     dsp::AdaptiveController repeated;
     repeated.allocate_headroom(-6.0f, -18.0f, -0.1f, 1.0f,
-                               0.5f, 0.2f, 0.3f, 0.f, 12.f, 12.f, 6.f, 0.f, 48000.0f, 480);
+                               0.5f, 0.2f, 0.3f, 0.f, 12.f, 12.f, 6.f, 0.f, 0.f, 0.f, 48000.0f, 480);
     dsp::AdaptiveHeadroomBudget repeated_budget{};
     for (int i = 0; i < 100; ++i) {
         repeated_budget = repeated.allocate_headroom(
             0.0f, -30.0f, -0.1f, 1.0f, 0.5f, 0.2f, 0.3f,
-            0.f, 12.f, 12.f, 6.f, 0.f, 48000.0f, 480);
+            0.f, 12.f, 12.f, 6.f, 0.f, 0.f, 0.f, 48000.0f, 480);
     }
     if (repeated_budget.available_db >= transient.available_db) return 18;
     if (repeated_budget.budget_peak_db <= transient.budget_peak_db) return 21;

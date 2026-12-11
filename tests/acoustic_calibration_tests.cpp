@@ -1,4 +1,5 @@
 #include "core/acoustic_calibration.h"
+#include "core/adaptive_eq_planner.h"
 
 #include <array>
 #include <cassert>
@@ -33,6 +34,46 @@ int main() {
     assert(std::fabs(output.correction_db[0] - 4.f) < 0.001f);
     assert(std::fabs(output.correction_db[7] + 4.f) < 0.001f);
     assert(OutputDeviceIntelligence::valid_calibration(output));
+
+    // Exercise the complete measurement -> route resolution -> adaptive EQ path.
+    AcousticCalibrationSession integrated_session{};
+    AcousticCalibrationMeasurement integrated_measurement{};
+    integrated_measurement.confidence = 0.9f;
+    integrated_measurement.measured_band_db.fill(-2.f);
+    assert(integrated_session.add_measurement(integrated_measurement));
+    assert(integrated_session.add_measurement(integrated_measurement));
+    assert(integrated_session.add_measurement(integrated_measurement));
+    DeviceAcousticCalibration integrated_calibration{};
+    constexpr uint64_t kMeasuredRoute = 0xCA11B4u;
+    assert(integrated_session.finalize(target, kMeasuredRoute, integrated_calibration));
+
+    OutputDeviceRequest device_request{};
+    device_request.detected_kind = OutputDeviceKind::WiredHeadphones;
+    device_request.detection_confidence = 0.9f;
+    device_request.route_identity = kMeasuredRoute;
+    device_request.calibration = integrated_calibration;
+    const auto resolved_device = OutputDeviceIntelligence::resolve(device_request);
+    assert(resolved_device.acoustically_calibrated);
+    assert(!resolved_device.calibration_rejected);
+
+    AdaptiveEqRequest eq_request{};
+    eq_request.analysis.spectral_confidence = 1.f;
+    eq_request.analysis.band_prominence_db.fill(0.f);
+    eq_request.analysis.band_rms_db.fill(-20.f);
+    eq_request.device = resolved_device;
+    eq_request.available_headroom_db = 5.f;
+    const auto integrated_plan = AdaptiveEqPlanner::plan(eq_request);
+    assert(integrated_plan.valid);
+    assert(integrated_plan.gain_db[17] > 0.f);
+
+    // Changing the selected route rejects the calibration before it reaches EQ.
+    device_request.route_identity = 0xCA11B5u;
+    eq_request.device = OutputDeviceIntelligence::resolve(device_request);
+    assert(!eq_request.device.acoustically_calibrated);
+    assert(eq_request.device.calibration_rejected);
+    const auto stale_plan = AdaptiveEqPlanner::plan(eq_request);
+    assert((stale_plan.status & kAdaptiveEqCalibrationRejected) != 0);
+    assert(stale_plan.gain_db[17] == 0.f);
 
     // Invalid input is rejected atomically; count and previous result remain intact.
     auto invalid = m;

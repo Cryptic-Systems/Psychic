@@ -42,7 +42,7 @@ int main() {
     for (int i = 0; i < 100; ++i) {
         repeated_budget = repeated.allocate_headroom(
             0.0f, -30.0f, -0.1f, 1.0f, 0.5f, 0.2f, 0.3f,
-            48000.0f, 480);
+            0.f, 12.f, 12.f, 6.f, 0.f, 48000.0f, 480);
     }
     if (repeated_budget.available_db >= transient.available_db) return 18;
     if (repeated_budget.budget_peak_db <= transient.budget_peak_db) return 21;

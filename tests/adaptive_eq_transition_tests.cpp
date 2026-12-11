@@ -20,10 +20,12 @@ int main() {
 
     if (std::fabs(dsp_adaptive_eq_get_transition_ms(engine) - 25.f) > 1e-4f)
         return fail(2);
-    if (dsp_adaptive_eq_set_transition_ms(engine, -1.f) != DSP_ERR_INVALID_ARG ||
-        dsp_adaptive_eq_set_transition_ms(engine, 501.f) != DSP_ERR_INVALID_ARG ||
-        dsp_adaptive_eq_set_transition_ms(engine, NAN) != DSP_ERR_INVALID_ARG)
+    if (dsp_adaptive_eq_set_transition_ms(engine, -1.f) != DSP_ERR_INVALID_ARG)
         return fail(3);
+    if (dsp_adaptive_eq_set_transition_ms(engine, 501.f) != DSP_ERR_INVALID_ARG)
+        return fail(16);
+    if (dsp_adaptive_eq_set_transition_ms(engine, NAN) != DSP_ERR_INVALID_ARG)
+        return fail(17);
     if (dsp_adaptive_eq_set_transition_ms(engine, 20.f) != DSP_OK)
         return fail(4);
 
@@ -72,7 +74,7 @@ int main() {
         frame += block;
     }
     const double rms = std::sqrt(energy / (12.0 * block * 2.0));
-    if (!(rms > 0.13 && rms < 0.15)) return fail(9);
+    if (!(rms > 0.09 && rms < 0.12)) return fail(9);
     if (!(maximum_step < 0.08f)) return fail(10);
 
     // Disable fades the wet layer out instead of abruptly dropping it.

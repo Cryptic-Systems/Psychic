@@ -1,0 +1,770 @@
+import 'dart:ffi';
+import 'dart:typed_data';
+import 'package:ffi/ffi.dart';
+
+import 'dsp_engine_bindings.dart';
+import 'dsp_exception.dart';
+
+/// High-level wrapper around the Psychic C ABI.
+class DspEngine {
+  DspEngine._(this._b, this._handle);
+
+  final DspEngineBindings _b;
+  final Pointer<Void> _handle;
+  bool _disposed = false;
+
+  /// Open the native library and create an engine.
+  static DspEngine create({
+    double sampleRate = 48000,
+    int channels = 2,
+    int maxBlock = 1024,
+    bool enableEq = false,
+    bool enableDvc = true,
+    bool enableLimiter = false,
+    bool enableDither = false,
+    DitherMode ditherMode = DitherMode.none,
+    double limiterThresholdDb = -1.0,
+    double limiterReleaseMs = 50.0,
+    DynamicLibrary? lib,
+  }) {
+    final b = DspEngineBindings(lib ?? DspEngineBindings.openLib());
+    final cfg = calloc<DspConfigNative>();
+    cfg.ref
+      ..sample_rate = sampleRate
+      ..channels = channels
+      ..max_block = maxBlock
+      ..enable_eq = enableEq ? 1 : 0
+      ..enable_dvc = enableDvc ? 1 : 0
+      ..enable_limiter = enableLimiter ? 1 : 0
+      ..enable_dither = enableDither ? 1 : 0
+      ..dither_mode = ditherMode.index
+      ..limiter_threshold_db = limiterThresholdDb
+      ..limiter_release_ms = limiterReleaseMs;
+    final h = b.dsp_create(cfg);
+    calloc.free(cfg);
+    if (h == nullptr) {
+      throw DspException('dsp_create failed');
+    }
+    return DspEngine._(b, h);
+  }
+
+  String get version {
+    final p = _b.dsp_version();
+    return p == nullptr ? '' : p.toDartString();
+  }
+
+  void reset() => _check(_b.dsp_reset(_handle));
+
+  void setSampleRate(double rate) => _check(_b.dsp_set_sample_rate(_handle, rate));
+
+  void setChannels(int channels) => _check(_b.dsp_set_channels(_handle, channels));
+
+  /// Process [frames] interleaved frames from [input] into [output].
+  void processFrames(Float32List input, Float32List output, int frames) {
+    _ensure();
+    final inPtr = calloc<Float>(input.length);
+    final outPtr = calloc<Float>(output.length);
+    inPtr.asTypedList(input.length).setAll(0, input);
+    _check(_b.dsp_process(_handle, inPtr, outPtr, frames));
+    output.setAll(0, outPtr.asTypedList(output.length));
+    calloc.free(inPtr);
+    calloc.free(outPtr);
+  }
+
+  /// Resample then run the full DSP pipeline (EQ → DVC → limiter → dither).
+  ///
+  /// [ratio] ≈ sourceRate / destRate (`< 1` upsamples, `> 1` downsamples).
+  /// [output] must hold at least [maxOutFrames] * channels interleaved samples.
+  /// Returns frames written.
+  int processSrc(
+    Float32List input,
+    int inFrames,
+    Float32List output,
+    int maxOutFrames, {
+    required int channels,
+    required double ratio,
+    SrcQuality quality = SrcQuality.cubic,
+  }) {
+    _ensure();
+    final inPtr = calloc<Float>(input.length);
+    final outPtr = calloc<Float>(output.length);
+    final outFrames = calloc<Int32>();
+    outFrames.value = maxOutFrames;
+    inPtr.asTypedList(input.length).setAll(0, input);
+    _check(_b.dsp_process_src(
+        _handle, inPtr, inFrames, outPtr, outFrames, ratio, quality.index));
+    final written = outFrames.value;
+    final n = (written * channels).clamp(0, output.length);
+    output.setAll(0, outPtr.asTypedList(n));
+    calloc.free(inPtr);
+    calloc.free(outPtr);
+    calloc.free(outFrames);
+    return written;
+  }
+
+  void setEqEnabled(bool enable) => _check(_b.dsp_eq_enable(_handle, enable ? 1 : 0));
+
+  void setEqBands(List<EqBand> bands) {
+    if (bands.isEmpty) {
+      _check(_b.dsp_eq_set_bands(_handle, nullptr, 0));
+      return;
+    }
+    final ptr = calloc<DspEqBandNative>(bands.length);
+    for (var i = 0; i < bands.length; i++) {
+      ptr[i]
+        ..freq_hz = bands[i].freqHz
+        ..gain_db = bands[i].gainDb
+        ..q = bands[i].q
+        ..type = bands[i].type.index;
+    }
+    _check(_b.dsp_eq_set_bands(_handle, ptr, bands.length));
+    calloc.free(ptr);
+  }
+
+  void setEqBand(int index, EqBand band) {
+    final ptr = calloc<DspEqBandNative>();
+    ptr.ref
+      ..freq_hz = band.freqHz
+      ..gain_db = band.gainDb
+      ..q = band.q
+      ..type = band.type.index;
+    _check(_b.dsp_eq_set_band(_handle, index, ptr));
+    calloc.free(ptr);
+  }
+
+  int get eqBandCount => _b.dsp_eq_band_count(_handle);
+
+  void setDvcGainDb(double db) => _check(_b.dsp_dvc_set_gain_db(_handle, db));
+
+  double get dvcGainDb => _b.dsp_dvc_get_gain_db(_handle);
+
+  void setDvcEnabled(bool enable) => _check(_b.dsp_dvc_enable(_handle, enable ? 1 : 0));
+
+  void setLimiterEnabled(bool enable) =>
+      _check(_b.dsp_limiter_enable(_handle, enable ? 1 : 0));
+
+  void setLimiterThresholdDb(double db) =>
+      _check(_b.dsp_limiter_set_threshold(_handle, db));
+
+  void setLimiterReleaseMs(double ms) =>
+      _check(_b.dsp_limiter_set_release(_handle, ms));
+
+  double get limiterThresholdDb => _b.dsp_limiter_get_threshold(_handle);
+  double get limiterReleaseMs => _b.dsp_limiter_get_release(_handle);
+  bool get limiterEnabled => _b.dsp_limiter_is_enabled(_handle) != 0;
+
+  void setDitherEnabled(bool enable) =>
+      _check(_b.dsp_dither_enable(_handle, enable ? 1 : 0));
+
+  void setDitherMode(DitherMode mode) =>
+      _check(_b.dsp_dither_set_mode(_handle, mode.index));
+
+  DitherMode get ditherMode {
+    final i = _b.dsp_dither_get_mode(_handle);
+    if (i < 0 || i >= DitherMode.values.length) return DitherMode.none;
+    return DitherMode.values[i];
+  }
+
+  bool get ditherEnabled => _b.dsp_dither_is_enabled(_handle) != 0;
+
+  /// Raise the current thread toward real-time priority. Returns true on success.
+  bool setRealtimePriority(int priority) =>
+      _b.dsp_set_realtime_priority(_handle, priority) != 0;
+
+  void dispose() {
+    if (_disposed) return;
+    _b.dsp_destroy(_handle);
+    _disposed = true;
+  }
+
+  void _ensure() {
+    if (_disposed) throw StateError('DspEngine disposed');
+  }
+
+  void _check(int code) {
+    if (code != 0) throw DspException('DSP error $code');
+  }
+}
+
+/// Platform audio output backend (AAudio / WASAPI / Core Audio / ALSA / null).
+class DspBackend {
+  DspBackend._(this._b, this._handle);
+
+  final DspEngineBindings _b;
+  final Pointer<Void> _handle;
+  bool _disposed = false;
+  NativeCallable<Void Function(Pointer<Void>, Pointer<Float>, Int32)>? _renderCallable;
+
+  static DspBackend create({DynamicLibrary? lib}) {
+    final b = DspEngineBindings(lib ?? DspEngineBindings.openLib());
+    final h = b.dsp_backend_create();
+    if (h == nullptr) throw DspException('dsp_backend_create failed');
+    return DspBackend._(b, h);
+  }
+
+  void open({
+    int sampleRate = 48000,
+    int channels = 2,
+    int bufferFrames = 256,
+    bool exclusive = true,
+    int deviceId = 0,
+  }) {
+    _ensure();
+    final cfg = calloc<DspBackendConfigNative>();
+    cfg.ref
+      ..sample_rate = sampleRate
+      ..channels = channels
+      ..buffer_frames = bufferFrames
+      ..exclusive = exclusive ? 1 : 0
+      ..device_id = deviceId;
+    final err = _b.dsp_backend_open(_handle, cfg);
+    calloc.free(cfg);
+    _check(err);
+  }
+
+  void close() {
+    if (!_disposed) _b.dsp_backend_close(_handle);
+  }
+
+  /// Start playback. [onRender] receives interleaved floats on the audio thread.
+  /// Keep it realtime-safe (no Dart heap alloc / locks / async).
+  void start(void Function(Pointer<Float> out, int frames) onRender) {
+    _ensure();
+    _renderCallable?.close();
+    _renderCallable =
+        NativeCallable<Void Function(Pointer<Void>, Pointer<Float>, Int32)>.listener(
+      (Pointer<Void> user, Pointer<Float> out, int frames) {
+        onRender(out, frames);
+      },
+    );
+    _check(_b.dsp_backend_start(_handle, _renderCallable!.nativeFunction, nullptr));
+  }
+
+  /// Start with a raw native function pointer.
+  void startNative(
+    Pointer<NativeFunction<Void Function(Pointer<Void>, Pointer<Float>, Int32)>> cb,
+    Pointer<Void> user,
+  ) {
+    _ensure();
+    _check(_b.dsp_backend_start(_handle, cb, user));
+  }
+
+  void stop() => _check(_b.dsp_backend_stop(_handle));
+
+  bool get isRunning => _b.dsp_backend_is_running(_handle) != 0;
+  int get xrunCount => _b.dsp_backend_xrun_count(_handle);
+  int get actualRate => _b.dsp_backend_actual_rate(_handle);
+  int get actualChannels => _b.dsp_backend_actual_channels(_handle);
+  int get actualBufferFrames => _b.dsp_backend_actual_buffer_frames(_handle);
+
+  void dispose() {
+    if (_disposed) return;
+    try {
+      stop();
+    } catch (_) {}
+    _renderCallable?.close();
+    _renderCallable = null;
+    _b.dsp_backend_close(_handle);
+    _b.dsp_backend_destroy(_handle);
+    _disposed = true;
+  }
+
+  void _ensure() {
+    if (_disposed) throw StateError('DspBackend disposed');
+  }
+
+  void _check(int code) {
+    if (code != 0) throw DspException('DSP backend error $code');
+  }
+}
+
+/// A measurement-derived eight-band acoustic correction profile.
+class AcousticCalibrationProfile {
+  final List<double> correctionDb;
+  final double confidence;
+  final int measurementCount;
+  final int routeIdentity;
+
+  const AcousticCalibrationProfile({
+    required this.correctionDb,
+    required this.confidence,
+    required this.measurementCount,
+    required this.routeIdentity,
+  });
+}
+
+/// Fixed-capacity host-side acoustic calibration session.
+///
+/// Add at least three consistent eight-band sweeps, then finalize against a
+/// target response and the stable identity of the output route being measured.
+/// Microphone capture and microphone-response correction remain host duties.
+class DspAcousticCalibrationSession {
+  DspAcousticCalibrationSession._(this._bindings, this._handle);
+
+  static const int bandCount = 8;
+  final DspEngineBindings _bindings;
+  final Pointer<DspAcousticCalibrationSessionNative> _handle;
+  bool _disposed = false;
+
+  static DspAcousticCalibrationSession create({DynamicLibrary? lib}) {
+    final bindings = DspEngineBindings(lib ?? DspEngineBindings.openLib());
+    final handle = bindings.dsp_acoustic_calibration_create();
+    if (handle == nullptr) {
+      throw DspException('dsp_acoustic_calibration_create failed');
+    }
+    return DspAcousticCalibrationSession._(bindings, handle);
+  }
+
+  void addMeasurement(
+    List<double> measuredBandDb, {
+    required double confidence,
+    required int routeIdentity,
+  }) {
+    _ensure();
+    if (measuredBandDb.length != bandCount) {
+      throw ArgumentError.value(measuredBandDb.length, 'measuredBandDb',
+          'Exactly $bandCount band measurements are required');
+    }
+    final native = calloc<DspAcousticCalibrationMeasurementNative>();
+    try {
+      for (var i = 0; i < bandCount; i++) {
+        native.ref.measured_band_db[i] = measuredBandDb[i];
+      }
+      native.ref.confidence = confidence;
+      native.ref.route_identity = routeIdentity;
+      _check(_bindings.dsp_acoustic_calibration_add_measurement(_handle, native));
+    } finally {
+      calloc.free(native);
+    }
+  }
+
+  AcousticCalibrationProfile finalize({
+    required List<double> targetBandDb,
+    required int routeIdentity,
+  }) {
+    _ensure();
+    if (targetBandDb.length != bandCount) {
+      throw ArgumentError.value(targetBandDb.length, 'targetBandDb',
+          'Exactly $bandCount target values are required');
+    }
+    final target = calloc<Float>(bandCount);
+    final output = calloc<DspDeviceAcousticCalibrationNative>();
+    try {
+      for (var i = 0; i < bandCount; i++) {
+        target[i] = targetBandDb[i];
+      }
+      _check(_bindings.dsp_acoustic_calibration_finalize(
+          _handle, target, routeIdentity, output));
+      return AcousticCalibrationProfile(
+        correctionDb: List<double>.generate(
+            bandCount, (i) => output.ref.correction_db[i]),
+        confidence: output.ref.confidence,
+        measurementCount: output.ref.measurement_count,
+        routeIdentity: output.ref.route_identity,
+      );
+    } finally {
+      calloc.free(target);
+      calloc.free(output);
+    }
+  }
+
+  bool validateProfile(
+    AcousticCalibrationProfile profile, {
+    required int currentRouteIdentity,
+  }) {
+    _ensure();
+    if (profile.correctionDb.length != bandCount) return false;
+    final native = calloc<DspDeviceAcousticCalibrationNative>();
+    try {
+      for (var i = 0; i < bandCount; i++) {
+        native.ref.correction_db[i] = profile.correctionDb[i];
+      }
+      native.ref.confidence = profile.confidence;
+      native.ref.measurement_count = profile.measurementCount;
+      native.ref.route_identity = profile.routeIdentity;
+      native.ref.valid = 1;
+      return _bindings.dsp_device_acoustic_calibration_validate(
+              native, currentRouteIdentity) ==
+          0;
+    } finally {
+      calloc.free(native);
+    }
+  }
+
+  void reset() {
+    _ensure();
+    _check(_bindings.dsp_acoustic_calibration_reset(_handle));
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _bindings.dsp_acoustic_calibration_destroy(_handle);
+    _disposed = true;
+  }
+
+  void _ensure() {
+    if (_disposed) throw StateError('DspAcousticCalibrationSession disposed');
+  }
+
+  void _check(int code) {
+    if (code != 0) throw DspException('Acoustic calibration error $code');
+  }
+}
+
+/// State of a host-side whole-track analysis session.
+enum TrackScanState { idle, scanning, completed, cancelled }
+
+class TrackScanFinding {
+  final int trait;
+  final double confidence;
+  final double primaryEvidence;
+  final double secondaryEvidence;
+  const TrackScanFinding(this.trait, this.confidence, this.primaryEvidence,
+      this.secondaryEvidence);
+}
+
+class TrackScanAdvice {
+  final int recommendation;
+  final double confidence;
+  final int supportingTrait;
+  const TrackScanAdvice(this.recommendation, this.confidence,
+      this.supportingTrait);
+}
+
+class TrackScanSnapshot {
+  final TrackScanState state;
+  final double expectedDurationSeconds;
+  final double processedDurationSeconds;
+  final double progress;
+  final bool reportReady;
+  final Map<String, double> metrics;
+  final List<double> bandRmsDb;
+  final List<double> bandProminenceDb;
+  final bool sufficientData;
+  final List<TrackScanFinding> findings;
+  final List<TrackScanAdvice> recommendations;
+
+  const TrackScanSnapshot({
+    required this.state,
+    required this.expectedDurationSeconds,
+    required this.processedDurationSeconds,
+    required this.progress,
+    required this.reportReady,
+    required this.metrics,
+    required this.bandRmsDb,
+    required this.bandProminenceDb,
+    required this.sufficientData,
+    required this.findings,
+    required this.recommendations,
+  });
+}
+
+
+/// Output-route classification used when requesting an adaptive EQ proposal.
+enum OutputDeviceKind {
+  unknown, phoneSpeaker, tabletSpeaker, laptopSpeaker, headphones,
+  wiredHeadphones, bluetoothHeadphones, usbDac, carAudio, homeStereo, custom
+}
+
+/// User-selected shaping mode for an advisory 31-band adaptive EQ plan.
+enum AdaptiveEqMode {
+  balanced, maximumBass, maximumMids, maximumTreble, maximumLoudness, custom
+}
+
+class AdaptiveEqPlanRequest {
+  final OutputDeviceKind deviceKind;
+  final double detectionConfidence;
+  final OutputDeviceKind? manualDeviceKind;
+  final int routeIdentity;
+  final AcousticCalibrationProfile? calibration;
+  final AdaptiveEqMode mode;
+  final double availableHeadroomDb;
+  final double safetyMarginDb;
+  final List<double> customPriority;
+  final double preferenceBassDb;
+  final double preferenceMidsDb;
+  final double preferenceTrebleDb;
+  final double preferenceLoudnessDb;
+  final double preferenceConfidence;
+  final int preferenceObservations;
+  final bool enabled;
+
+  const AdaptiveEqPlanRequest({
+    this.deviceKind = OutputDeviceKind.unknown,
+    this.detectionConfidence = 0,
+    this.manualDeviceKind,
+    this.routeIdentity = 0,
+    this.calibration,
+    this.mode = AdaptiveEqMode.balanced,
+    this.availableHeadroomDb = 0,
+    this.safetyMarginDb = 1,
+    this.customPriority = const [0.5, 0.5, 0.5],
+    this.preferenceBassDb = 0,
+    this.preferenceMidsDb = 0,
+    this.preferenceTrebleDb = 0,
+    this.preferenceLoudnessDb = 0,
+    this.preferenceConfidence = 0,
+    this.preferenceObservations = 0,
+    this.enabled = true,
+  });
+}
+
+class AdaptiveEqPlan {
+  final List<double> centerHz;
+  final List<double> gainDb;
+  final double confidence;
+  final double positiveGainSumDb;
+  final double availableBoostBudgetDb;
+  final int status;
+  final bool valid;
+
+  const AdaptiveEqPlan({
+    required this.centerHz,
+    required this.gainDb,
+    required this.confidence,
+    required this.positiveGainSumDb,
+    required this.availableBoostBudgetDb,
+    required this.status,
+    required this.valid,
+  });
+}
+
+/// Background-only incremental whole-track analysis session.
+///
+/// The host owns decoding, worker scheduling, file access, and persistence.
+/// Never call this API from an audio callback. PCM blocks are copied to native
+/// memory for the duration of each call and are not retained by Psychic.
+class DspTrackScanSession {
+  DspTrackScanSession._(this._bindings, this._handle);
+
+  final DspEngineBindings _bindings;
+  final Pointer<DspTrackScanSessionNative> _handle;
+  bool _disposed = false;
+
+  static DspTrackScanSession create({DynamicLibrary? lib}) {
+    final bindings = DspEngineBindings(lib ?? DspEngineBindings.openLib());
+    final handle = bindings.dsp_track_scan_create();
+    if (handle == nullptr) {
+      throw DspException('dsp_track_scan_create failed');
+    }
+    return DspTrackScanSession._(bindings, handle);
+  }
+
+  void begin({double expectedDurationSeconds = 0}) {
+    _ensure();
+    _check(_bindings.dsp_track_scan_begin(_handle, expectedDurationSeconds));
+  }
+
+  void addAudioBlock(
+    Float32List interleaved, {
+    required int frames,
+    required int channels,
+    required double sampleRate,
+  }) {
+    _ensure();
+    if (frames <= 0 || channels < 1 || channels > 8 ||
+        interleaved.length < frames * channels) {
+      throw ArgumentError('Invalid interleaved PCM dimensions');
+    }
+    final native = calloc<Float>(frames * channels);
+    try {
+      native.asTypedList(frames * channels).setAll(
+          0, interleaved.take(frames * channels));
+      _check(_bindings.dsp_track_scan_add_audio_block(
+          _handle, native, frames, channels, sampleRate));
+    } finally {
+      calloc.free(native);
+    }
+  }
+
+  void addMeasurements({
+    required double rmsDb,
+    required double peakDb,
+    required double bassRmsDb,
+    required double durationSeconds,
+    int transition = 0,
+    double transitionConfidence = 0,
+  }) {
+    _ensure();
+    _check(_bindings.dsp_track_scan_add_block(
+        _handle, rmsDb, peakDb, bassRmsDb, durationSeconds,
+        transition, transitionConfidence));
+  }
+
+  void finalize() {
+    _ensure();
+    _check(_bindings.dsp_track_scan_finalize(_handle));
+  }
+
+  void cancel() {
+    _ensure();
+    _check(_bindings.dsp_track_scan_cancel(_handle));
+  }
+
+  TrackScanSnapshot get snapshot {
+    _ensure();
+    final native = calloc<DspTrackScanSnapshotNative>();
+    try {
+      _check(_bindings.dsp_track_scan_get_snapshot(_handle, native));
+      final s = native.ref;
+      final stateIndex = s.state.clamp(0, TrackScanState.values.length - 1).toInt();
+      final a = s.analysis;
+      final report = s.intelligence;
+      final findings = <TrackScanFinding>[];
+      final findingCount = report.finding_count.clamp(0, 6);
+      for (var i = 0; i < findingCount; i++) {
+        final f = report.findings[i];
+        findings.add(TrackScanFinding(
+            f.trait, f.confidence, f.primary_evidence, f.secondary_evidence));
+      }
+      final advice = <TrackScanAdvice>[];
+      final adviceCount = report.recommendation_count.clamp(0, 6);
+      for (var i = 0; i < adviceCount; i++) {
+        final item = report.recommendations[i];
+        advice.add(TrackScanAdvice(
+            item.recommendation, item.confidence, item.supporting_trait));
+      }
+      return TrackScanSnapshot(
+        state: TrackScanState.values[stateIndex],
+        expectedDurationSeconds: s.expected_duration_seconds,
+        processedDurationSeconds: s.processed_duration_seconds,
+        progress: s.progress,
+        reportReady: s.report_ready != 0,
+        metrics: {
+          'integratedRmsDb': a.integrated_rms_db,
+          'bassRmsDb': a.bass_rms_db,
+          'bassProminenceDb': a.bass_prominence_db,
+          'spectralConfidence': a.spectral_confidence,
+          'samplePeakDb': a.sample_peak_db,
+          'requiredSamplePeakReductionDb': a.required_sample_peak_reduction_db,
+          'truePeakDb': a.true_peak_db,
+          'requiredTruePeakReductionDb': a.required_true_peak_reduction_db,
+          'truePeakConfidence': a.true_peak_confidence,
+          'requiredOutputReductionDb': a.required_output_reduction_db,
+          'meanCrestDb': a.mean_crest_db,
+          'maxCrestDb': a.max_crest_db,
+          'crestP90Db': a.crest_p90_db,
+          'highCrestSecondsRatio': a.high_crest_seconds_ratio,
+          'loudnessP10Db': a.loudness_p10_db,
+          'loudnessP50Db': a.loudness_p50_db,
+          'loudnessP95Db': a.loudness_p95_db,
+          'loudnessRangeDb': a.loudness_range_db,
+          'risingSeconds': a.rising_seconds,
+          'fallingSeconds': a.falling_seconds,
+          'transitionSeconds': a.transition_seconds,
+          'activeSeconds': a.active_seconds,
+          'silenceSeconds': a.silence_seconds,
+        },
+        bandRmsDb: List<double>.generate(8, (i) => a.band_rms_db[i]),
+        bandProminenceDb:
+            List<double>.generate(8, (i) => a.band_prominence_db[i]),
+        sufficientData: report.sufficient_data != 0,
+        findings: findings,
+        recommendations: advice,
+      );
+    } finally {
+      calloc.free(native);
+    }
+  }
+
+
+  /// Build a host-reviewable adaptive EQ proposal from this completed scan.
+  /// This does not apply or enable EQ; the host must explicitly approve and
+  /// pass the selected gains to DspEngine's adaptive EQ controls.
+  AdaptiveEqPlan buildAdaptiveEqPlan(AdaptiveEqPlanRequest request) {
+    _ensure();
+    if (request.customPriority.length != 3) {
+      throw ArgumentError.value(request.customPriority.length,
+          'customPriority', 'Exactly three priority weights are required');
+    }
+    final nativeRequest = calloc<DspAdaptiveEqRequestNative>();
+    final nativePlan = calloc<DspAdaptiveEqPlanNative>();
+    try {
+      nativeRequest.ref
+        ..detected_device_kind = request.deviceKind.index
+        ..detection_confidence = request.detectionConfidence
+        ..has_manual_override = request.manualDeviceKind == null ? 0 : 1
+        ..manual_device_kind = request.manualDeviceKind?.index ?? 0
+        ..route_identity = request.routeIdentity
+        ..mode = request.mode.index
+        ..available_headroom_db = request.availableHeadroomDb
+        ..safety_margin_db = request.safetyMarginDb
+        ..enabled = request.enabled ? 1 : 0;
+      for (var i = 0; i < 3; i++) {
+        nativeRequest.ref.custom_priority[i] = request.customPriority[i];
+      }
+      final calibration = request.calibration;
+      if (calibration != null) {
+        if (calibration.correctionDb.length != 8) {
+          throw ArgumentError.value(calibration.correctionDb.length,
+              'calibration.correctionDb', 'Exactly eight values are required');
+        }
+        for (var i = 0; i < 8; i++) {
+          nativeRequest.ref.calibration.correction_db[i] =
+              calibration.correctionDb[i];
+        }
+        nativeRequest.ref.calibration
+          ..confidence = calibration.confidence
+          ..measurement_count = calibration.measurementCount
+          ..route_identity = calibration.routeIdentity
+          ..valid = 1;
+      }
+      nativeRequest.ref.listener_preferences
+        ..bass_db = request.preferenceBassDb
+        ..mids_db = request.preferenceMidsDb
+        ..treble_db = request.preferenceTrebleDb
+        ..loudness_db = request.preferenceLoudnessDb
+        ..confidence = request.preferenceConfidence
+        ..observations = request.preferenceObservations;
+      _check(_bindings.dsp_track_scan_build_adaptive_eq_plan(
+          _handle, nativeRequest, nativePlan));
+      final result = nativePlan.ref;
+      final count = result.band_count.clamp(0, 31).toInt();
+      return AdaptiveEqPlan(
+        centerHz: List<double>.generate(count, (i) => result.center_hz[i]),
+        gainDb: List<double>.generate(count, (i) => result.gain_db[i]),
+        confidence: result.confidence,
+        positiveGainSumDb: result.positive_gain_sum_db,
+        availableBoostBudgetDb: result.available_boost_budget_db,
+        status: result.status,
+        valid: result.valid != 0,
+      );
+    } finally {
+      calloc.free(nativeRequest);
+      calloc.free(nativePlan);
+    }
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _bindings.dsp_track_scan_destroy(_handle);
+    _disposed = true;
+  }
+
+  void _ensure() {
+    if (_disposed) throw StateError('DspTrackScanSession disposed');
+  }
+
+  void _check(int code) {
+    if (code != 0) throw DspException('Track scan error $code');
+  }
+}
+
+enum DitherMode { none, tpdf, shaped }
+
+enum SrcQuality { none, linear, cubic, hq }
+
+enum EqType { peak, lowShelf, highShelf, lowPass, highPass }
+
+class EqBand {
+  final double freqHz;
+  final double gainDb;
+  final double q;
+  final EqType type;
+  const EqBand({
+    required this.freqHz,
+    required this.gainDb,
+    this.q = 1.0,
+    this.type = EqType.peak,
+  });
+}

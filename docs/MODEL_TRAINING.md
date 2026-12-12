@@ -1,0 +1,94 @@
+# Psychic model training — data contract and readiness
+
+## Current position
+
+Psychic has a deterministic, versioned 19-value track-content feature vector
+(schema version 1) in `src/core/track_content_features.h`. It is a feature
+contract, not a trained model. The current supported supervised target in the
+dataset validator is the existing bass-character taxonomy:
+
+- `indeterminate`
+- `deep_sub_dominant`
+- `upper_bass_dominant`
+- `transient_weighted`
+- `broad_or_balanced`
+
+This is the first narrow task to validate before attempting a broader genre,
+production-style, or musical-section model. The current whole-track feature
+vector does not contain enough temporal or semantic evidence to claim reliable
+verse/chorus/drop recognition or fine-grained genre identification.
+
+## Dataset format
+
+Training input is UTF-8 JSON Lines: one record per analysis example. Required
+fields:
+
+- `record_id`: unique opaque example identifier.
+- `track_group_id`: opaque identifier shared by every example derived from the
+  same source track. Never use artist/title, account identifiers, or personal
+  data as IDs.
+- `split`: `train`, `validation`, or `test`.
+- `feature_schema_version`: exactly 1.
+- `features`: exactly 19 finite normalized values in [0, 1], in the order
+  defined by `TrackContentFeatureExtractor::feature_names`.
+- `labels.bass_character`: one of the supported taxonomy values above.
+- `provenance`: non-empty `source`, `license`, `attribution`, and
+  `labeler`, plus `label_confidence` in [0, 1].
+
+Do not commit copyrighted audio, raw listening histories, or private user
+feedback to the repository. Store audio in an appropriately licensed,
+access-controlled dataset location. Commit only approved metadata/features or
+a small synthetic fixture. Dataset provenance must be auditable.
+
+## Validation
+
+Run:
+
+```sh
+python -m unittest tests.test_training_dataset_validator -v
+python tools/model_training/validate_dataset.py /path/to/approved_dataset.jsonl
+```
+
+The validator checks JSONL structure, feature schema/version/ranges, target
+taxonomy, label confidence, provenance fields, unique record IDs, and
+track-group split integrity. It can optionally require all three splits.
+It intentionally does not fabricate labels, infer licenses, or silently
+repair malformed data.
+
+All examples from one source track must remain in exactly one split. For a
+future windowed dataset, group splitting must happen before any window
+generation. Otherwise near-duplicate windows from the same recording can leak
+between training and evaluation and inflate reported accuracy.
+
+## Training gates
+
+We will begin a first supervised training run only when:
+
+1. The dataset contains enough independently sourced and licensed tracks for
+   each target class, with no class represented only by synthetic fixtures.
+2. Labels have a documented rubric and human review; ambiguous examples are
+   marked indeterminate or excluded rather than guessed.
+3. Train/validation/test splits are track-group disjoint and cover the
+   intended genre, mastering, recording, and production diversity.
+4. Baseline metrics are recorded per class (precision, recall, F1, confusion
+   matrix), plus calibration and abstention behavior. Overall accuracy alone
+   is insufficient.
+5. A held-out test set remains untouched until model selection is complete.
+
+The initial model should be a small interpretable baseline. Compare it against
+the existing deterministic bass-character classifier before considering
+deployment. A model must demonstrate a meaningful improvement on held-out
+tracks and must be able to abstain at low confidence.
+
+## Runtime and safety
+
+Model inference must run off the real-time audio callback. The model may
+recommend bounded content classifications or policy inputs; existing
+deterministic DSP, route confidence, headroom allocation, peak protection,
+and user controls remain authoritative. No model may bypass those safeguards.
+
+Genre/production-style and musical-section awareness are separate future
+targets. They require suitable labels and richer temporal features, not merely
+relabeling the current 19-value summary vector. The dataset schema and model
+version must be bumped when feature order, normalization, labels, or target
+semantics change.

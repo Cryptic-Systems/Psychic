@@ -777,6 +777,17 @@ DSP_API DspError dsp_apply_autonomous_intelligence_decision(
  * Manual EQ, user preamp, limiter configuration, and DVC are not modified.
  * Host/control-thread only; never call from the audio callback.
  */
+
+/**
+ * Apply only if the caller's current deck generation still matches the
+ * decision generation. Hosts should use this at publication time to reject
+ * results made stale by track replacement, even on an unchanged route.
+ */
+DSP_API DspError dsp_apply_autonomous_intelligence_decision_for_generation(
+    DspEngine* engine,
+    const DspAutonomousIntelligenceDecision* decision,
+    uint64_t current_track_generation);
+
 DSP_API DspError dsp_reset_autonomous_intelligence_controls(DspEngine* engine);
 
 /**

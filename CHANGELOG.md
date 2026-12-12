@@ -17,6 +17,8 @@
 ### Added
 - Stage 9 deterministic host-side autonomous intelligence coordinator combining route-bound track analysis, listener preferences, calibration-aware adaptive EQ, bass policy, virtual-bass gating, and shared headroom allocation
 - Cross-component regression coverage for route mismatch, incomplete scans, unknown devices, zero headroom, invalid preferences, and route-matched calibration
+- Public C ABI for unified autonomous intelligence decisions and controlled publication to existing adaptive EQ, bass, virtual-bass, auto-preamp, and auto-gain controls
+- Flutter FFI bindings and host-facing decide/apply methods for the combined autonomous intelligence pipeline
 ### Added
 - Bounded predictive auto-bass trim on confident rising-level transitions, with smooth release and no positive-gain path
 ### Changed

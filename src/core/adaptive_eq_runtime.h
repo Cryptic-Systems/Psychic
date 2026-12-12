@@ -130,6 +130,11 @@ public:
         if (!channels || frames <= 0) return;
         consume_published_plan();
         update_wet_target();
+        // Keep entering process() while disabling so the wet fade can finish;
+        // skip all filter work once fully dry and no plan transition remains.
+        if (wet_mix_ == 0.0 && wet_target_ == 0.0 &&
+            wet_remaining_frames_ == 0 && transition_remaining_frames_ == 0)
+            return;
 
         // Advance transitions once per frame, not once per channel. All
         // channels therefore share an identical fade trajectory.

@@ -70,23 +70,37 @@ public:
             out.status = kAutonomousIntelligenceInvalidInput;
             return out;
         }
-        const float peak_reserve = request.headroom.required_peak_reduction_db;
-        const float safety_reserve = request.headroom.safety_margin_db;
+        HeadroomDemand demand = request.headroom;
+        const float measured_peak_reserve = std::max(
+            request.scan.analysis.required_sample_peak_reduction_db,
+            request.scan.analysis.required_true_peak_reduction_db);
+        demand.required_peak_reduction_db = std::max(
+            demand.required_peak_reduction_db, measured_peak_reserve);
+        const float peak_reserve = demand.required_peak_reduction_db;
+        const float safety_reserve = demand.safety_margin_db;
         const float gross_pool = std::max(0.f,
-            request.headroom.available_headroom_db - peak_reserve - safety_reserve);
+            demand.available_headroom_db - peak_reserve - safety_reserve);
+
+        // A weak or unknown route classification cannot authorize
+        // device-specific positive bass/EQ enhancement.
+        OutputDeviceProfile policy_device = request.device;
+        if (policy_device.kind == OutputDeviceKind::Unknown ||
+            policy_device.classification_confidence < 0.5f) {
+            policy_device.kind = OutputDeviceKind::Unknown;
+            policy_device.max_bass_enhancement_db = 0.f;
+            policy_device.max_total_adaptive_boost_db = 0.f;
+        }
+
         AutonomousBassContext bass_context{};
         bass_context.output_low_frequency_capability =
             request.output_low_frequency_capability;
-        bass_context.output_profile_confidence = request.device.classification_confidence;
+        bass_context.output_profile_confidence = policy_device.classification_confidence;
         bass_context.listener_bass_preference_db = request.listener_preferences.bass_db;
         bass_context.listener_preference_confidence = request.listener_preferences.confidence;
         bass_context.available_headroom_db = gross_pool;
-        bass_context.maximum_bass_boost_db =
-            request.device.kind == OutputDeviceKind::Unknown ? 0.f :
-            request.device.max_bass_enhancement_db;
+        bass_context.maximum_bass_boost_db = policy_device.max_bass_enhancement_db;
         out.bass = AutonomousBassPolicy::decide(request.scan, bass_context);
 
-        HeadroomDemand demand = request.headroom;
         const auto eq_index = static_cast<std::size_t>(HeadroomConsumer::AdaptiveEq);
         const auto bass_index = static_cast<std::size_t>(HeadroomConsumer::BassEnhancement);
         if (!request.adaptive_eq_enabled) demand.requested_db[eq_index] = 0.f;
@@ -103,7 +117,7 @@ public:
         const BassCharacterReport character =
             BassCharacterIntelligence::classify(request.scan.analysis);
         const auto virtual_bass = HarmonicVirtualBassPolicy::plan(
-            character, request.device, request.virtual_bass_enabled,
+            character, policy_device, request.virtual_bass_enabled,
             request.virtual_bass_requested_amount, gross_pool);
         if (virtual_bass.enabled) {
             out.virtual_bass_reserved_headroom_db =
@@ -120,7 +134,7 @@ public:
 
         AdaptiveEqRequest eq_request{};
         eq_request.analysis = request.scan.analysis;
-        eq_request.device = request.device;
+        eq_request.device = policy_device;
         eq_request.mode = request.eq_mode;
         eq_request.custom_priority = request.custom_eq_priority;
         eq_request.listener_preferences = request.listener_preferences;
@@ -164,6 +178,12 @@ private:
             !std::isfinite(r.headroom.required_peak_reduction_db) ||
             r.headroom.required_peak_reduction_db < 0.f ||
             r.headroom.required_peak_reduction_db > 48.f ||
+            !std::isfinite(r.scan.analysis.required_sample_peak_reduction_db) ||
+            r.scan.analysis.required_sample_peak_reduction_db < 0.f ||
+            r.scan.analysis.required_sample_peak_reduction_db > 48.f ||
+            !std::isfinite(r.scan.analysis.required_true_peak_reduction_db) ||
+            r.scan.analysis.required_true_peak_reduction_db < 0.f ||
+            r.scan.analysis.required_true_peak_reduction_db > 48.f ||
             !std::isfinite(r.headroom.safety_margin_db) ||
             r.headroom.safety_margin_db < 0.f ||
             r.headroom.safety_margin_db > 12.f)

@@ -15,6 +15,8 @@
 
 ## [Unreleased] — Adaptive Audio Control Engine
 ### Added
+- Deterministic host-side autonomous bass target policy using measured track traits, output capability confidence, listener preference, and available headroom; recommendations remain separate from live DSP application
+### Added
 - Generation-safe Flutter deck coordinator for independent active/incoming track scans, automatic plan application, stale-track rejection, and route-change invalidation
 - Automatic clearing of a deck's previous adaptive plan while its replacement track is being scanned; manual EQ remains independent
 - Evidence-based output route classification using host form factor and route transport; Bluetooth names alone cannot imply car audio

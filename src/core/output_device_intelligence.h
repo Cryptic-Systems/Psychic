@@ -15,6 +15,21 @@
 
 namespace dsp {
 
+// Host-supplied route evidence. A display/product name is deliberately not
+// sufficient to classify a route: Android can report car-branded Bluetooth
+// devices, speakers, headsets and generic A2DP endpoints under similar names.
+enum class HostFormFactor : uint8_t { Unknown = 0, Phone, Tablet, Laptop, Desktop };
+enum class RouteTransport : uint8_t { Unknown = 0, BuiltIn, Wired, Bluetooth, Usb, Network };
+enum class RouteUsage : uint8_t { Media = 0, Communications, ExplicitCarAudio };
+
+struct OutputRouteEvidence {
+    HostFormFactor host = HostFormFactor::Unknown;
+    RouteTransport transport = RouteTransport::Unknown;
+    RouteUsage usage = RouteUsage::Media;
+    bool output_is_sink = true;
+    bool has_media_capability = true;
+};
+
 enum class OutputDeviceKind : uint8_t {
     Unknown = 0,
     PhoneSpeaker,

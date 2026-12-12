@@ -33,6 +33,21 @@ int main(){
  auto uncertain_decision=AutonomousBassPolicy::decide(uncertain_scan,c);
  if(!uncertain_decision.valid || uncertain_decision.bass_character!=BassCharacter::Indeterminate ||
     uncertain_decision.target_boost_db>=sparse.target_boost_db) return 16;
+ // Accepted model evidence can affect the character policy only above
+ // the hard confidence floor; an abstention leaves heuristic evidence intact.
+ auto model_context=c;
+ model_context.model_character_accepted=true;
+ model_context.model_character=BassCharacter::BroadOrBalanced;
+ model_context.model_character_confidence=.90f;
+ auto model_selected=AutonomousBassPolicy::decide(deep_scan,model_context);
+ if(!model_selected.valid ||
+    model_selected.bass_character!=BassCharacter::BroadOrBalanced ||
+    model_selected.target_boost_db<=deep_decision.target_boost_db) return 17;
+ model_context.model_character_confidence=.59f;
+ auto below_floor=AutonomousBassPolicy::decide(deep_scan,model_context);
+ if(!below_floor.valid ||
+    below_floor.bass_character!=BassCharacter::DeepSubDominant ||
+    std::fabs(below_floor.target_boost_db-deep_decision.target_boost_db)>1.0e-5f) return 18;
  if(!sparse.valid||sparse.target_boost_db<=0.f)return 1;
  auto prominent=AutonomousBassPolicy::decide(scan_for(-2.f),c);
  if(!prominent.valid||prominent.target_boost_db>=sparse.target_boost_db)return 2;

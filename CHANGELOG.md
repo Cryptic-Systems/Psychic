@@ -14,6 +14,8 @@
 
 
 ## [Unreleased] — Adaptive Audio Control Engine
+### Added
+- Bounded predictive auto-bass trim on confident rising-level transitions, with smooth release and no positive-gain path
 ### Changed
 - Autonomous bass target now uses bass-character evidence with conservative handling for transient-heavy or uncertain tracks; final boost remains subject to shared headroom allocation
 ### Added

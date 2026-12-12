@@ -990,7 +990,7 @@ class AutonomousIntelligenceRequest {
       modelBassCharacter: accepted ? assessment.model.character : null,
       modelBassCharacterAccepted: accepted,
       modelBassCharacterConfidence: assessment.model.confidence,
-      trackGeneration: assessment.trackGeneration,
+      trackGeneration: trackGeneration,
       modelAssessmentGeneration: accepted ? assessment.trackGeneration : 0,
     );
   }

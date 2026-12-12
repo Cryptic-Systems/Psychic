@@ -36,6 +36,8 @@ struct AutonomousIntelligenceRequest {
     bool virtual_bass_enabled = false;
     float virtual_bass_requested_amount = 0.f;
     float output_low_frequency_capability = 0.5f;
+    uint64_t track_generation = 0;
+    uint64_t model_assessment_generation = 0;
     bool model_bass_character_accepted = false;
     BassCharacter model_bass_character = BassCharacter::Indeterminate;
     float model_bass_character_confidence = 0.f;
@@ -175,7 +177,8 @@ private:
         if (!ListenerPreferenceLearner::valid(r.listener_preferences) ||
             (!r.model_bass_character_accepted && !std::isfinite(r.model_bass_character_confidence)) ||
             (r.model_bass_character_accepted &&
-             (static_cast<uint32_t>(r.model_bass_character) >
+             (r.track_generation == 0 || r.model_assessment_generation != r.track_generation ||
+              static_cast<uint32_t>(r.model_bass_character) >
                   static_cast<uint32_t>(BassCharacter::BroadOrBalanced) ||
               !std::isfinite(r.model_bass_character_confidence) ||
               r.model_bass_character_confidence < 0.f ||

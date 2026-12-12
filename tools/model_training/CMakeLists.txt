@@ -1,6 +1,7 @@
 add_executable(psychic_extract_track_features extract_track_features.cpp)
 target_include_directories(psychic_extract_track_features PRIVATE
     ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/src/core
     ${PROJECT_SOURCE_DIR}/include
 )
 if(UNIX AND NOT ANDROID)

@@ -149,6 +149,9 @@ jobs:
           # keep analyzer warnings visible without treating legacy style notices
           # as compilation failures.
           exit 0
+      - name: Flutter package tests
+        working-directory: bindings/flutter/dsp_engine
+        run: flutter test --no-pub
 
   validate-model-dataset-contract:
     name: Validate model dataset contract

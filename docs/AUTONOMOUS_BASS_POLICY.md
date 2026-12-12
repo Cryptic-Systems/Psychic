@@ -68,3 +68,37 @@ This is still a target recommendation, not direct DSP application. The target is
 The live adaptive controller now consumes its existing rolling section-transition signal. When a rising section is confidently established, a bounded anticipatory hint temporarily trims up to 1.25 dB from positive auto-bass shelf enhancement. The trim attacks smoothly and releases over a longer interval when the signal returns to steady or falling behaviour. It never increases bass, never deepens a negative shelf setting, and does not alter manual EQ.
 
 The guard is applied on the existing audio processing path using fixed-size controller state and arithmetic only; it performs no allocation, locking, or external calls. The normal shared headroom allocator and limiter remain in force. A rising trend hint is a local envelope prediction, not a song-structure prediction: it cannot anticipate a drop before the audio's rolling level trend begins to rise. That limitation is intentional until stronger, time-aligned section cues can be supplied by the host.
+
+
+## Harmonic virtual-bass policy — Stage 6
+
+Harmonic virtual bass is a bounded audibility cue, not reproduction of missing
+sub-bass. The host/control-thread policy enables it only when all of these are
+true:
+
+- Automation is explicitly enabled.
+- The output is confidently classified as a phone, tablet, or laptop speaker.
+  Unknown routes, headphones, Bluetooth endpoints, USB DACs, car audio, and
+  home stereo fail closed.
+- Whole-track bass-character analysis has sufficient data and confidently
+  reports deep-sub-dominant material.
+- At least 1 dB of host-reported shared headroom is available.
+
+Transient-weighted, upper-bass-dominant, broad/balanced, indeterminate, and
+low-confidence material receive no virtual-bass recommendation. Device-specific
+amount caps are conservative policy values, not measured speaker limits. The
+host must still apply the decision through its shared-headroom allocator and
+existing smoothed auto-VB control path.
+
+The speaker DSP path now uses a smoothly bounded nonlinear harmonic cue. Its
+recursive filter state is retained when only intensity changes; coefficients
+are rebuilt only on sample-rate or speaker-mode changes. The processor no
+longer reconfigures the filters on every audio block. The callback uses fixed
+per-channel state and performs no allocation or locking.
+
+Validation covers policy gating, generated third-harmonic energy, bounded finite
+output for over-range samples, and equivalence of contiguous versus split-block
+processing when intensity is unchanged. These are deterministic DSP regressions,
+not proof of perceived improvement across real speakers. The host must supply a
+reliable output profile and headroom value; this policy is not yet wired to an
+Android route adapter or a live host calibration pipeline.

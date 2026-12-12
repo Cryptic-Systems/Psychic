@@ -20,7 +20,7 @@ class TrackSectionTransitionDetector {
 public:
  void reset() noexcept {
   previous_bands_.fill(-120.f); previous_rms_db_=-120.f;
-  initialized_=false; candidate_direction_=0; candidate_streak_=0;
+  initialized_=false; candidate_direction_=0; candidate_streak_=0; candidate_reference_rms_db_=-120.f;
   active_direction_=0; active_remaining_seconds_=0.f; active_confidence_=0.f;
   cooldown_seconds_=0.f;
  }
@@ -45,20 +45,29 @@ public:
   out.spectral_novelty_db=novelty; out.energy_delta_db=energy_delta;
 
   cooldown_seconds_=std::max(0.f,cooldown_seconds_-static_cast<float>(duration_seconds));
-  const uint32_t direction=energy_delta>=1.5f?1u:(energy_delta<=-1.5f?2u:0u);
+  uint32_t direction=energy_delta>=1.5f?1u:(energy_delta<=-1.5f?2u:0u);
   const bool novel=novelty>=1.75f;
-  if(direction!=0u && novel && cooldown_seconds_<=0.f) {
-   if(candidate_direction_==direction) {
-    if(candidate_streak_<3u) ++candidate_streak_;
-   } else {
+  if(cooldown_seconds_<=0.f) {
+   if(candidate_streak_==0u && direction!=0u && novel) {
     candidate_direction_=direction; candidate_streak_=1u;
-   }
-   if(candidate_streak_>=2u) {
-    active_direction_=direction;
-    active_remaining_seconds_=1.25f;
-    active_confidence_=clamp01((novelty-1.25f)/5.f)*clamp01(std::fabs(energy_delta)/6.f);
-    cooldown_seconds_=1.5f;
-    candidate_streak_=0u; candidate_direction_=0u;
+    candidate_reference_rms_db_=previous_rms_db_ - energy_delta;
+   } else if(candidate_streak_>0u) {
+    const float sustained_delta=rms_db-candidate_reference_rms_db_;
+    const uint32_t sustained_direction=sustained_delta>=1.5f?1u:
+                                       (sustained_delta<=-1.5f?2u:0u);
+    if(sustained_direction==candidate_direction_ && candidate_direction_!=0u) {
+     if(candidate_streak_<3u) ++candidate_streak_;
+     if(candidate_streak_>=2u) {
+      active_direction_=candidate_direction_;
+      active_remaining_seconds_=1.25f;
+      active_confidence_=clamp01((novelty+1.75f)/6.f)*
+                         clamp01(std::fabs(sustained_delta)/6.f);
+      cooldown_seconds_=1.5f;
+      candidate_streak_=0u; candidate_direction_=0u;
+     }
+    } else {
+     candidate_streak_=0u; candidate_direction_=0u;
+    }
    }
   } else {
    candidate_streak_=0u; candidate_direction_=0u;
@@ -76,7 +85,7 @@ public:
 private:
  static float clamp01(float v) noexcept {return std::max(0.f,std::min(1.f,v));}
  std::array<float,8> previous_bands_{};
- float previous_rms_db_=-120.f;
+ float previous_rms_db_=-120.f,candidate_reference_rms_db_=-120.f;
  bool initialized_=false;
  uint32_t candidate_direction_=0,candidate_streak_=0,active_direction_=0;
  float active_remaining_seconds_=0.f,active_confidence_=0.f,cooldown_seconds_=0.f;

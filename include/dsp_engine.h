@@ -575,7 +575,7 @@ typedef struct {
     int enabled;
 } DspAdaptiveEqRequest;
 
-/** Advisory 31-band result. It is not applied to the engine automatically. */
+/** 31-band planner result. Use the combined scan-and-apply API for autonomous operation. */
 typedef struct {
     float center_hz[DSP_EQ_MAX_BANDS];
     float gain_db[DSP_EQ_MAX_BANDS];

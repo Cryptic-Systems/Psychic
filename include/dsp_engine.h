@@ -722,6 +722,8 @@ typedef struct {
     int model_bass_character_accepted;
     uint32_t model_bass_character;
     float model_bass_character_confidence;
+    uint64_t track_generation;
+    uint64_t model_assessment_generation;
 } DspAutonomousIntelligenceRequest;
 
 /** One coherent decision; grants are in the same four-consumer order above. */
@@ -729,6 +731,7 @@ typedef struct {
     int valid;
     uint32_t status;
     uint64_t route_identity;
+    uint64_t track_generation;
     DspAdaptiveEqPlan adaptive_eq;
     int bass_valid;
     float bass_target_boost_db;

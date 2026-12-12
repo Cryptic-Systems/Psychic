@@ -54,3 +54,10 @@ This is a feature contract, not a trained model. A responsible training pipeline
 The classifier uses energy-averaged 50/100 Hz bands versus 200/400 Hz bands, plus the existing 90th-percentile crest and recurring high-crest duration ratio. A transient-weighted label therefore requires both a high crest percentile and recurring high-crest time; one isolated peak is insufficient. Weak or conflicting evidence remains indeterminate.
 
 These are measurable spectral/dynamic characters, not source identities. The current scan summary cannot reliably distinguish sparse 808-like sub notes from continuous sub, nor prove that transients are kick drums rather than other percussion. Those finer labels require a temporal low-band envelope/periodicity feature pipeline and labelled evaluation data. No autonomous control is applied by this classifier; its report is an advisory input for a later policy integration stage.
+
+
+## Stage 4 — character-aware autonomous bass policy
+
+The autonomous bass policy now consumes the Stage 3 `BassCharacterReport` from the completed scan. Its decision includes the selected character and classifier confidence for diagnostics. Deep-sub- and upper-bass-dominant material receive restrained shelf targets; transient-weighted material receives a stronger reduction to limit peak stress and pumping risk. Broad/balanced material retains the base policy. Low-confidence or indeterminate analysis applies a conservative reduction rather than guessing.
+
+This is still a target recommendation, not direct DSP application. The target is passed through `UnifiedHeadroomAllocator` alongside EQ, preamp and auto-gain demands; the granted bass amount is the only amount a host should apply. The host must use the granted value, not the requested target. Output capability confidence and listener preference confidence retain their existing gates. No virtual-bass synthesis is enabled by this change.

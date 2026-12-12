@@ -210,12 +210,15 @@ final class DspAutonomousIntelligenceRequestNative extends Struct {
   @Int32() external int model_bass_character_accepted;
   @Uint32() external int model_bass_character;
   @Float() external double model_bass_character_confidence;
+  @Uint64() external int track_generation;
+  @Uint64() external int model_assessment_generation;
 }
 
 final class DspAutonomousIntelligenceDecisionNative extends Struct {
   @Int32() external int valid;
   @Uint32() external int status;
   @Uint64() external int route_identity;
+  @Uint64() external int track_generation;
   external DspAdaptiveEqPlanNative adaptive_eq;
   @Int32() external int bass_valid;
   @Float() external double bass_target_boost_db;

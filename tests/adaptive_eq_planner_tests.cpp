@@ -46,7 +46,7 @@ int main() {
     request.mode = AdaptiveEqMode::MaximumBass;
     auto bass = AdaptiveEqPlanner::plan(request);
     if (!(bass.gain_db[7] > 0.f)) return fail(4); // 100 Hz
-    if (bass.gain_db[17] != 0.f) return fail(5); // 1 kHz
+    if (!(bass.gain_db[17] < 0.f)) return fail(5); // non-focus bands are cut
     if (bass.positive_gain_sum_db > 3.0001f) return fail(6);
 
     // Mode contours remain meaningfully distinct when boost headroom is zero:
@@ -75,12 +75,12 @@ int main() {
 
     request.mode = AdaptiveEqMode::MaximumMids;
     auto mids = AdaptiveEqPlanner::plan(request);
-    if (!(mids.gain_db[17] > 0.f) || mids.gain_db[7] != 0.f)
+    if (!(mids.gain_db[17] > 0.f) || !(mids.gain_db[7] < 0.f))
         return fail(7);
 
     request.mode = AdaptiveEqMode::MaximumTreble;
     auto treble = AdaptiveEqPlanner::plan(request);
-    if (!(treble.gain_db[25] > 0.f) || treble.gain_db[17] != 0.f)
+    if (!(treble.gain_db[25] > 0.f) || !(treble.gain_db[17] < 0.f))
         return fail(8);
 
     // Unknown route is conservative: it can never authorise positive gain.

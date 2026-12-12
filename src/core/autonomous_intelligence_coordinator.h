@@ -36,6 +36,9 @@ struct AutonomousIntelligenceRequest {
     bool virtual_bass_enabled = false;
     float virtual_bass_requested_amount = 0.f;
     float output_low_frequency_capability = 0.5f;
+    bool model_bass_character_accepted = false;
+    BassCharacter model_bass_character = BassCharacter::Indeterminate;
+    float model_bass_character_confidence = 0.f;
 };
 struct AutonomousIntelligenceDecision {
     bool valid = false;
@@ -99,6 +102,9 @@ public:
         bass_context.listener_preference_confidence = request.listener_preferences.confidence;
         bass_context.available_headroom_db = gross_pool;
         bass_context.maximum_bass_boost_db = policy_device.max_bass_enhancement_db;
+        bass_context.model_character_accepted = request.model_bass_character_accepted;
+        bass_context.model_character = request.model_bass_character;
+        bass_context.model_character_confidence = request.model_bass_character_confidence;
         out.bass = AutonomousBassPolicy::decide(request.scan, bass_context);
 
         const auto eq_index = static_cast<std::size_t>(HeadroomConsumer::AdaptiveEq);
@@ -167,6 +173,13 @@ public:
 private:
     static bool valid_inputs(const AutonomousIntelligenceRequest& r) noexcept {
         if (!ListenerPreferenceLearner::valid(r.listener_preferences) ||
+            (!r.model_bass_character_accepted && !std::isfinite(r.model_bass_character_confidence)) ||
+            (r.model_bass_character_accepted &&
+             (static_cast<uint32_t>(r.model_bass_character) >
+                  static_cast<uint32_t>(BassCharacter::BroadOrBalanced) ||
+              !std::isfinite(r.model_bass_character_confidence) ||
+              r.model_bass_character_confidence < 0.f ||
+              r.model_bass_character_confidence > 1.f)) ||
             !std::isfinite(r.output_low_frequency_capability) ||
             r.output_low_frequency_capability < 0.f ||
             r.output_low_frequency_capability > 1.f ||

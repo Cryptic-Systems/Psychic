@@ -3,7 +3,7 @@ description: >
   Flutter FFI bindings for Psychic — 64-bit audio processing with
   Direct Volume Control (DVC). Designed for integration with Resonate
   (com.aetherion.resonate). This package is a library, not a standalone app.
-version: 0.5.0
+version: 0.6.0
 homepage: https://github.com/Cryptic-Systems/Psychic
 repository: https://github.com/Cryptic-Systems/Psychic
 

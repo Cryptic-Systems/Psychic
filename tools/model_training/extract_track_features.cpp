@@ -1,4 +1,5 @@
 #include "track_content_features.h"
+#include "bass_character_intelligence.h"
 #include "track_scan_session.h"
 
 #include <algorithm>
@@ -44,7 +45,7 @@ float decode(const unsigned char* p, uint16_t format, uint16_t bits) {
     }
     return 0.f;
 }
-bool extract(const std::string& path, dsp::TrackContentFeatureVector& features) {
+bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, dsp::BassCharacterReport& heuristic) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return false;
     unsigned char riff[12];
@@ -103,6 +104,7 @@ bool extract(const std::string& path, dsp::TrackContentFeatureVector& features) 
     const auto snapshot = scan.snapshot();
     if (!snapshot.report_ready) return false;
     features = dsp::TrackContentFeatureExtractor::extract(snapshot.analysis);
+    heuristic = dsp::BassCharacterIntelligence::classify(snapshot.analysis);
     return features.valid;
 }
 } // namespace
@@ -113,16 +115,26 @@ int main(int argc, char** argv) {
         return 2;
     }
     dsp::TrackContentFeatureVector features{};
-    if (!extract(argv[1], features)) {
+    dsp::BassCharacterReport heuristic{};
+    if (!extract(argv[1], features, heuristic)) {
         std::cerr << "unsupported, malformed, or insufficient WAV audio: " << argv[1] << "\n";
         return 1;
     }
+    const char* heuristic_label = "indeterminate";
+    switch (heuristic.character) {
+        case dsp::BassCharacter::DeepSubDominant: heuristic_label = "deep_sub_dominant"; break;
+        case dsp::BassCharacter::UpperBassDominant: heuristic_label = "upper_bass_dominant"; break;
+        case dsp::BassCharacter::TransientWeighted: heuristic_label = "transient_weighted"; break;
+        case dsp::BassCharacter::BroadOrBalanced: heuristic_label = "broad_or_balanced"; break;
+        case dsp::BassCharacter::Indeterminate: break;
+    }
     std::cout.precision(9);
-    std::cout << "[";
+    std::cout << "{\"features\":[";
     for (std::size_t i = 0; i < features.values.size(); ++i) {
         if (i) std::cout << ",";
         std::cout << features.values[i];
     }
-    std::cout << "]\n";
+    std::cout << "],\"heuristic\":{\"label\":\"" << heuristic_label
+              << "\",\"confidence\":" << heuristic.confidence << "}}\n";
     return 0;
 }

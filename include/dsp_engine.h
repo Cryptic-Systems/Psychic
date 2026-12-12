@@ -717,6 +717,11 @@ typedef struct {
     int enable_auto_bass;
     int enable_auto_preamp;
     int enable_auto_gain;
+    /* Optional model evidence; accepted predictions still require >=0.60 confidence. */
+    int model_bass_character_valid;
+    int model_bass_character_accepted;
+    uint32_t model_bass_character;
+    float model_bass_character_confidence;
 } DspAutonomousIntelligenceRequest;
 
 /** One coherent decision; grants are in the same four-consumer order above. */

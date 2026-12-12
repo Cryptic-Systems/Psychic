@@ -1,0 +1,24 @@
+# Autonomous bass target policy
+
+## Scope
+This is the first deterministic step toward autonomous target setting. It runs on the host/control thread after a completed whole-track scan. It does not run in the audio callback, modify live parameters, or bypass the shared headroom allocator.
+
+## Evidence
+- Whole-track bass prominence and spectral confidence.
+- Existing confidence-rated traits: consistently loud, bass prominent, transient rich.
+- Host-resolved low-frequency output capability and confidence.
+- Listener bass preference and confidence.
+- Available positive headroom and a host safety ceiling.
+
+A missing or low-confidence device profile is treated as unknown. Unknown output capability never triggers virtual bass. Current low-pass prominence cannot distinguish 808, kick-driven, melodic, or continuous-sub material, so the policy does not invent those labels.
+
+## Output and safety
+The policy returns a bounded shelf target, an optional conservative virtual-bass recommendation for sparse low end on a confidently limited output, a crossover suggestion, confidence, and reason flags. Positive target is clamped to both available headroom and the supplied maximum. Zero headroom means zero positive target.
+
+This is a recommendation, not an applied control. The host must combine it with UnifiedHeadroomAllocator, device safety limits, and time-smoothed control publication. Manual EQ is unaffected.
+
+## Validation
+autonomous_bass_policy_tests covers sparse versus bass-prominent content, dense/transient restraint, unknown-device fail-closed behaviour, limited-output strategy, listener preference, malformed input, and zero-headroom behaviour.
+
+## Not yet implemented
+Musical section/form detection, genre/production embeddings, dedicated bass-source classification, harmonic generation and equal-loudness matching, longitudinal self-calibration, neural inference/training, and end-to-end Android route metadata integration.

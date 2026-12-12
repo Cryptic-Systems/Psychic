@@ -104,12 +104,12 @@ int main() {
     if (dsp_autonomous_intelligence_decide(scan, &request, &model_decision) != DSP_OK ||
         !model_decision.valid || !model_decision.bass_valid)
         return fail(13);
+    DspAutonomousIntelligenceDecision low_confidence_model{};
     request.model_assessment_generation = 54;
     if (dsp_autonomous_intelligence_decide(scan, &request, &low_confidence_model) != DSP_ERR_INVALID_ARG)
         return fail(18);
     request.model_assessment_generation = 55;
     request.model_bass_character_confidence = 0.59f;
-    DspAutonomousIntelligenceDecision low_confidence_model{};
     if (dsp_autonomous_intelligence_decide(scan, &request, &low_confidence_model) != DSP_OK ||
         !low_confidence_model.valid)
         return fail(14);

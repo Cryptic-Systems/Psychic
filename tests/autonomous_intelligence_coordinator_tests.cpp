@@ -85,6 +85,18 @@ int main() {
     assert(peak_reserved.valid);
     assert(peak_reserved.headroom.shared.reserved_peak_reduction_db == 2.f);
 
+    // A stricter host reserve than the scan's own peak estimate must not
+    // be reintroduced into the adaptive EQ planner's boost allowance.
+    r = valid_request();
+    r.scan.analysis.required_true_peak_reduction_db = 1.f;
+    r.headroom.required_peak_reduction_db = 3.f;
+    auto stricter_host_reserve = AutonomousIntelligenceCoordinator::decide(r);
+    assert(stricter_host_reserve.valid);
+    assert(stricter_host_reserve.headroom.shared.reserved_peak_reduction_db == 3.f);
+    assert(stricter_host_reserve.adaptive_eq.positive_gain_sum_db <=
+        stricter_host_reserve.headroom.shared.granted_db[
+            static_cast<std::size_t>(HeadroomConsumer::AdaptiveEq)] + 1.0e-4f);
+
     // A low-confidence category cannot authorize positive device-specific
     // enhancement even when its category label is known.
     r = valid_request();

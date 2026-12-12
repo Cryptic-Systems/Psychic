@@ -59,6 +59,40 @@ class DspEngine {
 
   void setChannels(int channels) => _check(_b.dsp_set_channels(_handle, channels));
 
+  /// Resolve platform-provided route metadata into Psychic's conservative profile.
+  /// Call on a host/control thread, never from the audio callback.
+  OutputRouteProfile classifyOutputRoute(OutputRouteEvidence evidence) {
+    _ensure();
+    final input = calloc<DspOutputRouteEvidenceNative>();
+    final output = calloc<DspOutputRouteProfileNative>();
+    try {
+      input.ref
+        ..host_form_factor = evidence.hostFormFactor.index
+        ..transport = evidence.transport.index
+        ..usage = evidence.usage.index
+        ..output_is_sink = evidence.outputIsSink ? 1 : 0
+        ..has_media_capability = evidence.hasMediaCapability ? 1 : 0
+        ..route_identity = evidence.routeIdentity;
+      _check(_b.dsp_classify_output_route(input, output));
+      final native = output.ref;
+      final kindIndex = native.kind;
+      return OutputRouteProfile(
+        kind: kindIndex < OutputDeviceKind.values.length
+            ? OutputDeviceKind.values[kindIndex]
+            : OutputDeviceKind.unknown,
+        classificationConfidence: native.classification_confidence,
+        maxBassEnhancementDb: native.max_bass_enhancement_db,
+        maxTotalAdaptiveBoostDb: native.max_total_adaptive_boost_db,
+        bassProtectionStartHz: native.bass_protection_start_hz,
+        routeIdentity: native.route_identity,
+      );
+    } finally {
+      calloc.free(input);
+      calloc.free(output);
+    }
+  }
+
+
   /// Process [frames] interleaved frames from [input] into [output].
   void processFrames(Float32List input, Float32List output, int frames) {
     _ensure();
@@ -535,6 +569,47 @@ class TrackScanSnapshot {
   });
 }
 
+
+/// Host/device facts supplied by Android or another platform audio API.
+enum HostFormFactor { unknown, phone, tablet, laptop, desktop }
+enum RouteTransport { unknown, builtIn, wired, bluetooth, usb, network }
+enum RouteUsage { media, communications, explicitCarAudio }
+
+class OutputRouteEvidence {
+  final HostFormFactor hostFormFactor;
+  final RouteTransport transport;
+  final RouteUsage usage;
+  final bool outputIsSink;
+  final bool hasMediaCapability;
+  final int routeIdentity;
+
+  const OutputRouteEvidence({
+    this.hostFormFactor = HostFormFactor.unknown,
+    this.transport = RouteTransport.unknown,
+    this.usage = RouteUsage.media,
+    this.outputIsSink = true,
+    this.hasMediaCapability = true,
+    this.routeIdentity = 0,
+  });
+}
+
+class OutputRouteProfile {
+  final OutputDeviceKind kind;
+  final double classificationConfidence;
+  final double maxBassEnhancementDb;
+  final double maxTotalAdaptiveBoostDb;
+  final double bassProtectionStartHz;
+  final int routeIdentity;
+
+  const OutputRouteProfile({
+    required this.kind,
+    required this.classificationConfidence,
+    required this.maxBassEnhancementDb,
+    required this.maxTotalAdaptiveBoostDb,
+    required this.bassProtectionStartHz,
+    required this.routeIdentity,
+  });
+}
 
 /// Output-route classification used when requesting an adaptive EQ proposal.
 enum OutputDeviceKind {

@@ -102,6 +102,53 @@ int main() {
     if (dsp_adaptive_eq_is_enabled(engine)) return fail(13);
     if (!(disable_maximum_step < 0.08f)) return fail(18);
 
+    // Two independently processed decks can be equal-power crossfaded
+    // while the incoming deck changes its adaptive plan. This models the
+    // engine-side work during a host DJ crossfade and guards for discontinuity.
+    DspEngine* incoming = dsp_create(&cfg);
+    if (!incoming) return fail(19);
+    float incoming_gains[DSP_EQ_MAX_BANDS]{};
+    incoming_gains[22] = 3.f;
+    if (dsp_adaptive_eq_set_gains(incoming, incoming_gains,
+                                  DSP_EQ_MAX_BANDS) != DSP_OK ||
+        dsp_adaptive_eq_enable(incoming, 1) != DSP_OK) return fail(20);
+    std::vector<float> deck_a(block * 2), deck_b(block * 2);
+    std::vector<float> out_a(block * 2), out_b(block * 2);
+    float mixed_previous = 0.f;
+    float crossfade_maximum_step = 0.f;
+    int crossfade_frame = 0;
+    constexpr int crossfade_blocks = 40;
+    for (int pass = 0; pass < crossfade_blocks; ++pass) {
+        for (int i = 0; i < block; ++i) {
+            const int n = crossfade_frame + i;
+            deck_a[i * 2] = deck_a[i * 2 + 1] =
+                static_cast<float>(0.05 * std::sin(
+                    2.0 * 3.14159265358979323846 * 440.0 * n / 48000.0));
+            deck_b[i * 2] = deck_b[i * 2 + 1] =
+                static_cast<float>(0.05 * std::sin(
+                    2.0 * 3.14159265358979323846 * 880.0 * n / 48000.0));
+        }
+        if (dsp_process(engine, deck_a.data(), out_a.data(), block) != DSP_OK ||
+            dsp_process(incoming, deck_b.data(), out_b.data(), block) != DSP_OK)
+            return fail(21);
+        for (int i = 0; i < block; ++i) {
+            const double progress = std::min(1.0,
+                static_cast<double>(crossfade_frame + i) /
+                static_cast<double>(crossfade_blocks * block - 1));
+            const double angle = progress * 1.5707963267948966;
+            const float mixed = static_cast<float>(
+                std::cos(angle) * out_a[i * 2] +
+                std::sin(angle) * out_b[i * 2]);
+            if (!std::isfinite(mixed)) return fail(22);
+            crossfade_maximum_step = std::max(
+                crossfade_maximum_step, std::fabs(mixed - mixed_previous));
+            mixed_previous = mixed;
+        }
+        crossfade_frame += block;
+    }
+    if (!(crossfade_maximum_step < 0.08f)) return fail(23);
+    dsp_destroy(incoming);
+
     // Zero milliseconds is an explicit immediate-transition override.
     if (dsp_adaptive_eq_set_transition_ms(engine, 0.f) != DSP_OK ||
         std::fabs(dsp_adaptive_eq_get_transition_ms(engine)) > 1e-6f)

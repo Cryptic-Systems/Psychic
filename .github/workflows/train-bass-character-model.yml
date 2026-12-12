@@ -1,0 +1,55 @@
+name: Train Psychic bass-character baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      dataset_path:
+        description: Absolute path to approved JSONL feature dataset on the self-hosted runner
+        required: true
+        type: string
+      min_train_per_class:
+        description: Minimum labelled training examples per class
+        required: true
+        type: string
+        default: "25"
+      epochs:
+        description: Maximum optimization epochs
+        required: true
+        type: string
+        default: "500"
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: self-hosted
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate dataset and train baseline
+        shell: bash
+        env:
+          DATASET_PATH: \${{ inputs.dataset_path }}
+          MIN_TRAIN: \${{ inputs.min_train_per_class }}
+          EPOCHS: \${{ inputs.epochs }}
+        run: |
+          set -euo pipefail
+          test -f "$DATASET_PATH"
+          python tools/model_training/validate_dataset.py "$DATASET_PATH" --require-all-splits
+          mkdir -p build/models
+          python tools/model_training/train_baseline.py "$DATASET_PATH" \
+            --output build/models/psychic-bass-character-v1.json \
+            --min-train-per-class "$MIN_TRAIN" \
+            --epochs "$EPOCHS"
+      - name: Upload experimental model and metrics
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-bass-character-experiment-\${{ github.run_id }}
+          path: build/models/psychic-bass-character-v1.json
+          if-no-files-found: error
+          retention-days: 30

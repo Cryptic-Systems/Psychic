@@ -83,7 +83,7 @@ class BalancedTrainingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             dataset = Path(directory) / "features.jsonl"
             output = Path(directory) / "model.json"
-            dataset.write_text("\\n".join(json.dumps(item) for item in rows) + "\\n", encoding="utf-8")
+            dataset.write_text(chr(10).join(json.dumps(item) for item in rows) + chr(10), encoding="utf-8")
             artifact = train(dataset, output, epochs=20, min_train_per_class=1)
             self.assertEqual(artifact["model_schema_version"], 2)
             self.assertEqual(artifact["calibration"]["method"], "validation_temperature_scaling_grid_search")

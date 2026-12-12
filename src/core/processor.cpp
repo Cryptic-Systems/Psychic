@@ -1491,6 +1491,25 @@ int dsp_adaptive_eq_is_enabled(const DspEngine* eng) {
     return eng && eng->adaptive_eq.is_enabled() ? 1 : 0;
 }
 
+DspError dsp_adaptive_eq_apply_plan(DspEngine* eng,
+                                    const DspAdaptiveEqPlan* plan) {
+    if (!eng || !plan || plan->valid != 1 ||
+        plan->band_count != DSP_EQ_MAX_BANDS)
+        return DSP_ERR_INVALID_ARG;
+    float gains[DSP_EQ_MAX_BANDS]{};
+    for (int i = 0; i < DSP_EQ_MAX_BANDS; ++i) {
+        const float gain = plan->gain_db[i];
+        if (!dsp::AdaptiveEqRuntime::finite_float(gain) ||
+            gain < -12.f || gain > 12.f)
+            return DSP_ERR_INVALID_ARG;
+        gains[i] = gain;
+    }
+    const DspError set_result =
+        dsp_adaptive_eq_set_gains(eng, gains, DSP_EQ_MAX_BANDS);
+    if (set_result != DSP_OK) return set_result;
+    return dsp_adaptive_eq_enable(eng, 1);
+}
+
 DspError dsp_dvc_set_gain_db(DspEngine* eng, float gain_db) {
     if (!eng) return DSP_ERR_INVALID_ARG;
     eng->mb_dvc_db.store(gain_db, std::memory_order_relaxed);

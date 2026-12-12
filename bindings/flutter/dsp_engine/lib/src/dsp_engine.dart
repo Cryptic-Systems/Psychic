@@ -1379,6 +1379,10 @@ class DspTrackScanSession {
       DspEngine engine, AutonomousIntelligenceRequest request) {
     _ensure();
     engine._ensure();
+    if (request.trackGeneration <= 0) {
+      throw ArgumentError.value(request.trackGeneration, 'trackGeneration',
+          'Generation-checked publication requires a positive current track generation');
+    }
     if (request.customPriority.length != 3 ||
         request.requestedHeadroomDb.length != 4 ||
         request.headroomWeights.length != 4) {
@@ -1444,8 +1448,8 @@ class DspTrackScanSession {
       if (nativeDecision.ref.valid == 0) {
         return _readAutonomousIntelligenceDecision(nativeDecision.ref);
       }
-      _check(_bindings.dsp_apply_autonomous_intelligence_decision(
-          engine._handle, nativeDecision));
+      _check(_bindings.dsp_apply_autonomous_intelligence_decision_for_generation(
+          engine._handle, nativeDecision, request.trackGeneration));
       return _readAutonomousIntelligenceDecision(nativeDecision.ref);
     } finally {
       calloc.free(nativeRequest);

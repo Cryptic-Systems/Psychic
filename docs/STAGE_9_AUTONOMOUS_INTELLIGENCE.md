@@ -22,3 +22,19 @@ The 1 dB virtual-bass reservation is reported separately from the linear allocat
 ## Scope and limitations
 
 This stage provides a coherent host-side decision contract, not a complete autonomous application lifecycle. The host still owns Android route metadata acquisition, microphone/sweep capture, persistence, worker scheduling, and publishing decisions to live engines. The portable route classifier does not by itself fix incorrect Android route evidence. No trained genre/section model is introduced, and section cues remain structural transition evidence rather than verse/chorus/drop labels.
+
+
+## Public C ABI and Flutter host bridge
+
+The public C ABI now exposes:
+
+- `dsp_autonomous_intelligence_decide`: consumes a completed opaque scan session plus a route profile, optional route-bound acoustic calibration, listener preferences, headroom demands/weights, and feature enablement. It returns the combined EQ/bass/virtual-bass/headroom decision without mutating an engine.
+- `dsp_apply_autonomous_intelligence_decision`: validates the decision and publishes its adaptive EQ plan, granted bass target, virtual-bass target, auto-preamp grant, and auto-gain boost ceiling through the existing engine control APIs. It leaves the manual EQ bank untouched.
+
+Flutter's `DspTrackScanSession` exposes `decideAutonomousIntelligence` and `decideAndApplyAutonomousIntelligence`. The former is policy-only; the latter applies the returned decision to a supplied `DspEngine`. Both must be called on a host/control thread after the scan completes. The host remains responsible for route changes, invalidating stale scan work, and selecting the actual live headroom inputs.
+
+Headroom grant order in the C and Dart contracts is fixed: adaptive EQ, bass enhancement, auto-preamp, auto-gain. Treat these indices as ABI and do not reorder them without an ABI/schema change.
+
+The C ABI application helper sends targets through existing engine control functions. Those functions stage changes for the next processing block where supported; the helper itself must never be called from the audio callback. As with existing control APIs, publication across multiple independent controls is sequential rather than a transactional all-or-nothing engine commit. Hosts should apply a single decision from one control thread and avoid racing it with route/track lifecycle changes.
+
+The new public C ABI test creates a real completed scan, resolves a phone-speaker route, computes a combined decision, applies it to an engine, verifies the manual EQ bank remains intact, and verifies stale route identities fail closed.

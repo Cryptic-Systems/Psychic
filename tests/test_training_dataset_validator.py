@@ -67,6 +67,14 @@ class DatasetValidatorTests(unittest.TestCase):
         self.assertTrue(any("bass_character" in error for error in errors))
         self.assertTrue(any("provenance.license" in error for error in errors))
 
+    def test_malformed_container_types_report_errors_not_exceptions(self):
+        row = record("r1", "track-a", "train")
+        row["split"] = []
+        row["labels"]["bass_character"] = {"unexpected": "object"}
+        errors, _ = self.validate_rows([row])
+        self.assertTrue(any("split must be" in error for error in errors))
+        self.assertTrue(any("bass_character" in error for error in errors))
+
     def test_rejects_duplicate_record_id(self):
         errors, _ = self.validate_rows([
             record("duplicate", "track-a", "train"),

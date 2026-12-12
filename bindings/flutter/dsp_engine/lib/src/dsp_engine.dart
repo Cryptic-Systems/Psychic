@@ -1541,12 +1541,14 @@ class DspAutonomousIntelligenceDeckCoordinator {
         work.request.device.routeIdentity != _routeIdentity) {
       return null;
     }
+    // The scan itself is now reusable even if policy evaluation rejects the
+    // current inputs; the host may correct them and call reapply().
+    work.completed = true;
     final decision = work.scan.decideAndApplyAutonomousIntelligence(
         work.engine, work.request);
     if (!decision.valid || decision.routeIdentity != _routeIdentity) {
       throw StateError('Autonomous intelligence returned an invalid or stale decision');
     }
-    work.completed = true;
     return decision;
   }
 

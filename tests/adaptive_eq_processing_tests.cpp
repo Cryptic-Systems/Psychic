@@ -83,6 +83,30 @@ int main() {
         return fail(6);
     }
 
+    // A complete planner result can be applied in one validated control call.
+    DspAdaptiveEqPlan automatic_plan{};
+    automatic_plan.band_count = DSP_EQ_MAX_BANDS;
+    automatic_plan.valid = 1;
+    automatic_plan.gain_db[17] = 6.f;
+    if (dsp_adaptive_eq_enable(layered, 0) != DSP_OK ||
+        dsp_adaptive_eq_apply_plan(layered, &automatic_plan) != DSP_OK ||
+        !dsp_adaptive_eq_is_enabled(layered)) {
+        dsp_destroy(layered);
+        return fail(17);
+    }
+    const double automatic_rms = render_rms(layered);
+    if (!(automatic_rms > user_rms * 1.65 &&
+          automatic_rms < user_rms * 2.15)) {
+        dsp_destroy(layered);
+        return fail(18);
+    }
+    automatic_plan.valid = 0;
+    if (dsp_adaptive_eq_apply_plan(layered, &automatic_plan) !=
+        DSP_ERR_INVALID_ARG || !dsp_adaptive_eq_is_enabled(layered)) {
+        dsp_destroy(layered);
+        return fail(19);
+    }
+
     // Disabling the adaptive layer restores the user's original EQ response.
     if (dsp_adaptive_eq_enable(layered, 0) != DSP_OK ||
         dsp_adaptive_eq_is_enabled(layered)) {

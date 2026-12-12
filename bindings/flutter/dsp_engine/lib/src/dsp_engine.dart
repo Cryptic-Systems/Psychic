@@ -55,6 +55,14 @@ class DspEngine {
 
   void reset() => _check(_b.dsp_reset(_handle));
 
+  /// Fade/clear Psychic-owned automatic EQ, bass, virtual bass, preamp and
+  /// auto-gain controls before a replacement track is analysed. Manual EQ,
+  /// user preamp, limiter configuration and DVC remain untouched.
+  void resetAutonomousIntelligenceControls() {
+    _ensure();
+    _check(_b.dsp_reset_autonomous_intelligence_controls(_handle));
+  }
+
   void setSampleRate(double rate) => _check(_b.dsp_set_sample_rate(_handle, rate));
 
   void setChannels(int channels) => _check(_b.dsp_set_channels(_handle, channels));

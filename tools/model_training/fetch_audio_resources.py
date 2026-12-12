@@ -17,7 +17,11 @@ import urllib.request
 from pathlib import Path
 
 ALLOWED_LICENSES = {"CC0-1.0", "CC-BY-4.0"}
-REQUIRED = ("id", "track_group_id", "url", "sha256", "bytes", "license",
+ALLOWED_BASS_LABELS = {
+    "indeterminate", "deep_sub_dominant", "upper_bass_dominant",
+    "transient_weighted", "broad_or_balanced",
+}
+REQUIRED = ("id", "track_group_id", "url", "sha256", "license",
             "source", "attribution")
 
 

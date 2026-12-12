@@ -4,18 +4,18 @@ The AutonomousIntelligenceCoordinator is a deterministic host/control-thread agg
 
 ## Decision sequence
 
-1. Reject incomplete scans, zero route identities, route/profile identity mismatches, malformed headroom, invalid preferences, and non-finite policy inputs.
+1. Reject incomplete scans, zero route identities, route/profile identity mismatches, malformed headroom, invalid preferences, and non-finite policy inputs. Merge the scan's measured peak-reduction requirement with any stricter host-supplied reserve before allocating the shared pool.
 2. Derive the bass target from whole-track traits, output capability/confidence, listener bass preference, bass character, and available headroom.
 3. Optionally reserve a separate 1 dB headroom allowance for eligible harmonic virtual bass. Virtual bass remains gated by supported small-speaker profiles, confident deep-sub-dominant source evidence, and explicit automation enablement.
 4. Allocate the remaining positive-gain pool across adaptive EQ, bass enhancement, auto-preamp, and auto-gain using the existing weighted allocator.
-5. Plan adaptive EQ using exactly the allocator's EQ grant. Peak-reduction and safety reserves are not deducted twice. Measured calibration is consumed only when its route identity matches the current route.
+5. Plan adaptive EQ using exactly the allocator's EQ grant. Peak-reduction and safety reserves are not deducted twice. The allocator may reserve a stricter host peak requirement, but only the scan-measured requirement is reconstructed for the EQ planner's own internal deduction, so the extra host reserve cannot leak back into positive EQ budget. Measured calibration is consumed only when its route identity matches the current route.
 6. Return the plan and bounded targets to the host. The coordinator does not mutate an engine or touch the audio callback.
 
 ## Real-time and integration contract
 
 Call decide on a host/control thread after a scan is complete and whenever route, listener preference, calibration, EQ mode, or headroom inputs materially change. The result is a snapshot, not an audio-thread command. The host must publish/apply it using existing bounded engine control APIs and serialize route/sample-rate/reset changes with stream lifecycle. Do not run scanning, route classification, this coordinator, or model inference inside dsp_process.
 
-The coordinator keeps manual EQ independent. Unknown output profiles do not enable device-specific virtual bass and have a zero bass-enhancement ceiling. Stale route-bound calibration is ignored by the existing planner and surfaced in decision status.
+The coordinator keeps manual EQ independent. Unknown or low-confidence (below 0.5) output profiles are treated as unknown for positive device-specific enhancement, with zero bass and adaptive-EQ boost ceilings; cuts remain available. Stale route-bound calibration is ignored by the existing planner and surfaced in decision status.
 
 The 1 dB virtual-bass reservation is reported separately from the linear allocator's four consumer grants. The host must preserve that reservation in output/headroom telemetry when enabling the harmonic generator; it must not interpret the reservation as measured speaker capability.
 

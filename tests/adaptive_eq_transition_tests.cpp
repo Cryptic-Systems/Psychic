@@ -343,7 +343,7 @@ int main() {
         std::fabs(dsp_adaptive_eq_get_transition_ms(engine)) > 1e-6f)
         return fail(14);
     dsp_destroy(engine);
-    const stress_result = run_crossfade_stress();
+    const int stress_result = run_crossfade_stress();
     if (stress_result != 0) return fail(stress_result);
     return 0;
 }

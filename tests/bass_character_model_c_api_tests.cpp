@@ -1,5 +1,6 @@
 #include "dsp_engine.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <limits>

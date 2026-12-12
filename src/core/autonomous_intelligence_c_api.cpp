@@ -101,7 +101,9 @@ extern "C" DspError dsp_autonomous_intelligence_decide(
         !valid_bool(request->model_bass_character_valid) ||
         !valid_bool(request->model_bass_character_accepted) ||
         (request->model_bass_character_valid &&
-         (request->model_bass_character > DSP_BASS_CHARACTER_BROAD_OR_BALANCED ||
+         (request->model_bass_character_accepted &&
+          (request->track_generation == 0 || request->model_assessment_generation != request->track_generation)) ||
+          request->model_bass_character > DSP_BASS_CHARACTER_BROAD_OR_BALANCED ||
           !std::isfinite(request->model_bass_character_confidence) ||
           request->model_bass_character_confidence < 0.f ||
           request->model_bass_character_confidence > 1.f)) ||
@@ -152,6 +154,8 @@ extern "C" DspError dsp_autonomous_intelligence_decide(
         request->model_bass_character_accepted != 0;
     input.model_bass_character = static_cast<dsp::BassCharacter>(request->model_bass_character);
     input.model_bass_character_confidence = request->model_bass_character_confidence;
+    input.track_generation = request->track_generation;
+    input.model_assessment_generation = request->model_assessment_generation;
 
     const dsp::AutonomousIntelligenceDecision decision =
         dsp::AutonomousIntelligenceCoordinator::decide(input);
@@ -159,6 +163,7 @@ extern "C" DspError dsp_autonomous_intelligence_decide(
     result.valid = decision.valid ? 1 : 0;
     result.status = decision.status;
     result.route_identity = decision.route_identity;
+    result.track_generation = request->track_generation;
     copy_plan(decision.adaptive_eq, result.adaptive_eq);
     result.bass_valid = decision.bass.valid ? 1 : 0;
     result.bass_target_boost_db = decision.bass.target_boost_db;

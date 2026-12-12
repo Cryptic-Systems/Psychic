@@ -894,6 +894,189 @@ class DspTrackScanSession {
   }
 }
 
+
+/// Coordinates independent active/incoming deck scans and adaptive EQ plans.
+///
+/// The host decoder feeds PCM on a worker thread through [addAudioBlock].
+/// [finalizeAndApply] and all engine mutations must run on a host/control
+/// thread, never from the audio render callback. Each deck has its own scan,
+/// engine, and generation. Replacing a track or changing the output route
+/// invalidates older work so a late scan cannot update the wrong deck/route.
+class DspAdaptiveEqDeckCoordinator {
+  DspAdaptiveEqDeckCoordinator({int routeIdentity = 0})
+      : _routeIdentity = routeIdentity;
+
+  int _routeIdentity;
+  int _generation = 0;
+  bool _disposed = false;
+  final Map<String, _AdaptiveEqDeckWork> _decks = {};
+
+  int get routeIdentity => _routeIdentity;
+
+  /// Start or replace a deck's scan. Returns its generation token.
+  int beginTrack(
+    String deckId,
+    DspEngine engine,
+    AdaptiveEqPlanRequest request, {
+    double expectedDurationSeconds = 0,
+    DynamicLibrary? lib,
+  }) {
+    _ensure();
+    if (deckId.isEmpty) throw ArgumentError.value(deckId, 'deckId');
+    if (request.routeIdentity != _routeIdentity) {
+      throw ArgumentError('Request route identity does not match coordinator route');
+    }
+    _invalidateDeck(deckId);
+    final scan = DspTrackScanSession.create(lib: lib);
+    scan.begin(expectedDurationSeconds: expectedDurationSeconds);
+    final token = ++_generation;
+    _decks[deckId] = _AdaptiveEqDeckWork(
+      engine: engine,
+      scan: scan,
+      generation: token,
+      routeIdentity: _routeIdentity,
+      request: request,
+    );
+    return token;
+  }
+
+  /// Feed decoded PCM for the currently registered deck scan.
+  void addAudioBlock(
+    String deckId,
+    Float32List interleaved, {
+    required int frames,
+    required int channels,
+    required double sampleRate,
+  }) {
+    final work = _workFor(deckId);
+    if (work.completed) throw StateError('Deck scan is already completed');
+    work.scan.addAudioBlock(interleaved,
+        frames: frames, channels: channels, sampleRate: sampleRate);
+  }
+
+  /// Finalize the scan and autonomously apply its plan if the generation and
+  /// route are still current. Returns null for stale work, otherwise the plan.
+  AdaptiveEqPlan? finalizeAndApply(String deckId, int generation) {
+    final work = _decks[deckId];
+    if (work == null || work.generation != generation ||
+        work.routeIdentity != _routeIdentity) {
+      return null;
+    }
+    if (work.completed) throw StateError('Deck scan already finalized');
+    work.scan.finalize();
+    final snapshot = work.scan.snapshot;
+    if (snapshot.state != TrackScanState.completed || !snapshot.reportReady) {
+      throw StateError('Track scan did not produce a completed report');
+    }
+    final plan = work.scan.buildAndApplyAdaptiveEqPlan(
+        work.engine, work.request);
+    if (!plan.valid) throw StateError('Adaptive EQ planner returned an invalid plan');
+    work.completed = true;
+    return plan;
+  }
+
+  /// Re-plan a completed deck after mode, preference, headroom, or calibration
+  /// settings change. The request must still refer to the current route.
+  AdaptiveEqPlan reapply(String deckId, AdaptiveEqPlanRequest request) {
+    final work = _workFor(deckId);
+    if (!work.completed) throw StateError('Deck scan is not completed');
+    if (request.routeIdentity != _routeIdentity ||
+        work.routeIdentity != _routeIdentity) {
+      throw StateError('Cannot apply a plan for a stale output route');
+    }
+    final plan = work.scan.buildAndApplyAdaptiveEqPlan(work.engine, request);
+    if (!plan.valid) throw StateError('Adaptive EQ planner returned an invalid plan');
+    work.request = request;
+    return plan;
+  }
+
+  /// Change route identity. In-flight scans are cancelled and every registered
+  /// deck's adaptive bank is cleared; manual EQ is left untouched.
+  void updateRoute(int nextRouteIdentity) {
+    _ensure();
+    if (nextRouteIdentity == _routeIdentity) return;
+    _routeIdentity = nextRouteIdentity;
+    for (final work in _decks.values) {
+      if (!work.completed) {
+        try { work.scan.cancel(); } catch (_) {}
+      }
+      work.engine.setAdaptiveEqGains(List<double>.filled(31, 0));
+      work.engine.setAdaptiveEqEnabled(false);
+      work.scan.dispose();
+    }
+    _decks.clear();
+  }
+
+  /// Disable adaptive EQ on all decks without changing manual EQ. Re-enable
+  /// and re-plan with [reapply] after the host supplies current settings.
+  void disableAll() {
+    _ensure();
+    for (final work in _decks.values) {
+      work.engine.setAdaptiveEqGains(List<double>.filled(31, 0));
+      work.engine.setAdaptiveEqEnabled(false);
+    }
+  }
+
+  void cancelTrack(String deckId) {
+    final work = _decks.remove(deckId);
+    if (work == null) return;
+    if (!work.completed) {
+      try { work.scan.cancel(); } catch (_) {}
+    }
+    work.scan.dispose();
+  }
+
+  TrackScanSnapshot snapshot(String deckId) => _workFor(deckId).scan.snapshot;
+
+  void dispose() {
+    if (_disposed) return;
+    for (final deckId in _decks.keys.toList()) {
+      cancelTrack(deckId);
+    }
+    _disposed = true;
+  }
+
+  _AdaptiveEqDeckWork _workFor(String deckId) {
+    _ensure();
+    final work = _decks[deckId];
+    if (work == null) throw StateError('No active scan for deck "$deckId"');
+    if (work.routeIdentity != _routeIdentity) {
+      throw StateError('Deck scan belongs to a stale output route');
+    }
+    return work;
+  }
+
+  void _invalidateDeck(String deckId) {
+    final previous = _decks.remove(deckId);
+    if (previous == null) return;
+    if (!previous.completed) {
+      try { previous.scan.cancel(); } catch (_) {}
+    }
+    previous.scan.dispose();
+  }
+
+  void _ensure() {
+    if (_disposed) throw StateError('DspAdaptiveEqDeckCoordinator disposed');
+  }
+}
+
+class _AdaptiveEqDeckWork {
+  _AdaptiveEqDeckWork({
+    required this.engine,
+    required this.scan,
+    required this.generation,
+    required this.routeIdentity,
+    required this.request,
+  });
+
+  final DspEngine engine;
+  final DspTrackScanSession scan;
+  final int generation;
+  final int routeIdentity;
+  AdaptiveEqPlanRequest request;
+  bool completed = false;
+}
+
 enum DitherMode { none, tpdf, shaped }
 
 enum SrcQuality { none, linear, cubic, hq }

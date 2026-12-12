@@ -68,5 +68,30 @@ class BalancedTrainingTests(unittest.TestCase):
         self.assertAlmostEqual(result["balanced_accuracy"], 0.5)
 
 
+    def test_calibration_abstention_and_heuristic_metrics_are_emitted(self):
+        rows = []
+        for i in range(12):
+            rows.append(row(f"train-d{i}", "train", "deep_sub_dominant", 0.9))
+            rows.append(row(f"train-t{i}", "train", "transient_weighted", 0.1))
+        for split in ("validation", "test"):
+            for i in range(6):
+                a = row(f"{split}-d{i}", split, "deep_sub_dominant", 0.9)
+                b = row(f"{split}-t{i}", split, "transient_weighted", 0.1)
+                a["heuristic"] = {"label": "deep_sub_dominant", "confidence": 0.8}
+                b["heuristic"] = {"label": "transient_weighted", "confidence": 0.8}
+                rows.extend((a, b))
+        with tempfile.TemporaryDirectory() as directory:
+            dataset = Path(directory) / "features.jsonl"
+            output = Path(directory) / "model.json"
+            dataset.write_text("\\n".join(json.dumps(item) for item in rows) + "\\n", encoding="utf-8")
+            artifact = train(dataset, output, epochs=20, min_train_per_class=1)
+            self.assertEqual(artifact["model_schema_version"], 2)
+            self.assertEqual(artifact["calibration"]["method"], "validation_temperature_scaling_grid_search")
+            self.assertEqual(artifact["confidence_policy"]["selection_split"], "validation")
+            self.assertIn("deep_sub_dominant", artifact["confidence_policy"]["per_class_minimum_probability"])
+            self.assertEqual(artifact["held_out_test_heuristic_metrics"]["examples"], 12)
+            self.assertEqual(artifact["held_out_test_heuristic_metrics"]["macro_f1"], 1.0)
+            self.assertIn("coverage", artifact["held_out_test_selective_metrics"])
+
 if __name__ == "__main__":
     unittest.main()

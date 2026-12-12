@@ -4,8 +4,7 @@
 #include <vector>
 
 static int fail(int n) {
-    std::fprintf(stderr, "autonomous_intelligence_c_api_tests failure at %d
-", n);
+    std::fprintf(stderr, "autonomous_intelligence_c_api_tests failure at %d\n", n);
     return n;
 }
 

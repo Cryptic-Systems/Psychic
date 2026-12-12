@@ -115,3 +115,49 @@ targets. They require suitable labels and richer temporal features, not merely
 relabeling the current 19-value summary vector. The dataset schema and model
 version must be bumped when feature order, normalization, labels, or target
 semantics change.
+
+
+## Offline audio feature extraction
+
+The native executable `psychic_extract_track_features` uses Psychic's own
+`AdaptiveTrackScanSession` and `TrackContentFeatureExtractor`; it does not
+reimplement the 19 features in Python. It accepts RIFF/WAVE PCM (16/24/32-bit)
+and IEEE float32, mono through 8 channels, and supported sample rates from
+8–384 kHz. It streams blocks and retains no whole-track PCM. The Python
+preparation step uses FFmpeg to decode other audio formats to temporary
+48 kHz stereo float32 WAV files, then invokes the native extractor.
+
+Build:
+
+```sh
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DDSP_BUILD_TESTS=OFF -DDSP_BUILD_EXAMPLES=OFF
+cmake --build build --target psychic_extract_track_features --parallel
+```
+
+Prepare a dataset from the verified acquisition cache:
+
+```sh
+python tools/model_training/prepare_dataset.py \
+  /path/to/dataset-cache/manifest.lock.jsonl \
+  --dataset-root /path/to/dataset-cache \
+  --extractor build/tools/model_training/psychic_extract_track_features \
+  --output /path/to/psychic-bass-character-v1.jsonl
+python tools/model_training/validate_dataset.py \
+  /path/to/psychic-bass-character-v1.jsonl
+```
+
+Every training example must already have a human-reviewed
+`bass_character` label, a labeler identity, and label confidence in the
+acquisition lock. The preparation script never guesses labels from audio,
+artist, filename, genre tags, or metadata. One record per source track is
+required. The split is assigned deterministically from the opaque track-group
+ID (70/15/15); artists and near-duplicate recordings should also be grouped
+before splitting when metadata permits. A production dataset review should
+check artist/album/source leakage before training.
+
+The manual GitHub Actions workflow `Extract Psychic training features`
+runs on a self-hosted runner with FFmpeg preinstalled and the audio cache
+available on its persistent disk. It builds the same native extractor, emits
+the JSONL, validates it, and uploads only the feature dataset artifact. It
+does not upload raw audio. The workflow is deliberately not triggered on
+ordinary pushes.

@@ -112,7 +112,28 @@ int main() {
     assert(unknown.valid && !unknown.virtual_bass.enabled);
     assert(unknown.headroom.granted_bass_boost_db == 0.f);
 
-    r = valid_request(); r.listener_preferences.bass_db =
+
+    // Model character evidence is opt-in and can affect only the bounded bass
+    // policy. The shared allocator remains the final authority.
+    r = valid_request();
+    r.model_bass_character_accepted = true;
+    r.model_bass_character = BassCharacter::TransientWeighted;
+    r.model_bass_character_confidence = 0.95f;
+    auto model_selected = AutonomousIntelligenceCoordinator::decide(r);
+    assert(model_selected.valid);
+    assert(model_selected.bass.bass_character == BassCharacter::TransientWeighted);
+    assert(model_selected.headroom.granted_bass_boost_db <=
+           model_selected.bass.target_boost_db + 1.0e-4f);
+    r.model_bass_character_confidence = 0.59f;
+    auto model_below_floor = AutonomousIntelligenceCoordinator::decide(r);
+    assert(model_below_floor.valid);
+    assert(model_below_floor.bass.bass_character != BassCharacter::TransientWeighted ||
+           model_below_floor.bass.bass_character_confidence < 0.60f);
+    r.model_bass_character_confidence = std::numeric_limits<float>::quiet_NaN();
+    auto invalid_model_evidence = AutonomousIntelligenceCoordinator::decide(r);
+    assert(!invalid_model_evidence.valid &&
+           (invalid_model_evidence.status & kAutonomousIntelligenceInvalidInput));
+\n    r = valid_request(); r.listener_preferences.bass_db =
         std::numeric_limits<float>::quiet_NaN();
     auto invalid = AutonomousIntelligenceCoordinator::decide(r);
     assert(!invalid.valid && (invalid.status & kAutonomousIntelligenceInvalidInput));

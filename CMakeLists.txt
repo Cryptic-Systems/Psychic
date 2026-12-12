@@ -207,6 +207,8 @@ if(DSP_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
+add_subdirectory(tools/model_training)
+
 if(DSP_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()

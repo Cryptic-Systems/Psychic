@@ -27,16 +27,6 @@ def softmax(logits: list[float]) -> list[float]:
     return [value / total for value in exps]
 
 
-def predict(features: list[float], weights: list[list[float]],
-            biases: list[float]) -> tuple[int, list[float]]:
-    probabilities = softmax([
-        biases[c] + sum(x * w for x, w in zip(features, weights[c]))
-        for c in range(len(weights))
-    ])
-    best = max(range(len(probabilities)), key=probabilities.__getitem__)
-    return best, probabilities
-
-
 def metrics(rows: list[dict], labels: list[str],
             weights: list[list[float]], biases: list[float]) -> dict:
     index = {label: i for i, label in enumerate(labels)}

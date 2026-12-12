@@ -149,16 +149,32 @@ class DspEngine {
     }
   }
 
-  /// Explicitly apply an approved Stage 11 proposal to the adaptive layer.
-  /// Planning remains advisory; this method is the host's deliberate apply step.
-  void applyAdaptiveEqPlan(AdaptiveEqPlan plan, {bool enable = true}) {
+  /// Apply a validated 31-band plan to the independent adaptive layer.
+  /// Intended for automatic host orchestration after track analysis; it never
+  /// modifies the user's manual EQ bank.
+  void applyAdaptiveEqPlan(AdaptiveEqPlan plan) {
     _ensure();
-    if (!plan.valid || plan.gainDb.length != 31) {
+    if (!plan.valid || plan.gainDb.length != 31 || plan.centerHz.length != 31) {
       throw ArgumentError.value(plan, 'plan',
           'A valid 31-band adaptive EQ plan is required');
     }
-    setAdaptiveEqGains(plan.gainDb);
-    setAdaptiveEqEnabled(enable);
+    final nativePlan = calloc<DspAdaptiveEqPlanNative>();
+    try {
+      nativePlan.ref
+        ..band_count = 31
+        ..confidence = plan.confidence
+        ..positive_gain_sum_db = plan.positiveGainSumDb
+        ..available_boost_budget_db = plan.availableBoostBudgetDb
+        ..status = plan.status
+        ..valid = 1;
+      for (var i = 0; i < 31; i++) {
+        nativePlan.ref.center_hz[i] = plan.centerHz[i];
+        nativePlan.ref.gain_db[i] = plan.gainDb[i];
+      }
+      _check(_b.dsp_adaptive_eq_apply_plan(_handle, nativePlan));
+    } finally {
+      calloc.free(nativePlan);
+    }
   }
 
   void setAdaptiveEqEnabled(bool enable) {

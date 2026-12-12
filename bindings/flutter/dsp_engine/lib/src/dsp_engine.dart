@@ -140,6 +140,7 @@ class BassCharacterScanAssessment {
   final BassCharacterModelClass effectiveCharacter;
   final double effectiveConfidence;
   final List<double> features;
+  final int trackGeneration;
 
   const BassCharacterScanAssessment({
     required this.model,
@@ -148,6 +149,7 @@ class BassCharacterScanAssessment {
     required this.effectiveCharacter,
     required this.effectiveConfidence,
     required this.features,
+    required this.trackGeneration,
   });
 }
 
@@ -922,6 +924,8 @@ class AutonomousIntelligenceRequest {
   final BassCharacterModelClass? modelBassCharacter;
   final bool modelBassCharacterAccepted;
   final double modelBassCharacterConfidence;
+  final int trackGeneration;
+  final int modelAssessmentGeneration;
 
   const AutonomousIntelligenceRequest({
     required this.device,
@@ -950,6 +954,8 @@ class AutonomousIntelligenceRequest {
     this.modelBassCharacter,
     this.modelBassCharacterAccepted = false,
     this.modelBassCharacterConfidence = 0,
+    this.trackGeneration = 0,
+    this.modelAssessmentGeneration = 0,
   });
 
   /// Copy this request with the assessment from the same completed scan.
@@ -984,6 +990,8 @@ class AutonomousIntelligenceRequest {
       modelBassCharacter: accepted ? assessment.model.character : null,
       modelBassCharacterAccepted: accepted,
       modelBassCharacterConfidence: assessment.model.confidence,
+      trackGeneration: assessment.trackGeneration,
+      modelAssessmentGeneration: accepted ? assessment.trackGeneration : 0,
     );
   }
 
@@ -1208,7 +1216,7 @@ class DspTrackScanSession {
   /// select the model only when its calibrated policy accepts the prediction.
   /// Host/control-thread only; never call from the render callback.
   BassCharacterScanAssessment assessBassCharacterModel(
-      BassCharacterModelPayload model) {
+      BassCharacterModelPayload model, {required int trackGeneration}) {
     _ensure();
     final nativeFeatures = calloc<Float>(19);
     final heuristicClass = calloc<Uint32>();
@@ -1267,6 +1275,7 @@ class DspTrackScanSession {
         effectiveConfidence: useModel
             ? modelPrediction.confidence : heuristicConfidence.value,
         features: List<double>.generate(19, (i) => nativeFeatures[i]),
+        trackGeneration: trackGeneration,
       );
     } finally {
       calloc.free(nativeFeatures);
@@ -1330,7 +1339,9 @@ class DspTrackScanSession {
         ..model_bass_character_valid = request.modelBassCharacter == null ? 0 : 1
         ..model_bass_character_accepted = request.modelBassCharacterAccepted ? 1 : 0
         ..model_bass_character = request.modelBassCharacter?.index ?? 0
-        ..model_bass_character_confidence = request.modelBassCharacterConfidence;
+        ..model_bass_character_confidence = request.modelBassCharacterConfidence
+        ..track_generation = request.trackGeneration
+        ..model_assessment_generation = request.modelAssessmentGeneration;
       for (var i = 0; i < 3; i++) {
         nativeRequest.ref.custom_priority[i] = request.customPriority[i];
       }

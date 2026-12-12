@@ -74,7 +74,7 @@ static void test_policy_gates() {
 }
 
 static void test_harmonics_are_bounded_and_present() {
-    constexpr int frames = 8192;
+    constexpr int frames = 9600;
     constexpr float sr = 48000.f;
     std::vector<float> input(frames), processed(frames);
     for (int i = 0; i < frames; ++i)

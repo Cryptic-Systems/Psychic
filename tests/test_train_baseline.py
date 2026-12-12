@@ -39,7 +39,7 @@ class BalancedTrainingTests(unittest.TestCase):
             dataset = Path(directory) / "features.jsonl"
             output = Path(directory) / "model.json"
             dataset.write_text(
-                "\n".join(json.dumps(item) for item in rows) + "\n",
+                chr(10).join(json.dumps(item) for item in rows) + chr(10),
                 encoding="utf-8",
             )
             artifact = train(dataset, output, epochs=20, min_train_per_class=1)

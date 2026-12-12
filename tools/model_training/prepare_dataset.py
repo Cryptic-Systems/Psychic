@@ -33,6 +33,14 @@ def split_for_group(group_id: str) -> str:
     return "test"
 
 
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def decode_to_wav(source: Path, destination: Path, ffmpeg: str) -> None:
     subprocess.run(
         [ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(source),
@@ -60,7 +68,7 @@ def prepare(lock_path: Path, dataset_root: Path, extractor: Path,
         source = (dataset_root / item["audio_file"]).resolve()
         if dataset_root.resolve() not in source.parents or not source.is_file():
             raise ValueError(f"manifest line {line_number}: audio path escapes cache or is missing")
-        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        digest = file_sha256(source)
         if digest != item["sha256"].lower():
             raise ValueError(f"manifest line {line_number}: cached audio SHA-256 mismatch")
         label = item.get("bass_character")

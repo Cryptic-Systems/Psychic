@@ -43,6 +43,7 @@ class DatasetPreparationTests(unittest.TestCase):
             self.assertEqual(row["split_group_id"], "artist-album-group-1")
             self.assertEqual(len(row["features"]), 19)
             self.assertEqual(row["heuristic"]["label"], "deep_sub_dominant")
+            self.assertEqual(row["heuristic"]["label"], "deep_sub_dominant")
             self.assertEqual(row["labels"]["bass_character"], "deep_sub_dominant")
             self.assertEqual(row["provenance"]["audio_sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
 

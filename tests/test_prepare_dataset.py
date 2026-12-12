@@ -33,7 +33,7 @@ class DatasetPreparationTests(unittest.TestCase):
             def fake_decode(src, dst, ffmpeg):
                 dst.write_bytes(b"wav")
             class Result:
-                stdout = json.dumps([0.5] * 19)
+                stdout = json.dumps({"features": [0.5] * 19, "heuristic": {"label": "deep_sub_dominant", "confidence": 0.8}})
                 stderr = ""
             with patch("tools.model_training.prepare_dataset.decode_to_wav", side_effect=fake_decode), \
                  patch("subprocess.run", return_value=Result()):
@@ -42,6 +42,7 @@ class DatasetPreparationTests(unittest.TestCase):
             self.assertEqual(summary["records"], 1)
             self.assertEqual(row["split_group_id"], "artist-album-group-1")
             self.assertEqual(len(row["features"]), 19)
+            self.assertEqual(row["heuristic"]["label"], "deep_sub_dominant")
             self.assertEqual(row["labels"]["bass_character"], "deep_sub_dominant")
             self.assertEqual(row["provenance"]["audio_sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
 

@@ -65,7 +65,7 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
         if not isinstance(group_id, str) or not group_id.strip():
             errors.append(f"{prefix}: track_group_id must be a non-empty opaque string")
         split = row.get("split")
-        if split not in SPLITS:
+        if not isinstance(split, str) or split not in SPLITS:
             errors.append(f"{prefix}: split must be one of {sorted(SPLITS)}")
         elif isinstance(group_id, str) and group_id:
             prior = group_splits.setdefault(group_id, split)
@@ -76,7 +76,8 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
             groups_by_split[split].add(group_id)
             split_counts[split] += 1
 
-        if row.get("feature_schema_version") != FEATURE_SCHEMA_VERSION:
+        version = row.get("feature_schema_version")
+        if isinstance(version, bool) or version != FEATURE_SCHEMA_VERSION:
             errors.append(
                 f"{prefix}: feature_schema_version must be {FEATURE_SCHEMA_VERSION}"
             )
@@ -98,7 +99,7 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
             errors.append(f"{prefix}: labels must be an object")
         else:
             bass = labels.get("bass_character")
-            if bass not in BASS_CHARACTER_LABELS:
+            if not isinstance(bass, str) or bass not in BASS_CHARACTER_LABELS:
                 errors.append(
                     f"{prefix}: labels.bass_character must be one of "
                     f"{sorted(BASS_CHARACTER_LABELS)}"

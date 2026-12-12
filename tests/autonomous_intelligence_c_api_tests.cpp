@@ -153,6 +153,12 @@ int main() {
         dsp_eq_band_count(engine) != 1)
         return fail(10);
 
+    if (dsp_apply_autonomous_intelligence_decision_for_generation(
+            engine, &model_decision, 54) != DSP_ERR_INVALID_ARG ||
+        dsp_apply_autonomous_intelligence_decision_for_generation(
+            engine, &model_decision, 55) != DSP_OK)
+        return fail(19);
+
     // Track replacement clears every autonomous subsystem while preserving
     // the user's manual EQ bank and other user-owned processing controls.
     if (dsp_reset_autonomous_intelligence_controls(nullptr) != DSP_ERR_INVALID_ARG ||

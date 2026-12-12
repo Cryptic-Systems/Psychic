@@ -33,7 +33,7 @@ static DspEngine* create_engine(int channels = 2, float rate = 48000.f) {
 TEST(version) {
     const char* v = dsp_version();
     EXPECT_TRUE(v != nullptr);
-    EXPECT_TRUE(std::strstr(v, "0.8") != nullptr);
+    EXPECT_TRUE(std::strstr(v, "0.9") != nullptr);
 }
 
 TEST(lifecycle) {

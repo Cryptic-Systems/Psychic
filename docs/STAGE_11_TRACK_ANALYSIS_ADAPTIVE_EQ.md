@@ -19,6 +19,32 @@ plan; it does not apply or enable EQ, change user bands, or modify engine state.
 6. Only after explicit host/user approval, pass the selected 31 gains to
    `dsp_adaptive_eq_set_gains` and explicitly enable the adaptive layer.
 
+## Autonomous deck lifecycle
+
+The Flutter package also exposes `DspAdaptiveEqDeckCoordinator` for hosts
+that want Psychic to own the scan-to-application step rather than present a
+review proposal:
+
+1. Create one coordinator for the current output route identity.
+2. Register each active or incoming deck with `beginTrack(deckId, engine, request)`.
+   Each deck must use its own `DspEngine` instance. Starting a new track clears
+   only that engine's adaptive bank while scanning; manual EQ is preserved.
+3. Feed decoded PCM to `addAudioBlock` from the host's background scan worker.
+4. When the full track is scanned, call `finalizeAndApply(deckId, generation)`
+   on a host/control thread. The generation returned by `beginTrack` prevents
+   a late completion from applying after a deck has been replaced.
+5. Use `reapply` after preference, mode, calibration, or headroom settings
+   change. Use `updateRoute` when the output route identity changes; it
+   invalidates all scans and clears each registered adaptive bank.
+6. Call `cancelTrack` when a deck is unloaded and `dispose` when the
+   coordinator is no longer needed.
+
+The coordinator does not decode media or schedule worker threads. The host
+still owns those duties and must not call scan or orchestration methods from
+the real-time render callback. Incoming-deck preparation is independent of
+the active deck; the host mixer remains responsible for crossfade gain law and
+mix-bus headroom.
+
 ## Safety and semantics
 
 - Only completed scans are accepted; partial, idle, or cancelled scans fail.

@@ -161,3 +161,21 @@ available on its persistent disk. It builds the same native extractor, emits
 the JSONL, validates it, and uploads only the feature dataset artifact. It
 does not upload raw audio. The workflow is deliberately not triggered on
 ordinary pushes.
+
+
+## Controlled first training run
+
+The manual workflow `Train Psychic bass-character baseline` accepts an already
+prepared JSONL dataset on the self-hosted runner. It reruns dataset validation,
+requires all three splits, defaults to at least 25 labelled training examples
+per class, trains the deterministic logistic-regression baseline, and uploads
+the experimental JSON model plus held-out metrics as a short-lived Actions
+artifact. It does not deploy or package the model into Psychic/Resonate.
+
+The default 25 examples per class is only an initial smoke threshold. Before
+calling a model useful, we need substantially broader track, artist, genre,
+production and mastering diversity, an agreed label rubric, independent
+review, and a held-out evaluation that is large enough to estimate errors.
+The existing trainer's minimum of five is retained for synthetic unit tests
+only; the manual workflow raises the default to 25 to discourage premature
+runs.

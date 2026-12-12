@@ -398,3 +398,13 @@ if(WIN32 AND TARGET dsp_engine)
             $<TARGET_FILE_DIR:output_route_c_api_tests>)
 endif()
 add_test(NAME output_route_c_api_tests COMMAND output_route_c_api_tests)
+
+# Stage 9: host-side autonomous intelligence aggregation.
+add_executable(autonomous_intelligence_coordinator_tests autonomous_intelligence_coordinator_tests.cpp)
+target_include_directories(autonomous_intelligence_coordinator_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(autonomous_intelligence_coordinator_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(autonomous_intelligence_coordinator_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME autonomous_intelligence_coordinator_tests COMMAND autonomous_intelligence_coordinator_tests)

@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -80,7 +81,6 @@ struct Biquad {
 struct SpeakerPath {
     Biquad hp[8];
     Biquad lp_bass[8];
-    float bass_envelope[8]{};
     float amount = 0.55f;
     bool enabled = false;
     bool configured = false;
@@ -99,7 +99,6 @@ struct SpeakerPath {
             for (int c = 0; c < 8; ++c) {
                 hp[c] = Biquad::highpass(180.f, sample_rate, 0.7071f);
                 lp_bass[c] = Biquad::lowpass(90.f, sample_rate, 0.7071f);
-                bass_envelope[c] = 0.f;
             }
             configured = true;
         }
@@ -114,7 +113,6 @@ struct SpeakerPath {
         for (int c = 0; c < 8; ++c) {
             hp[c].reset();
             lp_bass[c].reset();
-            bass_envelope[c] = 0.f;
         }
     }
 
@@ -123,19 +121,10 @@ struct SpeakerPath {
         if (!enabled || channels < 1) return;
         const int ch = channels > 8 ? 8 : channels;
         const float mix = amount;
-        const float attack = 1.f - std::exp(-1.f /
-            (0.004f * std::max(1.f, sample_rate)));
-        const float release = 1.f - std::exp(-1.f /
-            (0.075f * std::max(1.f, sample_rate)));
         for (int i = 0; i < frames; ++i) {
             for (int c = 0; c < ch; ++c) {
                 const float x = static_cast<float>(chans[c][i]);
                 const float bass = lp_bass[c].process(x);
-                const float magnitude = std::fabs(bass);
-                const float coeff = magnitude > bass_envelope[c]
-                    ? attack : release;
-                bass_envelope[c] += coeff * (magnitude - bass_envelope[c]);
-
                 // Smoothly bound the low-band drive before the cubic
                 // nonlinearity. Unlike the old hard-clamped polynomial this
                 // cannot introduce a discontinuity when samples exceed 0 dBFS.

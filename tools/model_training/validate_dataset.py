@@ -32,6 +32,7 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
     records = []
     seen_record_ids: set[str] = set()
     group_splits: dict[str, str] = {}
+    track_splits: dict[str, str] = {}
     label_counts = Counter()
     split_counts = Counter()
     groups_by_split = defaultdict(set)
@@ -69,6 +70,10 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
         if not isinstance(split_group_id, str) or not split_group_id.strip():
             errors.append(f"{prefix}: split_group_id must be a non-empty opaque string")
         split = row.get("split")
+        if isinstance(group_id, str) and group_id and isinstance(split, str) and split in SPLITS:
+            prior_track_split = track_splits.setdefault(group_id, split)
+            if prior_track_split != split:
+                errors.append(f"{prefix}: track {group_id!r} leaks across {prior_track_split!r} and {split!r}")
         if not isinstance(split, str) or split not in SPLITS:
             errors.append(f"{prefix}: split must be one of {sorted(SPLITS)}")
         elif isinstance(split_group_id, str) and split_group_id:

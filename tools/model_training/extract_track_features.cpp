@@ -1,0 +1,128 @@
+#include "track_content_features.h"
+#include "track_scan_session.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <string>
+#include <vector>
+
+namespace {
+uint16_t u16(const unsigned char* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
+uint32_t u32(const unsigned char* p) {
+    return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+}
+bool read_exact(std::ifstream& in, unsigned char* p, std::size_t n) {
+    in.read(reinterpret_cast<char*>(p), static_cast<std::streamsize>(n));
+    return static_cast<std::size_t>(in.gcount()) == n;
+}
+float decode(const unsigned char* p, uint16_t format, uint16_t bits) {
+    if (format == 3 && bits == 32) {
+        float value = 0.f;
+        std::memcpy(&value, p, sizeof(value));
+        return std::isfinite(value) ? std::max(-1.f, std::min(1.f, value)) : 0.f;
+    }
+    if (format != 1) return 0.f;
+    if (bits == 16) {
+        const int16_t value = static_cast<int16_t>(u16(p));
+        return static_cast<float>(value) / 32768.f;
+    }
+    if (bits == 24) {
+        int32_t value = static_cast<int32_t>(p[0] | (p[1] << 8) | (p[2] << 16));
+        if (value & 0x800000) value |= ~0xffffff;
+        return static_cast<float>(value) / 8388608.f;
+    }
+    if (bits == 32) {
+        const int32_t value = static_cast<int32_t>(u32(p));
+        return static_cast<float>(static_cast<double>(value) / 2147483648.0);
+    }
+    return 0.f;
+}
+bool extract(const std::string& path, dsp::TrackContentFeatureVector& features) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    unsigned char riff[12];
+    if (!read_exact(in, riff, sizeof(riff)) ||
+        std::memcmp(riff, "RIFF", 4) != 0 || std::memcmp(riff + 8, "WAVE", 4) != 0)
+        return false;
+    uint16_t format = 0, channels = 0, bits = 0, block_align = 0;
+    uint32_t sample_rate = 0, data_size = 0;
+    std::streampos data_start = std::streampos(-1);
+    while (in && data_start == std::streampos(-1)) {
+        unsigned char chunk[8];
+        if (!read_exact(in, chunk, sizeof(chunk))) break;
+        const uint32_t size = u32(chunk + 4);
+        if (std::memcmp(chunk, "fmt ", 4) == 0) {
+            if (size < 16 || size > 4096) return false;
+            std::vector<unsigned char> fmt(size);
+            if (!read_exact(in, fmt.data(), size)) return false;
+            format = u16(fmt.data());
+            channels = u16(fmt.data() + 2);
+            sample_rate = u32(fmt.data() + 4);
+            block_align = u16(fmt.data() + 12);
+            bits = u16(fmt.data() + 14);
+            if (format == 0xfffe && size >= 40) format = u16(fmt.data() + 24);
+        } else if (std::memcmp(chunk, "data", 4) == 0) {
+            data_size = size;
+            data_start = in.tellg();
+            break;
+        } else {
+            in.seekg(static_cast<std::streamoff>(size + (size & 1U)), std::ios::cur);
+        }
+    }
+    if (data_start == std::streampos(-1) || channels == 0 || channels > 8 ||
+        sample_rate < 8000 || sample_rate > 384000 ||
+        !((format == 1 && (bits == 16 || bits == 24 || bits == 32)) ||
+          (format == 3 && bits == 32)) ||
+        block_align != channels * (bits / 8) || block_align == 0 ||
+        data_size < block_align || data_size % block_align != 0)
+        return false;
+    const std::size_t total_frames = data_size / block_align;
+    dsp::AdaptiveTrackScanSession scan;
+    if (!scan.begin(static_cast<double>(total_frames) / sample_rate)) return false;
+    constexpr std::size_t kFrames = 4096;
+    std::vector<unsigned char> bytes(kFrames * block_align);
+    std::vector<float> pcm(kFrames * channels);
+    std::size_t remaining = total_frames;
+    while (remaining > 0) {
+        const std::size_t frames = std::min(kFrames, remaining);
+        const std::size_t byte_count = frames * block_align;
+        if (!read_exact(in, bytes.data(), byte_count)) return false;
+        for (std::size_t i = 0; i < frames * channels; ++i)
+            pcm[i] = decode(bytes.data() + i * (bits / 8), format, bits);
+        if (!scan.add_audio_block(pcm.data(), frames, channels, sample_rate)) return false;
+        remaining -= frames;
+    }
+    if (!scan.finalize()) return false;
+    const auto snapshot = scan.snapshot();
+    if (!snapshot.report_ready) return false;
+    features = dsp::TrackContentFeatureExtractor::extract(snapshot.analysis);
+    return features.valid;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 2) {
+        std::cerr << "usage: psychic_extract_track_features input.wav\n";
+        return 2;
+    }
+    dsp::TrackContentFeatureVector features{};
+    if (!extract(argv[1], features)) {
+        std::cerr << "unsupported, malformed, or insufficient WAV audio: " << argv[1] << "\n";
+        return 1;
+    }
+    std::cout.precision(9);
+    std::cout << "[";
+    for (std::size_t i = 0; i < features.values.size(); ++i) {
+        if (i) std::cout << ",";
+        std::cout << features.values[i];
+    }
+    std::cout << "]\n";
+    return 0;
+}

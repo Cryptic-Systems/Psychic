@@ -46,6 +46,8 @@ class DatasetValidatorTests(unittest.TestCase):
         self.assertEqual(summary["track_groups"], 3)
         self.assertEqual(summary["labels_by_split"]["train"], {"deep_sub_dominant": 1})
         self.assertEqual(summary["class_balance"]["present_classes"], 3)
+        self.assertEqual(summary["source_diversity"]["unique_sources"], 1)
+        self.assertEqual(summary["source_diversity"]["records_by_source"], {"licensed-test-fixture": 3})
         self.assertEqual(summary["class_balance"]["missing_classes"], [
             "indeterminate", "upper_bass_dominant",
         ])

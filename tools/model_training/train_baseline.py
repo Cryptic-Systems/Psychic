@@ -64,9 +64,11 @@ def metrics(rows: list[dict], labels: list[str],
             "f1": f1,
         }
         f1_values.append(f1)
+    recalls = [per_class[label]["recall"] for label in labels]
     return {
         "examples": len(rows),
         "accuracy": correct / len(rows) if rows else 0.0,
+        "balanced_accuracy": sum(recalls) / len(recalls) if recalls else 0.0,
         "macro_f1": sum(f1_values) / len(f1_values) if f1_values else 0.0,
         "per_class": per_class,
         "confusion_matrix": matrix,
@@ -76,24 +78,27 @@ def metrics(rows: list[dict], labels: list[str],
 
 def train_epoch(rows: list[dict], labels: list[str], weights: list[list[float]],
                 biases: list[float], learning_rate: float,
-                l2: float) -> None:
+                l2: float, class_weights: dict[str, float] | None = None) -> None:
     class_count = len(labels)
     gradients = [[0.0] * FEATURE_COUNT for _ in labels]
     bias_gradients = [0.0] * class_count
     index = {label: i for i, label in enumerate(labels)}
+    total_sample_weight = 0.0
     for row in rows:
         x = row["features"]
         target = index[row["labels"]["bass_character"]]
+        sample_weight = (class_weights or {}).get(row["labels"]["bass_character"], 1.0)
+        total_sample_weight += sample_weight
         probabilities = softmax([
             biases[c] + sum(x[k] * weights[c][k] for k in range(FEATURE_COUNT))
             for c in range(class_count)
         ])
         for c in range(class_count):
-            error = probabilities[c] - (1.0 if c == target else 0.0)
+            error = (probabilities[c] - (1.0 if c == target else 0.0)) * sample_weight
             bias_gradients[c] += error
             for k in range(FEATURE_COUNT):
                 gradients[c][k] += error * x[k]
-    scale = 1.0 / len(rows)
+    scale = 1.0 / total_sample_weight
     for c in range(class_count):
         biases[c] -= learning_rate * bias_gradients[c] * scale
         for k in range(FEATURE_COUNT):
@@ -139,18 +144,26 @@ def train(dataset: Path, output: Path, epochs: int = 500,
         if missing:
             raise ValueError(f"{split_name} split missing classes: {missing}")
 
+    # Inverse-frequency weighting gives each class equal aggregate influence.
+    # The mean sample weight is normalized to one for stable learning-rate semantics.
+    total_train = sum(counts.values())
+    class_weights = {
+        label: total_train / (len(labels) * counts[label]) for label in labels
+    }
     weights = [[0.0] * FEATURE_COUNT for _ in labels]
     biases = [0.0] * len(labels)
     best_f1 = -1.0
+    best_validation_balanced_accuracy = 0.0
     best_epoch = 0
     best_weights = [row[:] for row in weights]
     best_biases = biases[:]
     for epoch in range(1, epochs + 1):
-        train_epoch(train_rows, labels, weights, biases, learning_rate, l2)
+        train_epoch(train_rows, labels, weights, biases, learning_rate, l2, class_weights)
         validation = metrics(validation_rows, labels, weights, biases)
         score = validation["macro_f1"]
         if score > best_f1:
             best_f1 = score
+            best_validation_balanced_accuracy = validation["balanced_accuracy"]
             best_epoch = epoch
             best_weights = [row[:] for row in weights]
             best_biases = biases[:]
@@ -170,13 +183,17 @@ def train(dataset: Path, output: Path, epochs: int = 500,
             "learning_rate": learning_rate,
             "l2": l2,
             "train_examples": len(train_rows),
+            "class_counts": dict(sorted(counts.items())),
+            "class_weights": dict(sorted(class_weights.items())),
+            "imbalance_strategy": "inverse_frequency_normalized_per_example_weighting",
             "validation_examples": len(validation_rows),
             "test_examples": len(test_rows),
-            "dataset_sha256": hashlib.sha256(dataset.read_bytes()).hexdigest(),
+            "dataset_sha256": _sha256_file(dataset),
         },
         "weights": best_weights,
         "biases": best_biases,
         "validation_macro_f1_at_selected_epoch": best_f1,
+        "validation_balanced_accuracy_at_selected_epoch": best_validation_balanced_accuracy,
         "held_out_test_metrics": test_metrics,
         "confidence_policy": {
             "minimum_probability": None,
@@ -216,6 +233,7 @@ def main() -> int:
         "output": str(args.output),
         "selected_epoch": artifact["training"]["selected_epoch"],
         "validation_macro_f1": artifact["validation_macro_f1_at_selected_epoch"],
+        "validation_balanced_accuracy": artifact["validation_balanced_accuracy_at_selected_epoch"],
         "held_out_test_metrics": artifact["held_out_test_metrics"],
     }, indent=2, sort_keys=True))
     return 0

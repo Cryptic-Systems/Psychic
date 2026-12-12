@@ -40,7 +40,8 @@ jobs:
         run: |
           set -euo pipefail
           test -f "$DATASET_PATH"
-          python tools/model_training/validate_dataset.py "$DATASET_PATH" --require-all-splits
+          python tools/model_training/validate_dataset.py "$DATASET_PATH" --require-all-splits \
+            --min-label-confidence 0.75 --max-low-confidence-fraction 0.0
           mkdir -p build/models
           python tools/model_training/train_baseline.py "$DATASET_PATH" \
             --output build/models/psychic-bass-character-v1.json \

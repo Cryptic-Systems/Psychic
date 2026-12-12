@@ -35,5 +35,20 @@ int main(){
  auto pref=AutonomousBassPolicy::decide(scan_for(-15.f),c);
  c.listener_bass_preference_db=-12.f;auto restrained=AutonomousBassPolicy::decide(scan_for(-15.f),c);
  if(!pref.valid||!restrained.valid||pref.target_boost_db<=restrained.target_boost_db)return 9;
+ // The recommendation must compete with EQ, preamp and auto-gain in the one
+ // shared pool; it must never spend the same dB twice.
+ HeadroomDemand demand{}; demand.available_headroom_db=8.f;
+ demand.required_peak_reduction_db=2.f; demand.safety_margin_db=1.f;
+ demand.requested_db={{2.f,0.f,1.f,1.f}};
+ demand.weight={{1.f,2.f,1.f,1.f}};
+ auto allocated=AutonomousBassPolicy::allocate_shared(sparse,demand);
+ if(!allocated.valid || allocated.granted_bass_boost_db<=0.f ||
+    allocated.shared.total_granted_db>5.0001f ||
+    allocated.granted_bass_boost_db> sparse.target_boost_db) return 10;
+ demand.available_headroom_db=2.f;
+ allocated=AutonomousBassPolicy::allocate_shared(sparse,demand);
+ if(!allocated.valid || allocated.granted_bass_boost_db!=0.f) return 11;
+ auto invalid_decision=sparse; invalid_decision.valid=false;
+ if(AutonomousBassPolicy::allocate_shared(invalid_decision,demand).valid) return 12;
  return 0;
 }

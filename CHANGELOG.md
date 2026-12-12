@@ -15,6 +15,10 @@
 
 ## [Unreleased] — Adaptive Audio Control Engine
 ### Added
+- Generation-safe Flutter deck coordinator for independent active/incoming track scans, automatic plan application, stale-track rejection, and route-change invalidation
+- Automatic clearing of a deck's previous adaptive plan while its replacement track is being scanned; manual EQ remains independent
+- Evidence-based output route classification using host form factor and route transport; Bluetooth names alone cannot imply car audio
+- Adaptive runtime tail-state query so sample-format staging is skipped once the adaptive layer is fully dry, while disable fades still complete
 - Conservative host-side adapter from completed track scans to the existing bass-energy / crest playback hints, with fail-closed validation and no fabricated true-peak or safe-bass data
 - Analysis hints now use the existing atomic control mailbox and are applied at the next audio block boundary, avoiding direct host-thread writes to live limiter state
 - Regression tests for completed/incomplete scans, malformed values, bounded hint mapping, and existing C API application

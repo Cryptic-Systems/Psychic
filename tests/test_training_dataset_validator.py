@@ -144,5 +144,16 @@ class DatasetValidatorTests(unittest.TestCase):
         self.assertTrue(any("duplicate record_id" in error for error in errors))
 
 
+    def test_validates_optional_native_heuristic_metadata(self):
+        valid = record("r1", "track-a", "train")
+        valid["heuristic"] = {"label": "deep_sub_dominant", "confidence": 0.82}
+        errors, _ = self.validate_rows([valid])
+        self.assertEqual(errors, [])
+        invalid = record("r2", "track-b", "test")
+        invalid["heuristic"] = {"label": "not-a-class", "confidence": 1.5}
+        errors, _ = self.validate_rows([invalid])
+        self.assertTrue(any("heuristic.label" in error for error in errors))
+        self.assertTrue(any("heuristic.confidence" in error for error in errors))
+
 if __name__ == "__main__":
     unittest.main()

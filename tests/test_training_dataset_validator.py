@@ -1,0 +1,79 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.model_training.validate_dataset import validate
+
+
+def record(record_id, group, split, label="deep_sub_dominant"):
+    return {
+        "record_id": record_id,
+        "track_group_id": group,
+        "split": split,
+        "feature_schema_version": 1,
+        "features": [0.25] * 19,
+        "labels": {"bass_character": label},
+        "provenance": {
+            "source": "licensed-test-fixture",
+            "license": "fixture-only",
+            "attribution": "synthetic unit-test record",
+            "labeler": "test",
+            "label_confidence": 1.0,
+        },
+    }
+
+
+class DatasetValidatorTests(unittest.TestCase):
+    def validate_rows(self, rows, require_all_splits=False):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dataset.jsonl"
+            path.write_text(
+                "\n".join(json.dumps(row) for row in rows) + "\n",
+                encoding="utf-8",
+            )
+            return validate(path, require_all_splits)
+
+    def test_valid_dataset_and_summary(self):
+        rows = [
+            record("r1", "track-a", "train"),
+            record("r2", "track-b", "validation", "transient_weighted"),
+            record("r3", "track-c", "test", "broad_or_balanced"),
+        ]
+        errors, summary = self.validate_rows(rows, require_all_splits=True)
+        self.assertEqual(errors, [])
+        self.assertEqual(summary["records"], 3)
+        self.assertEqual(summary["track_groups"], 3)
+
+    def test_track_group_cannot_cross_splits(self):
+        errors, _ = self.validate_rows([
+            record("r1", "same-track", "train"),
+            record("r2", "same-track", "test"),
+        ])
+        self.assertTrue(any("leaks across" in error for error in errors))
+
+    def test_rejects_wrong_feature_schema_and_nonfinite_values(self):
+        row = record("r1", "track-a", "train")
+        row["feature_schema_version"] = 2
+        row["features"][4] = float("nan")
+        errors, _ = self.validate_rows([row])
+        self.assertTrue(any("feature_schema_version" in error for error in errors))
+        self.assertTrue(any("finite" in error for error in errors))
+
+    def test_rejects_missing_provenance_and_unknown_label(self):
+        row = record("r1", "track-a", "train", "made_up_label")
+        del row["provenance"]["license"]
+        errors, _ = self.validate_rows([row])
+        self.assertTrue(any("bass_character" in error for error in errors))
+        self.assertTrue(any("provenance.license" in error for error in errors))
+
+    def test_rejects_duplicate_record_id(self):
+        errors, _ = self.validate_rows([
+            record("duplicate", "track-a", "train"),
+            record("duplicate", "track-b", "test"),
+        ])
+        self.assertTrue(any("duplicate record_id" in error for error in errors))
+
+
+if __name__ == "__main__":
+    unittest.main()

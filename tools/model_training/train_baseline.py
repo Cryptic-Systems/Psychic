@@ -28,13 +28,13 @@ def softmax(logits: list[float]) -> list[float]:
 
 
 def predict(features: list[float], weights: list[list[float]],
-            biases: list[float]) -> tuple[str, list[float]]:
+            biases: list[float]) -> tuple[int, list[float]]:
     probabilities = softmax([
         biases[c] + sum(x * w for x, w in zip(features, weights[c]))
         for c in range(len(weights))
     ])
     best = max(range(len(probabilities)), key=probabilities.__getitem__)
-    return str(best), probabilities
+    return best, probabilities
 
 
 def metrics(rows: list[dict], labels: list[str],
@@ -44,8 +44,7 @@ def metrics(rows: list[dict], labels: list[str],
     correct = 0
     for row in rows:
         actual = index[row["labels"]["bass_character"]]
-        predicted_label, _ = predict(row["features"], weights, biases)
-        predicted = int(predicted_label)
+        predicted, _ = predict(row["features"], weights, biases)
         matrix[actual][predicted] += 1
         correct += int(actual == predicted)
     per_class = {}
@@ -146,12 +145,10 @@ def train(dataset: Path, output: Path, epochs: int = 500,
     best_epoch = 0
     best_weights = [row[:] for row in weights]
     best_biases = biases[:]
-    history = []
     for epoch in range(1, epochs + 1):
         train_epoch(train_rows, labels, weights, biases, learning_rate, l2)
         validation = metrics(validation_rows, labels, weights, biases)
         score = validation["macro_f1"]
-        history.append(score)
         if score > best_f1:
             best_f1 = score
             best_epoch = epoch

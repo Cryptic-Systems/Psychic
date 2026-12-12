@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Add schema-v2 calibrated bass-character inference C ABI with validation and explicit abstention; host/control-thread only, deterministic heuristic remains fallback.
+
+
 ## [0.7.0] — Adaptive EQ control API
 ### Added
 - Validated native API to atomically apply a complete 31-band adaptive EQ plan and enable the independent adaptive processing bank.

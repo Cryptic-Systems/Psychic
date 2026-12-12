@@ -1290,7 +1290,7 @@ class DspTrackScanSession {
         ..virtual_bass_enabled = request.virtualBassEnabled ? 1 : 0
         ..enable_auto_bass = request.enableAutoBass ? 1 : 0
         ..enable_auto_preamp = request.enableAutoPreamp ? 1 : 0
-        ..enable_auto_gain = request.enableAutoGain ? 1 : 0;
+        ..enable_auto_gain = request.enableAutoGain ? 1 : 0
         ..model_bass_character_valid = request.modelBassCharacter == null ? 0 : 1
         ..model_bass_character_accepted = request.modelBassCharacterAccepted ? 1 : 0
         ..model_bass_character = request.modelBassCharacter?.index ?? 0

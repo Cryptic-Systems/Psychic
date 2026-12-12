@@ -11,6 +11,137 @@ static int fail(int n) {
     return n;
 }
 
+
+
+// Sustained crossfade stress: independent deck engines, rapidly changing plans,
+// repeated enable/disable transitions, format reconfiguration, and long silence.
+static int run_crossfade_stress() {
+    DspConfig cfg{};
+    cfg.sample_rate = 48000.f;
+    cfg.channels = 2;
+    cfg.max_block = 512;
+    cfg.enable_limiter = 0;
+    DspEngine* active = dsp_create(&cfg);
+    DspEngine* incoming = dsp_create(&cfg);
+    if (!active || !incoming) {
+        if (active) dsp_destroy(active);
+        if (incoming) dsp_destroy(incoming);
+        return 101;
+    }
+
+    constexpr int capacity = 512;
+    std::vector<float> in_a(capacity * 2), in_b(capacity * 2);
+    std::vector<float> out_a(capacity * 2), out_b(capacity * 2);
+    const int sizes[] = {1, 3, 7, 16, 31, 63, 127, 191, 255, 383, 511, 512};
+    float previous_mix = 0.f;
+    float largest_step = 0.f;
+    float largest_peak = 0.f;
+    int frame = 0;
+    int iteration = 0;
+
+    for (int cycle = 0; cycle < 24; ++cycle) {
+        for (int nframes : sizes) {
+            float plan_a[DSP_EQ_MAX_BANDS]{};
+            float plan_b[DSP_EQ_MAX_BANDS]{};
+            plan_a[(iteration % 3 == 0) ? 17 : ((iteration % 3 == 1) ? 8 : 22)] =
+                (iteration % 4 == 0) ? 3.f : ((iteration % 4 == 1) ? -2.f : 1.5f);
+            plan_b[(iteration % 2 == 0) ? 22 : 10] =
+                (iteration % 3 == 0) ? 2.5f : -1.5f;
+            if (dsp_adaptive_eq_set_gains(active, plan_a, DSP_EQ_MAX_BANDS) != DSP_OK ||
+                dsp_adaptive_eq_set_gains(incoming, plan_b, DSP_EQ_MAX_BANDS) != DSP_OK) {
+                dsp_destroy(active); dsp_destroy(incoming); return 102;
+            }
+            // Exercise repeated toggles while a previous transition may still
+            // be in flight; each deck owns its own runtime and filter history.
+            if (dsp_adaptive_eq_enable(active, (iteration % 11) != 9) != DSP_OK ||
+                dsp_adaptive_eq_enable(incoming, (iteration % 7) != 6) != DSP_OK) {
+                dsp_destroy(active); dsp_destroy(incoming); return 103;
+            }
+            for (int i = 0; i < nframes; ++i) {
+                const double t = static_cast<double>(frame + i);
+                in_a[i * 2] = in_a[i * 2 + 1] =
+                    static_cast<float>(0.07 * std::sin(2.0 * 3.141592653589793 *
+                                                       55.0 * t / 48000.0));
+                in_b[i * 2] = in_b[i * 2 + 1] =
+                    static_cast<float>(0.06 * std::sin(2.0 * 3.141592653589793 *
+                                                       110.0 * t / 48000.0));
+            }
+            if (dsp_process(active, in_a.data(), out_a.data(), nframes) != DSP_OK ||
+                dsp_process(incoming, in_b.data(), out_b.data(), nframes) != DSP_OK) {
+                dsp_destroy(active); dsp_destroy(incoming); return 104;
+            }
+            for (int i = 0; i < nframes; ++i) {
+                const double progress = std::min(1.0,
+                    static_cast<double>(frame + i) / 24000.0);
+                const double angle = progress * 1.5707963267948966;
+                const float mixed = static_cast<float>(
+                    std::cos(angle) * out_a[i * 2] +
+                    std::sin(angle) * out_b[i * 2]);
+                if (!std::isfinite(mixed)) {
+                    dsp_destroy(active); dsp_destroy(incoming); return 105;
+                }
+                largest_peak = std::max(largest_peak, std::fabs(mixed));
+                largest_step = std::max(largest_step, std::fabs(mixed - previous_mix));
+                previous_mix = mixed;
+            }
+            frame += nframes;
+            ++iteration;
+        }
+    }
+    if (!(largest_peak < 0.25f) || !(largest_step < 0.10f)) {
+        std::fprintf(stderr, "stress peak=%g max_step=%g\n", largest_peak, largest_step);
+        dsp_destroy(active); dsp_destroy(incoming); return 106;
+    }
+
+    // Reconfiguration is a host/control-thread operation at a format boundary.
+    // Change both engines, then verify they continue with finite output.
+    if (dsp_set_sample_rate(active, 44100.f) != DSP_OK ||
+        dsp_set_sample_rate(incoming, 44100.f) != DSP_OK) {
+        dsp_destroy(active); dsp_destroy(incoming); return 107;
+    }
+    for (int nframes : sizes) {
+        for (int i = 0; i < nframes; ++i) {
+            const double t = static_cast<double>(i);
+            in_a[i * 2] = in_a[i * 2 + 1] =
+                static_cast<float>(0.04 * std::sin(2.0 * 3.141592653589793 *
+                                                   60.0 * t / 44100.0));
+            in_b[i * 2] = in_b[i * 2 + 1] =
+                static_cast<float>(0.04 * std::sin(2.0 * 3.141592653589793 *
+                                                   120.0 * t / 44100.0));
+        }
+        if (dsp_process(active, in_a.data(), out_a.data(), nframes) != DSP_OK ||
+            dsp_process(incoming, in_b.data(), out_b.data(), nframes) != DSP_OK) {
+            dsp_destroy(active); dsp_destroy(incoming); return 108;
+        }
+        for (int i = 0; i < nframes * 2; ++i) {
+            if (!std::isfinite(out_a[i]) || !std::isfinite(out_b[i])) {
+                dsp_destroy(active); dsp_destroy(incoming); return 109;
+            }
+        }
+    }
+
+    // A route/track reset must leave each engine in a finite, dry state.
+    if (dsp_reset(active) != DSP_OK || dsp_reset(incoming) != DSP_OK) {
+        dsp_destroy(active); dsp_destroy(incoming); return 110;
+    }
+    std::fill(in_a.begin(), in_a.end(), 0.f);
+    std::fill(in_b.begin(), in_b.end(), 0.f);
+    if (dsp_process(active, in_a.data(), out_a.data(), 512) != DSP_OK ||
+        dsp_process(incoming, in_b.data(), out_b.data(), 512) != DSP_OK) {
+        dsp_destroy(active); dsp_destroy(incoming); return 111;
+    }
+    for (int i = 0; i < 1024; ++i) {
+        if (!std::isfinite(out_a[i]) || !std::isfinite(out_b[i]) ||
+            std::fabs(out_a[i]) > 1e-7f || std::fabs(out_b[i]) > 1e-7f) {
+            dsp_destroy(active); dsp_destroy(incoming); return 112;
+        }
+    }
+
+    dsp_destroy(active);
+    dsp_destroy(incoming);
+    return 0;
+}
+
 int main() {
     DspConfig cfg{};
     cfg.sample_rate = 48000.f;
@@ -212,5 +343,7 @@ int main() {
         std::fabs(dsp_adaptive_eq_get_transition_ms(engine)) > 1e-6f)
         return fail(14);
     dsp_destroy(engine);
+    const stress_result = run_crossfade_stress();
+    if (stress_result != 0) return fail(stress_result);
     return 0;
 }

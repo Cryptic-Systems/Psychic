@@ -89,6 +89,7 @@ public:
         HeadroomDemand demand = request.headroom;
         const auto eq_index = static_cast<std::size_t>(HeadroomConsumer::AdaptiveEq);
         const auto bass_index = static_cast<std::size_t>(HeadroomConsumer::BassEnhancement);
+        if (!request.adaptive_eq_enabled) demand.requested_db[eq_index] = 0.f;
         if (!out.bass.valid) {
             demand.requested_db[bass_index] = 0.f;
             out.status |= kAutonomousIntelligenceBassUnavailable;
@@ -138,7 +139,8 @@ public:
         out.virtual_bass = virtual_bass;
         if (!out.virtual_bass.enabled && request.virtual_bass_enabled)
             out.status |= kAutonomousIntelligenceVirtualBassNotGranted;
-        if (request.device.calibration_rejected ||
+        if ((out.adaptive_eq.status & kAdaptiveEqCalibrationRejected) != 0 ||
+            request.device.calibration_rejected ||
             (request.device.acoustically_calibrated &&
              request.device.calibration_route_identity != request.route_identity))
             out.status |= kAutonomousIntelligenceCalibrationIgnored;

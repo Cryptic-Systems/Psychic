@@ -19,6 +19,32 @@ The coordinator keeps manual EQ independent. Unknown or low-confidence (below 0.
 
 The 1 dB virtual-bass reservation is reported separately from the linear allocator's four consumer grants. The host must preserve that reservation in output/headroom telemetry when enabling the harmonic generator; it must not interpret the reservation as measured speaker capability.
 
+## Stage 10 — autonomous deck lifecycle
+
+Flutter now exposes `DspAutonomousIntelligenceDeckCoordinator`, which owns
+one scan session and one independent `DspEngine` per active/incoming deck.
+The host feeds decoded PCM away from the real-time callback, then finalizes
+the scan and publishes the unified decision on a host/control thread.
+Generation tokens reject results for replaced tracks; route identity is
+validated against both the request and output-device profile. Route changes
+cancel pending scans, dispose sessions, and invalidate all deck work.
+Completed scans can be re-planned after listener preferences, EQ mode,
+calibration, output profile, or headroom inputs change without rescanning.
+
+A new `dsp_reset_autonomous_intelligence_controls` C API and Flutter wrapper
+clear Psychic-owned adaptive EQ, auto-bass, virtual bass, auto-preamp,
+auto-gain, and track peak-reserve hint before a replacement scan is started.
+The reset does not modify manual EQ, user preamp, limiter configuration, or
+DVC. Changes are published through existing control APIs and remain subject
+to their normal smoothing/transition behavior; publication is sequential,
+not transactional. All lifecycle methods are control-thread operations.
+
+The coordinator rejects sharing one engine instance across simultaneous
+decks. The host still owns decoder scheduling, real platform route metadata,
+microphone/sweep capture and calibration persistence. The portable Android
+route adapter and physical-device validation remain outside this repository;
+this stage does not claim to fix phone/car classification end-to-end.
+
 ## Scope and limitations
 
 This stage provides a coherent host-side decision contract, not a complete autonomous application lifecycle. The host still owns Android route metadata acquisition, microphone/sweep capture, persistence, worker scheduling, and publishing decisions to live engines. The portable route classifier does not by itself fix incorrect Android route evidence. No trained genre/section model is introduced, and section cues remain structural transition evidence rather than verse/chorus/drop labels.

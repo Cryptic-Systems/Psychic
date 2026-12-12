@@ -1,0 +1,85 @@
+#pragma once
+/*
+ * Deterministic whole-track autonomous bass policy.
+ * Host/control-thread only; never touches the audio callback or applies DSP.
+ */
+#include "track_scan_session.h"
+#include <algorithm>
+#include <cmath>
+namespace dsp {
+enum class AutonomousBassStrategy : uint32_t { ConservativeShelf=0, VirtualBass=1, Hybrid=2 };
+struct AutonomousBassContext {
+ float output_low_frequency_capability=0.f, output_profile_confidence=0.f;
+ float listener_bass_preference_db=0.f, listener_preference_confidence=0.f;
+ float available_headroom_db=0.f, maximum_bass_boost_db=4.f;
+};
+struct AutonomousBassDecision {
+ bool valid=false; float confidence=0.f;
+ AutonomousBassStrategy strategy=AutonomousBassStrategy::ConservativeShelf;
+ float target_boost_db=0.f, virtual_bass_intensity=0.f, crossover_hz=0.f, headroom_required_db=0.f;
+ uint32_t reasons=0;
+};
+enum AutonomousBassReason : uint32_t {
+ kBassReasonSparseLowEnd=1u<<0, kBassReasonBassProminent=1u<<1,
+ kBassReasonDenseMastering=1u<<2, kBassReasonTransientRich=1u<<3,
+ kBassReasonLimitedOutput=1u<<4, kBassReasonListenerPreference=1u<<5,
+ kBassReasonHeadroomLimited=1u<<6
+};
+class AutonomousBassPolicy {
+public:
+ static AutonomousBassDecision decide(const TrackScanSnapshot& scan,
+                                       const AutonomousBassContext& c) noexcept {
+  AutonomousBassDecision out{};
+  if(scan.state!=TrackScanState::Completed || !scan.report_ready ||
+     !scan.intelligence.sufficient_data) return out;
+  const auto& a=scan.analysis;
+  if(!fr(a.duration_seconds,5.0,86400.0) || !fr(a.active_seconds,3.0,a.duration_seconds) ||
+     !fr(a.bass_prominence_db,-144.f,144.f) || !fr(a.crest_p90_db,0.f,36.f) ||
+     !fr(a.high_crest_seconds_ratio,0.f,1.f) ||
+     !fr(c.output_low_frequency_capability,0.f,1.f) || !fr(c.output_profile_confidence,0.f,1.f) ||
+     !fr(c.listener_bass_preference_db,-12.f,12.f) ||
+     !fr(c.listener_preference_confidence,0.f,1.f) ||
+     !fr(c.available_headroom_db,0.f,48.f) || !fr(c.maximum_bass_boost_db,0.f,12.f)) return out;
+  const auto has=[&](TrackTrait t) noexcept {
+   for(std::size_t i=0;i<scan.intelligence.finding_count && i<scan.intelligence.findings.size();++i)
+    if(scan.intelligence.findings[i].trait==t && scan.intelligence.findings[i].confidence>=.25f) return true;
+   return false;
+  };
+  const bool sparse=a.bass_prominence_db<=-12.f;
+  const bool prominent=has(TrackTrait::BassProminent), dense=has(TrackTrait::ConsistentlyLoud),
+             transient=has(TrackTrait::TransientRich);
+  if(sparse) out.reasons|=kBassReasonSparseLowEnd;
+  if(prominent) out.reasons|=kBassReasonBassProminent;
+  if(dense) out.reasons|=kBassReasonDenseMastering;
+  if(transient) out.reasons|=kBassReasonTransientRich;
+  float target=2.f+(sparse?1.f:0.f)-(prominent?1.5f:0.f)-(dense?.8f:0.f)-(transient?.7f:0.f);
+  const float capability=c.output_profile_confidence>=.5f?c.output_low_frequency_capability:.5f;
+  if(c.output_profile_confidence>=.5f && capability<.45f) {
+   out.reasons|=kBassReasonLimitedOutput;
+   if(sparse) {
+    out.strategy=AutonomousBassStrategy::Hybrid;
+    out.virtual_bass_intensity=.20f+.15f*(.45f-capability)/.45f;
+    out.crossover_hz=110.f+30.f*(.45f-capability)/.45f;
+   }
+  }
+  if(c.listener_preference_confidence>=.5f) {
+   target+=c.listener_bass_preference_db*.15f;
+   out.reasons|=kBassReasonListenerPreference;
+  }
+  target=std::max(0.f,target*(.65f+.35f*capability));
+  const float ceiling=std::min(c.available_headroom_db,c.maximum_bass_boost_db);
+  if(target>ceiling) out.reasons|=kBassReasonHeadroomLimited;
+  out.target_boost_db=std::max(0.f,std::min(target,ceiling));
+  out.headroom_required_db=out.target_boost_db;
+  float confidence=.55f+a.spectral_confidence*.20f+
+   (scan.intelligence.finding_count>0?.10f:0.f)+
+   (c.output_profile_confidence>=.5f?.10f:0.f)+
+   (c.listener_preference_confidence>=.5f?.05f:0.f);
+  out.confidence=std::max(0.f,std::min(1.f,confidence)); out.valid=true;
+  return out;
+ }
+private:
+ static bool fr(double v,double lo,double hi) noexcept {return std::isfinite(v)&&v>=lo&&v<=hi;}
+ static bool fr(float v,float lo,float hi) noexcept {return std::isfinite(v)&&v>=lo&&v<=hi;}
+};
+} // namespace dsp

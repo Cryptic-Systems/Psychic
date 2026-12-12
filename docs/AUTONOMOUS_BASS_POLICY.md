@@ -61,3 +61,10 @@ These are measurable spectral/dynamic characters, not source identities. The cur
 The autonomous bass policy now consumes the Stage 3 `BassCharacterReport` from the completed scan. Its decision includes the selected character and classifier confidence for diagnostics. Deep-sub- and upper-bass-dominant material receive restrained shelf targets; transient-weighted material receives a stronger reduction to limit peak stress and pumping risk. Broad/balanced material retains the base policy. Low-confidence or indeterminate analysis applies a conservative reduction rather than guessing.
 
 This is still a target recommendation, not direct DSP application. The target is passed through `UnifiedHeadroomAllocator` alongside EQ, preamp and auto-gain demands; the granted bass amount is the only amount a host should apply. The host must use the granted value, not the requested target. Output capability confidence and listener preference confidence retain their existing gates. No virtual-bass synthesis is enabled by this change.
+
+
+## Stage 5 — predictive bass guard
+
+The live adaptive controller now consumes its existing rolling section-transition signal. When a rising section is confidently established, a bounded anticipatory hint temporarily trims up to 1.25 dB from positive auto-bass shelf enhancement. The trim attacks smoothly and releases over a longer interval when the signal returns to steady or falling behaviour. It never increases bass, never deepens a negative shelf setting, and does not alter manual EQ.
+
+The guard is applied on the existing audio processing path using fixed-size controller state and arithmetic only; it performs no allocation, locking, or external calls. The normal shared headroom allocator and limiter remain in force. A rising trend hint is a local envelope prediction, not a song-structure prediction: it cannot anticipate a drop before the audio's rolling level trend begins to rise. That limitation is intentional until stronger, time-aligned section cues can be supplied by the host.

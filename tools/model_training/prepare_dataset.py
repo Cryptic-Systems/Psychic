@@ -92,12 +92,26 @@ def prepare(lock_path: Path, dataset_root: Path, extractor: Path,
                 [str(extractor), str(wav)], check=True, text=True,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             )
-        features = json.loads(result.stdout)
+        extracted = json.loads(result.stdout)
+        if isinstance(extracted, list):
+            features, heuristic = extracted, None
+        elif isinstance(extracted, dict):
+            features, heuristic = extracted.get("features"), extracted.get("heuristic")
+        else:
+            features, heuristic = None, None
         if not isinstance(features, list) or len(features) != 19 or any(
             isinstance(value, bool) or not isinstance(value, (int, float))
             or not math.isfinite(value) or not 0 <= value <= 1 for value in features
         ):
             raise ValueError(f"manifest line {line_number}: native extractor returned invalid feature vector")
+        if heuristic is not None and (
+            not isinstance(heuristic, dict) or heuristic.get("label") not in LABELS
+            or isinstance(heuristic.get("confidence"), bool)
+            or not isinstance(heuristic.get("confidence"), (int, float))
+            or not math.isfinite(heuristic["confidence"])
+            or not 0 <= heuristic["confidence"] <= 1
+        ):
+            raise ValueError(f"manifest line {line_number}: native extractor returned invalid heuristic result")
         records.append({
             "record_id": item["id"],
             "track_group_id": group_id,
@@ -105,6 +119,7 @@ def prepare(lock_path: Path, dataset_root: Path, extractor: Path,
             "split": split_for_group(split_group_id),
             "feature_schema_version": 1,
             "features": features,
+            **({"heuristic": heuristic} if heuristic is not None else {}),
             "labels": {"bass_character": label},
             "provenance": {
                 "source": item["source"],

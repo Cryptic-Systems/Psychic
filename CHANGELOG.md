@@ -15,6 +15,8 @@
 
 ## [Unreleased] — Adaptive Audio Control Engine
 ### Added
+- Fixed-memory host-side spectral-novelty and sustained-energy section-transition cue detector with confidence and cooldown
+### Added
 - Deterministic host-side autonomous bass target policy using measured track traits, output capability confidence, listener preference, and available headroom; recommendations remain separate from live DSP application
 ### Added
 - Generation-safe Flutter deck coordinator for independent active/incoming track scans, automatic plan application, stale-track rejection, and route-change invalidation

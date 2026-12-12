@@ -295,8 +295,17 @@ def train(dataset: Path, output: Path, epochs: int = 500,
             best_weights = [row[:] for row in weights]
             best_biases = biases[:]
 
-    # Test data is not used for optimization, thresholding, or epoch selection.
+    # Calibration and confidence thresholds are fitted on validation only.
+    temperature = fit_temperature(validation_rows, labels, best_weights, best_biases)
+    confidence_policy = fit_confidence_policy(
+        validation_rows, labels, best_weights, best_biases, temperature)
+    validation_selective = selective_metrics(
+        validation_rows, labels, best_weights, best_biases, temperature, confidence_policy)
+    # The held-out test split is evaluation-only.
     test_metrics = metrics(test_rows, labels, best_weights, best_biases)
+    test_selective = selective_metrics(
+        test_rows, labels, best_weights, best_biases, temperature, confidence_policy)
+    test_heuristic = heuristic_metrics(test_rows)
     artifact = {
         "model_schema_version": MODEL_SCHEMA_VERSION,
         "feature_schema_version": 1,
@@ -322,10 +331,16 @@ def train(dataset: Path, output: Path, epochs: int = 500,
         "validation_macro_f1_at_selected_epoch": best_f1,
         "validation_balanced_accuracy_at_selected_epoch": best_validation_balanced_accuracy,
         "held_out_test_metrics": test_metrics,
-        "confidence_policy": {
-            "minimum_probability": None,
-            "note": "No deployment threshold is selected automatically; calibrate on held-out data.",
+        "calibration": {
+            "method": "validation_temperature_scaling_grid_search",
+            "temperature": temperature,
+            "selection_split": "validation",
         },
+        "confidence_policy": confidence_policy,
+        "validation_selective_metrics": validation_selective,
+        "held_out_test_selective_metrics": test_selective,
+        "held_out_test_heuristic_metrics": test_heuristic,
+        "evaluation_note": "Calibration and abstention thresholds are fitted on validation only; test is evaluation-only.",
     }
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(artifact, indent=2, sort_keys=True) + "\n",
@@ -362,6 +377,8 @@ def main() -> int:
         "validation_macro_f1": artifact["validation_macro_f1_at_selected_epoch"],
         "validation_balanced_accuracy": artifact["validation_balanced_accuracy_at_selected_epoch"],
         "held_out_test_metrics": artifact["held_out_test_metrics"],
+        "held_out_test_selective_metrics": artifact["held_out_test_selective_metrics"],
+        "held_out_test_heuristic_metrics": artifact["held_out_test_heuristic_metrics"],
     }, indent=2, sort_keys=True))
     return 0
 

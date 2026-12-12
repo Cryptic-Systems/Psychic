@@ -79,7 +79,7 @@ void main() {
     expect(forwarded.modelBassCharacter, BassCharacterModelClass.transientWeighted);
     expect(forwarded.modelBassCharacterAccepted, isTrue);
     expect(forwarded.trackGeneration, 42);
-    expect(forwarded.modelAssessmentGeneration, 42);
+    expect(forwarded.modelAssessmentGeneration, 42);\n    final staleBase = AutonomousIntelligenceRequest(\n      device: base.device, routeIdentity: 42, trackGeneration: 43);\n    final staleRequest = staleBase.withBassCharacterAssessment(accepted);\n    expect(staleRequest.trackGeneration, 43);\n    expect(staleRequest.modelAssessmentGeneration, 42);
   });
 
 }

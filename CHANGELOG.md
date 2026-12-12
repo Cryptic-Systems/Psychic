@@ -15,6 +15,9 @@
 
 ## [Unreleased] — Adaptive Audio Control Engine
 ### Added
+- Stage 9 deterministic host-side autonomous intelligence coordinator combining route-bound track analysis, listener preferences, calibration-aware adaptive EQ, bass policy, virtual-bass gating, and shared headroom allocation
+- Cross-component regression coverage for route mismatch, incomplete scans, unknown devices, zero headroom, invalid preferences, and route-matched calibration
+### Added
 - Bounded predictive auto-bass trim on confident rising-level transitions, with smooth release and no positive-gain path
 ### Changed
 - Autonomous bass target now uses bass-character evidence with conservative handling for transient-heavy or uncertain tracks; final boost remains subject to shared headroom allocation

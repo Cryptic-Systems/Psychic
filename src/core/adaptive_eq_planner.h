@@ -149,7 +149,7 @@ public:
             float gain = finite_clamp(deficit * 0.12f, -1.5f, 1.5f, 0.f);
 
             const float priority = mode_priority(request, hz);
-            gain += priority * mode_gain_shape(hz);
+            gain += priority * 0.65f + mode_gain_shape(request, hz);
 
             if (preferences_valid) {
                 if (hz <= 160.f) gain += request.listener_preferences.bass_db;
@@ -271,11 +271,32 @@ private:
         }
     }
 
-    static float mode_gain_shape(float hz) noexcept {
-        // A small preference bias, not a fixed preset curve.
-        if (hz <= 160.f) return 0.65f;
-        if (hz <= 4000.f) return 0.45f;
-        return 0.35f;
+    static float mode_gain_shape(const AdaptiveEqRequest& request,
+                                 float hz) noexcept {
+        // Use a bounded, bipolar tonal contour. The focused region receives a
+        // modest positive bias while non-focused regions receive a small cut.
+        // This preserves an audible relative tonal change even when the shared
+        // headroom allocator correctly denies all positive boost.
+        const bool bass = hz <= 160.f;
+        const bool mids = hz > 160.f && hz <= 4000.f;
+        const bool treble = hz > 4000.f;
+        switch (request.mode) {
+        case AdaptiveEqMode::MaximumBass: return bass ? 0.45f : -0.20f;
+        case AdaptiveEqMode::MaximumMids: return mids ? 0.45f : -0.20f;
+        case AdaptiveEqMode::MaximumTreble: return treble ? 0.45f : -0.20f;
+        case AdaptiveEqMode::MaximumLoudness:
+            return (bass || treble) ? 0.35f : -0.25f;
+        case AdaptiveEqMode::Custom: {
+            const float b = finite_clamp(request.custom_priority[0], 0.f, 1.f, 0.f);
+            const float m = finite_clamp(request.custom_priority[1], 0.f, 1.f, 0.f);
+            const float t = finite_clamp(request.custom_priority[2], 0.f, 1.f, 0.f);
+            const float mean = (b + m + t) / 3.f;
+            const float selected = bass ? b : (mids ? m : t);
+            return (selected - mean) * 0.6f;
+        }
+        case AdaptiveEqMode::Balanced:
+        default: return 0.f;
+        }
     }
 };
 

@@ -1,5 +1,7 @@
 #include "dsp_engine.h"
 
+#include <algorithm>
+
 #include <cmath>
 #include <cstdio>
 #include <vector>

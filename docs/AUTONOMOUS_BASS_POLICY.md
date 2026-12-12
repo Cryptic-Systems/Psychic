@@ -36,3 +36,12 @@ This remains a control-thread operation. The host should pass one coherent deman
 The host-side TrackSectionTransitionDetector is the first structural-awareness primitive. It compares eight spectral bands and the energy envelope, requires a spectral change plus a sustained level shift across consecutive blocks, applies a cooldown, and emits a short confidence-weighted rising/falling cue. It uses fixed memory and no model inference.
 
 This is not verse/chorus/drop classification. It intentionally reports only section-like transitions; labels require broader temporal context, beat/onset features, and a representative labelled evaluation set. The PCM scan session now feeds detector cues into the whole-track analyzer. Explicit host transition evidence is preserved whenever its confidence is stronger. Precomputed-measurement-only scans continue to rely on host-supplied transition evidence.
+
+
+## Model-training preparation
+
+TrackContentFeatureExtractor produces a versioned 19-value, normalized feature vector from completed offline analysis. It includes eight spectral-band prominence values, log spectral centroid, spectral flatness, bass prominence, crest/dynamics, silence and section-transition ratios, true-peak confidence, output-reduction requirement, and spectral confidence.
+
+The schema is deterministic and independent of playback device labels. Feature order and names are stable within schema version 1; any reorder, semantic change, or normalization change requires a schema-version increment. It deliberately does not fabricate tempo, genre, instrument identity, or section labels.
+
+This is a feature contract, not a trained model. A responsible training pipeline still needs a licensed and diverse dataset, human-verified labels, track-level train/validation/test separation to prevent leakage, class-balance checks, calibration, and cross-genre/device evaluation. GitHub Actions can automate reproducible feature extraction, tests, training and artifact checks; hosted runner compute and storage remain finite. Heavy training can be delegated to explicitly configured external compute. Model inference must remain on the host/control thread and publish only bounded recommendations; audio processing stays deterministic DSP.

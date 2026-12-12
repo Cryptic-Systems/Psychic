@@ -588,6 +588,14 @@ typedef struct {
 } DspAdaptiveEqPlan;
 
 /**
+ * Apply a validated 31-band adaptive EQ plan to the independent adaptive bank.
+ * This is a control-thread operation. Invalid plans are rejected before any
+ * engine state changes; the manual EQ bank is never modified.
+ */
+DSP_API DspError dsp_adaptive_eq_apply_plan(DspEngine* eng,
+                                            const DspAdaptiveEqPlan* plan);
+
+/**
  * Host/background-only incremental whole-track scan. The host owns decoding,
  * worker scheduling, file access, and cancellation policy. Never call these
  * functions from the real-time audio callback. PCM is consumed synchronously

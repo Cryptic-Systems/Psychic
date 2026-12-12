@@ -244,3 +244,24 @@ real taxonomy outcome and is distinct from model abstention.
 These are offline evaluation improvements only. The JSON model is not yet
 loaded by the Psychic C++/Dart runtime and is not deployed. Synthetic CI
 fixtures validate mechanics, not real-world model quality.
+
+
+## Bounded runtime inference contract
+
+The native library now exposes `dsp_bass_character_model_predict` for a
+host-loaded schema-v2 model. The host parses the JSON artifact off the audio
+thread and copies its ordered class IDs, weights, biases, temperature, and
+global/per-class thresholds into the fixed-size C structure. The native
+inference function validates both schema versions, dimensions, class IDs,
+finite/range constraints, and thresholds before computing a stable softmax.
+
+The API performs no heap allocation and does not mutate the DSP engine. It is
+host/control-thread only, never an audio-callback operation. A valid prediction
+can still have `accepted=0`; in that case the raw predicted class and
+confidence are diagnostic only, and the host must retain Psychic's deterministic
+heuristic result. The API does not silently convert abstention to the
+`indeterminate` taxonomy class.
+
+This is an inference contract, not a bundled or deployed model. Hosts remain
+responsible for loading and verifying the artifact, and the model must not
+bypass device confidence, shared headroom, peak protection, or manual controls.

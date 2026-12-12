@@ -60,6 +60,29 @@ future windowed dataset, group splitting must happen before any window
 generation. Otherwise near-duplicate windows from the same recording can leak
 between training and evaluation and inflate reported accuracy.
 
+## Baseline trainer
+
+A first deterministic multinomial logistic-regression baseline is available at
+`tools/model_training/train_baseline.py`. It has no third-party ML dependency.
+It validates the dataset before training, learns only from the train split,
+selects the epoch using validation macro-F1, and evaluates the held-out test
+split after model selection. The JSON artifact records the feature/model schema
+versions, label order, weights, biases, dataset SHA-256, selected epoch, and
+per-class test metrics/confusion matrix.
+
+Example invocation after an approved dataset is prepared:
+
+```sh
+python tools/model_training/train_baseline.py approved_tracks.jsonl \
+  --output build/models/bass_character_baseline.json
+```
+
+The default minimum is five training examples per class, and every class must
+also be represented in validation and test. This is a pipeline smoke threshold,
+not evidence of statistical sufficiency or release readiness. Synthetic fixtures
+exercise the trainer in CI; they are never used as product training data.
+The test split must not be used to tune features, thresholds, or hyperparameters.
+
 ## Training gates
 
 We will begin a first supervised training run only when:

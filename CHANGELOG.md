@@ -73,6 +73,15 @@
 ### Compatibility
 - No public C ABI, Flutter package, or Resonate integration identifiers changed
 
+## Unreleased — Stage 10 autonomous deck lifecycle
+
+### Added
+- Unified per-deck autonomous intelligence lifecycle coordinator for independent active/incoming engines and whole-track scans
+- Generation and route-identity validation to reject stale scan results after track replacement or output-route changes
+- Re-planning from retained completed scans after preference, EQ mode, calibration, output profile, or headroom changes
+- Safe autonomous-control reset C API and Flutter binding for track/route replacement; preserves manual EQ, user preamp, limiter configuration, and DVC
+- Regression coverage verifying autonomous reset disables/clears Psychic-owned controls without changing the manual EQ bank
+
 ## [0.6.1] — 2026-11-24
 
 ### Branding

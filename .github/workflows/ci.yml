@@ -162,4 +162,4 @@ jobs:
           python-version: '3.12'
       - name: Validate dataset tooling tests
         run: |
-          python -m unittest discover -s tests -p 'test_training_dataset_validator.py' -v
+          python -m unittest discover -s tests -p 'test_*training*.py' -v

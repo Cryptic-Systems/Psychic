@@ -4,6 +4,9 @@
 ### Added
 - Validated native API to atomically apply a complete 31-band adaptive EQ plan and enable the independent adaptive processing bank.
 - Flutter FFI wrapper for automatic host orchestration of validated adaptive EQ plans.
+- Combined native track-scan → plan → apply API; disabling automation clears and disables only the adaptive EQ bank.
+- Distinct bounded bipolar contours for bass, mids, treble, loudness and custom modes, including meaningful relative shaping when boost headroom is exhausted.
+- Regression tests proving listener bass/treble preferences alter generated plans and mode contours remain distinct at zero boost budget.
 - Regression coverage for audible adaptive-layer application and rejection of invalid plans without disturbing the active state.
 
 ### Compatibility

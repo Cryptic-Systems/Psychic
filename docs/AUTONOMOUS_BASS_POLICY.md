@@ -29,3 +29,10 @@ Musical section/form detection, genre/production embeddings, dedicated bass-sour
 `AutonomousBassPolicy::allocate_shared` accepts the existing shared `HeadroomDemand` for bass, adaptive EQ, preamp and auto-gain. It inserts the autonomous bass target into the bass consumer slot and delegates the complete distribution to `UnifiedHeadroomAllocator`. The returned grant, not the unconstrained recommendation, is the maximum amount the host may publish to the bass controller. Peak reduction and safety margin are reserved before any consumer receives budget.
 
 This remains a control-thread operation. The host should pass one coherent demand snapshot for all enhancement stages; it must not independently add the recommendation to another bass request.
+
+
+## Structural transition cues
+
+The host-side TrackSectionTransitionDetector is the first structural-awareness primitive. It compares eight spectral bands and the energy envelope, requires a spectral change plus a sustained level shift across consecutive blocks, applies a cooldown, and emits a short confidence-weighted rising/falling cue. It uses fixed memory and no model inference.
+
+This is not verse/chorus/drop classification. It intentionally reports only section-like transitions; labels require broader temporal context, beat/onset features, and a representative labelled evaluation set. The current scan session still accepts explicit host transitions; wiring the detector into whole-track scan accumulation is a separate integration step.

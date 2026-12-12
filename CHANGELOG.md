@@ -15,6 +15,8 @@
 
 ## [Unreleased] — Adaptive Audio Control Engine
 ### Added
+- Versioned 19-feature offline content vector for reproducible future model training and evaluation
+### Added
 - Fixed-memory host-side spectral-novelty and sustained-energy section-transition cue detector with confidence and cooldown
 ### Added
 - Deterministic host-side autonomous bass target policy using measured track traits, output capability confidence, listener preference, and available headroom; recommendations remain separate from live DSP application

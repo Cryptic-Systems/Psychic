@@ -25,6 +25,22 @@ a product name. The host remains responsible for supplying trustworthy route
 metadata. Route-change monitoring and platform-specific classification belong
 in host/backend integration work, not in this portable policy header.
 
+## Evidence-based route classification
+
+The portable policy now exposes a route-evidence classifier that consumes
+host form factor, transport type, sink/media capability, and explicit route
+usage. Built-in outputs are classified using the host form factor; a phone's
+built-in route therefore cannot become a laptop speaker. Wired, Bluetooth,
+and USB transports map to conservative output categories. Bluetooth by itself
+never implies car audio: car classification requires explicit host-provided
+car-route evidence. Invalid non-sink or non-media endpoints resolve to unknown.
+
+The classifier deliberately does not parse display names. Names are useful for
+display and diagnostics, but are not reliable proof of transport, device class,
+or acoustic capability. Platform hosts must supply route evidence from their
+audio-device APIs. If those APIs cannot distinguish a car route reliably, the
+host must report Bluetooth headphones/unknown rather than guessing car audio.
+
 ## Conservative policy templates
 
 Each category has initial enhancement ceilings and a bass-protection start

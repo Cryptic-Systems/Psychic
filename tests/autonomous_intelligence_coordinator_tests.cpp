@@ -77,6 +77,23 @@ int main() {
     assert(no_headroom.valid && no_headroom.headroom.granted_bass_boost_db == 0.f);
     assert(no_headroom.adaptive_eq.positive_gain_sum_db <= 1.0e-5f);
 
+    // Measured peak reduction is reserved once for both the shared
+    // allocator and the EQ planner, even when the host demand omitted it.
+    r = valid_request();
+    r.scan.analysis.required_true_peak_reduction_db = 2.f;
+    auto peak_reserved = AutonomousIntelligenceCoordinator::decide(r);
+    assert(peak_reserved.valid);
+    assert(peak_reserved.headroom.shared.reserved_peak_reduction_db == 2.f);
+
+    // A low-confidence category cannot authorize positive device-specific
+    // enhancement even when its category label is known.
+    r = valid_request();
+    r.device.classification_confidence = 0.3f;
+    auto low_confidence = AutonomousIntelligenceCoordinator::decide(r);
+    assert(low_confidence.valid);
+    assert(low_confidence.headroom.granted_bass_boost_db == 0.f);
+    assert(low_confidence.adaptive_eq.positive_gain_sum_db <= 1.0e-5f);
+
     r = valid_request(); r.device.kind = OutputDeviceKind::Unknown;
     r.device.classification_confidence = 0.f; r.device.max_bass_enhancement_db = 0.f;
     auto unknown = AutonomousIntelligenceCoordinator::decide(r);

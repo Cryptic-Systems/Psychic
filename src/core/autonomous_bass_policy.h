@@ -4,6 +4,7 @@
  * Host/control-thread only; never touches the audio callback or applies DSP.
  */
 #include "track_scan_session.h"
+#include "adaptive_headroom_budget.h"
 #include <algorithm>
 #include <cmath>
 namespace dsp {
@@ -25,8 +26,28 @@ enum AutonomousBassReason : uint32_t {
  kBassReasonLimitedOutput=1u<<4, kBassReasonListenerPreference=1u<<5,
  kBassReasonHeadroomLimited=1u<<6
 };
+struct AutonomousBassAllocation {
+ bool valid=false;
+ float granted_bass_boost_db=0.f;
+ float remaining_headroom_db=0.f;
+ HeadroomAllocation shared{};
+};
 class AutonomousBassPolicy {
 public:
+ static AutonomousBassAllocation allocate_shared(
+     const AutonomousBassDecision& decision, HeadroomDemand demand) noexcept {
+  AutonomousBassAllocation out{};
+  if(!decision.valid || !std::isfinite(decision.target_boost_db) ||
+     decision.target_boost_db<0.f || decision.target_boost_db>12.f) return out;
+  const auto index=static_cast<std::size_t>(HeadroomConsumer::BassEnhancement);
+  demand.requested_db[index]=std::min(demand.requested_db[index],decision.target_boost_db);
+  if(demand.requested_db[index]<=0.f) demand.requested_db[index]=decision.target_boost_db;
+  out.shared=UnifiedHeadroomAllocator::allocate(demand);
+  out.granted_bass_boost_db=out.shared.granted_db[index];
+  out.remaining_headroom_db=out.shared.remaining_db;
+  out.valid=true;
+  return out;
+ }
  static AutonomousBassDecision decide(const TrackScanSnapshot& scan,
                                        const AutonomousBassContext& c) noexcept {
   AutonomousBassDecision out{};

@@ -59,7 +59,7 @@ public:
      if(candidate_streak_<3u) ++candidate_streak_;
      if(candidate_streak_>=2u) {
       active_direction_=candidate_direction_;
-      active_remaining_seconds_=1.25f;
+      active_remaining_seconds_=1.5f;
       active_confidence_=clamp01((novelty+1.75f)/6.f)*
                          clamp01(std::fabs(sustained_delta)/6.f);
       cooldown_seconds_=1.5f;
@@ -74,8 +74,7 @@ public:
   }
   if(active_remaining_seconds_>0.f) {
    out.transition=active_direction_;
-   out.confidence=active_confidence_*
-      clamp01(active_remaining_seconds_/0.75f);
+   out.confidence=active_confidence_;
    active_remaining_seconds_=std::max(0.f,active_remaining_seconds_-
       static_cast<float>(duration_seconds));
    if(active_remaining_seconds_<=0.f) active_direction_=0u;

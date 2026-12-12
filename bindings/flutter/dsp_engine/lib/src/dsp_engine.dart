@@ -130,6 +130,27 @@ class BassCharacterModelPrediction {
   });
 }
 
+
+/// Result for one completed scan. The effective character uses the model only
+/// when accepted; otherwise it retains the deterministic heuristic fallback.
+class BassCharacterScanAssessment {
+  final BassCharacterModelPrediction model;
+  final BassCharacterModelClass heuristicCharacter;
+  final double heuristicConfidence;
+  final BassCharacterModelClass effectiveCharacter;
+  final double effectiveConfidence;
+  final List<double> features;
+
+  const BassCharacterScanAssessment({
+    required this.model,
+    required this.heuristicCharacter,
+    required this.heuristicConfidence,
+    required this.effectiveCharacter,
+    required this.effectiveConfidence,
+    required this.features,
+  });
+}
+
 /// High-level wrapper around the Psychic C ABI.
 class DspEngine {
   DspEngine._(this._b, this._handle);
@@ -1138,6 +1159,81 @@ class DspTrackScanSession {
     }
   }
 
+
+
+  /// Run the same versioned feature extractor used by the offline training
+  /// pipeline, compare the model with Psychic's heuristic on this scan, and
+  /// select the model only when its calibrated policy accepts the prediction.
+  /// Host/control-thread only; never call from the render callback.
+  BassCharacterScanAssessment assessBassCharacterModel(
+      BassCharacterModelPayload model) {
+    _ensure();
+    final nativeFeatures = calloc<Float>(19);
+    final heuristicClass = calloc<Uint32>();
+    final heuristicConfidence = calloc<Float>();
+    final nativeModel = calloc<DspBassCharacterModelNative>();
+    final nativeDecision = calloc<DspBassCharacterModelDecisionNative>();
+    try {
+      _check(_bindings.dsp_track_scan_extract_content_features(
+          _handle, nativeFeatures, heuristicClass, heuristicConfidence));
+      nativeModel.ref
+        ..model_schema_version = 2
+        ..feature_schema_version = 1
+        ..feature_count = 19
+        ..class_count = model.classIds.length
+        ..temperature = model.temperature
+        ..global_minimum_probability = model.globalMinimumProbability;
+      if (model.classIds.length < 2 || model.classIds.length > 5 ||
+          model.weights.length != model.classIds.length ||
+          model.biases.length != model.classIds.length ||
+          model.classMinimumProbabilities.length != model.classIds.length) {
+        throw ArgumentError('Invalid bass model dimensions');
+      }
+      for (var c = 0; c < model.classIds.length; c++) {
+        if (model.weights[c].length != 19) {
+          throw ArgumentError('Bass model weight rows must contain 19 values');
+        }
+        nativeModel.ref.class_ids[c] = model.classIds[c].index;
+        nativeModel.ref.biases[c] = model.biases[c];
+        nativeModel.ref.class_minimum_probability[c] =
+            model.classMinimumProbabilities[c];
+        for (var k = 0; k < 19; k++) {
+          nativeModel.ref.weights[c * 19 + k] = model.weights[c][k];
+        }
+      }
+      _check(_bindings.dsp_bass_character_model_predict(
+          nativeModel, nativeFeatures, nativeDecision));
+      final result = nativeDecision.ref;
+      final heuristicId = heuristicClass.value;
+      if (result.character >= BassCharacterModelClass.values.length ||
+          heuristicId >= BassCharacterModelClass.values.length) {
+        throw StateError('Native bass classifier returned an invalid class');
+      }
+      final heuristic = BassCharacterModelClass.values[heuristicId];
+      final modelPrediction = BassCharacterModelPrediction(
+        valid: result.valid != 0,
+        accepted: result.accepted != 0,
+        character: BassCharacterModelClass.values[result.character],
+        confidence: result.confidence,
+      );
+      final useModel = modelPrediction.valid && modelPrediction.accepted;
+      return BassCharacterScanAssessment(
+        model: modelPrediction,
+        heuristicCharacter: heuristic,
+        heuristicConfidence: heuristicConfidence.value,
+        effectiveCharacter: useModel ? modelPrediction.character : heuristic,
+        effectiveConfidence: useModel
+            ? modelPrediction.confidence : heuristicConfidence.value,
+        features: List<double>.generate(19, (i) => nativeFeatures[i]),
+      );
+    } finally {
+      calloc.free(nativeFeatures);
+      calloc.free(heuristicClass);
+      calloc.free(heuristicConfidence);
+      calloc.free(nativeModel);
+      calloc.free(nativeDecision);
+    }
+  }
 
   /// Build a unified autonomous decision from this completed scan.
   /// This computes policy only; it does not mutate a live engine.

@@ -88,12 +88,19 @@ int main() {
     // Explicit preference input shapes the plan while respecting budget.
     request = request_for(DSP_OUTPUT_DEVICE_WIRED_HEADPHONES);
     request.mode = DSP_ADAPTIVE_EQ_BALANCED;
+    DspAdaptiveEqPlan neutral_preference_plan{};
+    if (dsp_track_scan_build_adaptive_eq_plan(
+            scan, &request, &neutral_preference_plan) != DSP_OK)
+        return fail(20);
     request.listener_preferences.bass_db = 1.f;
     request.listener_preferences.treble_db = -1.f;
     request.listener_preferences.confidence = 0.8f;
     if (dsp_track_scan_build_adaptive_eq_plan(scan, &request, &plan) != DSP_OK ||
         !plan.valid || plan.positive_gain_sum_db >
             plan.available_boost_budget_db + 1e-4f) return fail(14);
+    if (!(plan.gain_db[7] > neutral_preference_plan.gain_db[7]) ||
+        !(plan.gain_db[25] < neutral_preference_plan.gain_db[25]))
+        return fail(21);
 
     // Invalid enum/boolean inputs are rejected.
     request.mode = static_cast<DspAdaptiveEqMode>(99);

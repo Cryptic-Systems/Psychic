@@ -63,6 +63,27 @@ class DatasetValidatorTests(unittest.TestCase):
         self.assertEqual(summary["class_balance"]["largest_to_smallest_ratio"], 2.0)
         self.assertEqual(summary["labels_by_split"]["test"], {"transient_weighted": 1})
 
+    def test_annotation_confidence_summary_is_reported(self):
+        first = record("r1", "track-a", "train")
+        second = record("r2", "track-b", "test")
+        second["provenance"]["label_confidence"] = 0.60
+        errors, summary = self.validate_rows([first, second])
+        self.assertEqual(errors, [])
+        self.assertEqual(summary["annotation_quality"]["confidence_records"], 2)
+        self.assertAlmostEqual(summary["annotation_quality"]["mean_label_confidence"], 0.80)
+        self.assertEqual(summary["annotation_quality"]["below_0_75_count"], 1)
+        self.assertAlmostEqual(summary["annotation_quality"]["below_0_75_fraction"], 0.5)
+
+    def test_rejects_exact_duplicate_audio_digest(self):
+        first = record("r1", "track-a", "train")
+        second = record("r2", "track-b", "test")
+        digest = "a" * 64
+        first["provenance"]["audio_sha256"] = digest
+        second["provenance"]["audio_sha256"] = digest.upper()
+        errors, summary = self.validate_rows([first, second])
+        self.assertTrue(any("duplicate audio_sha256" in error for error in errors))
+        self.assertEqual(summary["exact_audio_duplicates"]["duplicate_digest_records"], 1)
+
     def test_track_group_cannot_cross_splits(self):
         errors, _ = self.validate_rows([
             record("r1", "same-track", "train"),

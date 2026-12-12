@@ -1218,6 +1218,10 @@ class DspTrackScanSession {
   BassCharacterScanAssessment assessBassCharacterModel(
       BassCharacterModelPayload model, {required int trackGeneration}) {
     _ensure();
+    if (trackGeneration <= 0) {
+      throw ArgumentError.value(trackGeneration, 'trackGeneration',
+          'Must be a positive track generation');
+    }
     final nativeFeatures = calloc<Float>(19);
     final heuristicClass = calloc<Uint32>();
     final heuristicConfidence = calloc<Float>();

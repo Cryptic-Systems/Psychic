@@ -18,6 +18,10 @@ production-style, or musical-section model. The current whole-track feature
 vector does not contain enough temporal or semantic evidence to claim reliable
 verse/chorus/drop recognition or fine-grained genre identification.
 
+## Annotation quality
+
+Use the repeatable human labeling rubric in `docs/BASS_CHARACTER_ANNOTATION_GUIDE.md`. It defines the five bass-character labels, confidence scale, independent review and adjudication process, and dataset hygiene requirements. For artist/album/recording-family separation, supply an opaque `split_group_id` in the acquisition manifest; all rows sharing that value are assigned to the same deterministic split. If omitted, the pipeline falls back to `track_group_id`, which prevents same-track leakage but cannot by itself prevent artist or album leakage. The dataset validator independently enforces the CC0-1.0 / CC-BY-4.0 training allowlist and checks split-group integrity.
+
 ## Dataset format
 
 Training input is UTF-8 JSON Lines: one record per analysis example. Required

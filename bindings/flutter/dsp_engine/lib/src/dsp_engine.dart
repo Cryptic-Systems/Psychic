@@ -811,6 +811,74 @@ class DspTrackScanSession {
     }
   }
 
+  /// Build and apply a completed scan's adaptive plan in one native call.
+  /// This is the autonomous path: disabling the request clears and disables
+  /// only the adaptive bank. The engine's manual EQ is never modified.
+  AdaptiveEqPlan buildAndApplyAdaptiveEqPlan(
+      DspEngine engine, AdaptiveEqPlanRequest request) {
+    _ensure();
+    if (request.customPriority.length != 3) {
+      throw ArgumentError.value(request.customPriority.length,
+          'customPriority', 'Exactly three priority weights are required');
+    }
+    final nativeRequest = calloc<DspAdaptiveEqRequestNative>();
+    final nativePlan = calloc<DspAdaptiveEqPlanNative>();
+    try {
+      nativeRequest.ref
+        ..detected_device_kind = request.deviceKind.index
+        ..detection_confidence = request.detectionConfidence
+        ..has_manual_override = request.manualDeviceKind == null ? 0 : 1
+        ..manual_device_kind = request.manualDeviceKind?.index ?? 0
+        ..route_identity = request.routeIdentity
+        ..mode = request.mode.index
+        ..available_headroom_db = request.availableHeadroomDb
+        ..safety_margin_db = request.safetyMarginDb
+        ..enabled = request.enabled ? 1 : 0;
+      for (var i = 0; i < 3; i++) {
+        nativeRequest.ref.custom_priority[i] = request.customPriority[i];
+      }
+      final calibration = request.calibration;
+      if (calibration != null) {
+        if (calibration.correctionDb.length != 8) {
+          throw ArgumentError.value(calibration.correctionDb.length,
+              'calibration.correctionDb', 'Exactly eight values are required');
+        }
+        for (var i = 0; i < 8; i++) {
+          nativeRequest.ref.calibration.correction_db[i] =
+              calibration.correctionDb[i];
+        }
+        nativeRequest.ref.calibration
+          ..confidence = calibration.confidence
+          ..measurement_count = calibration.measurementCount
+          ..route_identity = calibration.routeIdentity
+          ..valid = 1;
+      }
+      nativeRequest.ref.listener_preferences
+        ..bass_db = request.preferenceBassDb
+        ..mids_db = request.preferenceMidsDb
+        ..treble_db = request.preferenceTrebleDb
+        ..loudness_db = request.preferenceLoudnessDb
+        ..confidence = request.preferenceConfidence
+        ..observations = request.preferenceObservations;
+      _check(_bindings.dsp_track_scan_build_and_apply_adaptive_eq_plan(
+          engine._handle, _handle, nativeRequest, nativePlan));
+      final result = nativePlan.ref;
+      final count = result.band_count.clamp(0, 31).toInt();
+      return AdaptiveEqPlan(
+        centerHz: List<double>.generate(count, (i) => result.center_hz[i]),
+        gainDb: List<double>.generate(count, (i) => result.gain_db[i]),
+        confidence: result.confidence,
+        positiveGainSumDb: result.positive_gain_sum_db,
+        availableBoostBudgetDb: result.available_boost_budget_db,
+        status: result.status,
+        valid: result.valid != 0,
+      );
+    } finally {
+      calloc.free(nativeRequest);
+      calloc.free(nativePlan);
+    }
+  }
+
   void dispose() {
     if (_disposed) return;
     _bindings.dsp_track_scan_destroy(_handle);

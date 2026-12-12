@@ -37,6 +37,7 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
     split_counts = Counter()
     groups_by_split = defaultdict(set)
     labels_by_split = defaultdict(Counter)
+    source_counts = Counter()
 
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -127,6 +128,9 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
                 value = provenance.get(key)
                 if not isinstance(value, str) or not value.strip():
                     errors.append(f"{prefix}: provenance.{key} must be a non-empty string")
+            source_name = provenance.get("source")
+            if isinstance(source_name, str) and source_name.strip():
+                source_counts[source_name] += 1
             license_id = provenance.get("license")
             if isinstance(license_id, str) and license_id not in ALLOWED_LICENSES:
                 errors.append(f"{prefix}: provenance.license {license_id!r} is not approved for training")
@@ -160,6 +164,10 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
         "split_groups": len(group_splits),
         "records_by_split": dict(sorted(split_counts.items())),
         "bass_character_labels": dict(sorted(label_counts.items())),
+        "source_diversity": {
+            "unique_sources": len(source_counts),
+            "records_by_source": dict(sorted(source_counts.items())),
+        },
         "labels_by_split": {
             split: dict(sorted(labels_by_split[split].items()))
             for split in sorted(SPLITS)

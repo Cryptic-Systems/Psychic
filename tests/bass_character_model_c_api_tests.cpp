@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 int main() {
     DspBassCharacterModel model{};
@@ -47,5 +48,49 @@ int main() {
     assert(dsp_bass_character_model_predict(nullptr, features, &decision) == DSP_ERR_INVALID_ARG);
     assert(dsp_bass_character_model_predict(&model, nullptr, &decision) == DSP_ERR_INVALID_ARG);
     assert(dsp_bass_character_model_predict(&model, features, nullptr) == DSP_ERR_INVALID_ARG);
+    DspTrackScanSession* incomplete = dsp_track_scan_create();
+    assert(incomplete != nullptr);
+    assert(dsp_track_scan_begin(incomplete, 8.0) == DSP_OK);
+    float invalid_features[DSP_BASS_MODEL_FEATURE_COUNT]{};
+    uint32_t invalid_class = 0;
+    float invalid_confidence = 0.0f;
+    assert(dsp_track_scan_extract_content_features(incomplete, invalid_features,
+        &invalid_class, &invalid_confidence) == DSP_ERR_INVALID_ARG);
+    dsp_track_scan_destroy(incomplete);
+
+    // The host can obtain the exact schema-v1 vector and heuristic fallback
+    // from a completed scan, rather than reimplementing feature extraction.
+    DspTrackScanSession* scan = dsp_track_scan_create();
+    assert(scan != nullptr);
+    assert(dsp_track_scan_begin(scan, 8.0) == DSP_OK);
+    constexpr int sample_rate = 48000;
+    constexpr int total_frames = sample_rate * 8;
+    std::vector<float> pcm(4096 * 2);
+    int offset = 0;
+    while (offset < total_frames) {
+        const int frames = std::min<int>(4096, total_frames - offset);
+        for (int i = 0; i < frames; ++i) {
+            const float sample = 0.12f * std::sin(
+                2.0 * 3.14159265358979323846 * 110.0 *
+                static_cast<double>(offset + i) / sample_rate);
+            pcm[2 * i] = sample;
+            pcm[2 * i + 1] = sample;
+        }
+        assert(dsp_track_scan_add_audio_block(
+            scan, pcm.data(), static_cast<std::size_t>(frames), 2, sample_rate) == DSP_OK);
+        offset += frames;
+    }
+    assert(dsp_track_scan_finalize(scan) == DSP_OK);
+    float extracted[DSP_BASS_MODEL_FEATURE_COUNT]{};
+    uint32_t heuristic_class = 99;
+    float heuristic_confidence = -1.0f;
+    assert(dsp_track_scan_extract_content_features(
+        scan, extracted, &heuristic_class, &heuristic_confidence) == DSP_OK);
+    for (float value : extracted) assert(std::isfinite(value) && value >= 0.0f && value <= 1.0f);
+    assert(heuristic_class <= DSP_BASS_CHARACTER_BROAD_OR_BALANCED);
+    assert(std::isfinite(heuristic_confidence) &&
+           heuristic_confidence >= 0.0f && heuristic_confidence <= 1.0f);
+    dsp_track_scan_destroy(scan);
+
     return 0;
 }

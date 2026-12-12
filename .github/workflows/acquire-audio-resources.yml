@@ -1,0 +1,77 @@
+name: Acquire licensed audio resources
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_url:
+        description: Public HTTPS URL to a JSON acquisition manifest
+        required: true
+        type: string
+      runner:
+        description: Use a persistent self-hosted runner for large corpora
+        required: true
+        type: choice
+        options:
+          - ubuntu-latest
+          - self-hosted
+        default: ubuntu-latest
+      max_gib:
+        description: Maximum total download size in GiB
+        required: true
+        type: string
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  acquire:
+    name: Verify and cache licensed audio
+    runs-on: ${{ inputs.runner == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate manifest URL
+        shell: bash
+        env:
+          MANIFEST_URL: ${{ inputs.manifest_url }}
+        run: |
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          url = urlparse(os.environ["MANIFEST_URL"])
+          if url.scheme != "https" or not url.hostname:
+              raise SystemExit("manifest_url must be an HTTPS URL")
+          PY
+      - name: Download, license-check and verify assets
+        shell: bash
+        env:
+          MANIFEST_URL: ${{ inputs.manifest_url }}
+          MAX_GIB: ${{ inputs.max_gib }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, urllib.request
+          request = urllib.request.Request(os.environ["MANIFEST_URL"],
+              headers={"User-Agent": "Psychic-Audio-Dataset/1.0"})
+          with urllib.request.urlopen(request, timeout=60) as response:
+              payload = response.read(10 * 1024 * 1024 + 1)
+          if len(payload) > 10 * 1024 * 1024:
+              raise SystemExit("manifest exceeds 10 MiB")
+          json.loads(payload)
+          with open("dataset-manifest.json", "wb") as output:
+              output.write(payload)
+          PY
+          python tools/model_training/fetch_audio_resources.py dataset-manifest.json \
+            --output dataset-cache --max-gib "$MAX_GIB"
+      - name: Upload provenance lock (not audio)
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-audio-provenance-${{ github.run_id }}
+          path: dataset-cache/manifest.lock.jsonl
+          if-no-files-found: error
+          retention-days: 90

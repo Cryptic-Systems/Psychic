@@ -14,6 +14,23 @@ int main(){
  AutonomousBassContext c{};c.output_low_frequency_capability=.9f;c.output_profile_confidence=.9f;
  c.available_headroom_db=4.f;c.maximum_bass_boost_db=4.f;
  auto sparse=AutonomousBassPolicy::decide(scan_for(-15.f),c);
+ if(sparse.bass_character!=BassCharacter::BroadOrBalanced ||
+    sparse.bass_character_confidence<.6f) return 13;
+ auto deep_scan=scan_for(-15.f);
+ deep_scan.analysis.band_prominence_db={{-5.f,-6.f,-20.f,-22.f,-28.f,-30.f,-32.f,-34.f}};
+ auto deep_decision=AutonomousBassPolicy::decide(deep_scan,c);
+ if(!deep_decision.valid || deep_decision.bass_character!=BassCharacter::DeepSubDominant ||
+    deep_decision.target_boost_db>=sparse.target_boost_db) return 14;
+ auto transient_scan=scan_for(-15.f);
+ transient_scan.analysis.band_prominence_db={{-18.f,-18.f,-18.f,-18.f,-19.f,-20.f,-21.f,-22.f}};
+ auto transient_decision=AutonomousBassPolicy::decide(transient_scan,c);
+ if(!transient_decision.valid || transient_decision.bass_character!=BassCharacter::TransientWeighted ||
+    transient_decision.target_boost_db>=sparse.target_boost_db) return 15;
+ auto uncertain_scan=scan_for(-15.f);
+ uncertain_scan.analysis.spectral_confidence=.4f;
+ auto uncertain_decision=AutonomousBassPolicy::decide(uncertain_scan,c);
+ if(!uncertain_decision.valid || uncertain_decision.bass_character!=BassCharacter::Indeterminate ||
+    uncertain_decision.target_boost_db>=sparse.target_boost_db) return 16;
  if(!sparse.valid||sparse.target_boost_db<=0.f)return 1;
  auto prominent=AutonomousBassPolicy::decide(scan_for(-2.f),c);
  if(!prominent.valid||prominent.target_boost_db>=sparse.target_boost_db)return 2;

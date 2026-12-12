@@ -117,6 +117,8 @@ int main() {
     // policy. The shared allocator remains the final authority.
     r = valid_request();
     r.model_bass_character_accepted = true;
+    r.track_generation = 101;
+    r.model_assessment_generation = 101;
     r.model_bass_character = BassCharacter::TransientWeighted;
     r.model_bass_character_confidence = 0.95f;
     auto model_selected = AutonomousIntelligenceCoordinator::decide(r);
@@ -129,6 +131,11 @@ int main() {
     assert(model_below_floor.valid);
     assert(model_below_floor.bass.bass_character != BassCharacter::TransientWeighted ||
            model_below_floor.bass.bass_character_confidence < 0.60f);
+    r.model_assessment_generation = 100;
+    auto stale_model_evidence = AutonomousIntelligenceCoordinator::decide(r);
+    assert(!stale_model_evidence.valid &&
+           (stale_model_evidence.status & kAutonomousIntelligenceInvalidInput));
+    r.model_assessment_generation = 101;
     r.model_bass_character_confidence = std::numeric_limits<float>::quiet_NaN();
     auto invalid_model_evidence = AutonomousIntelligenceCoordinator::decide(r);
     assert(!invalid_model_evidence.valid &&

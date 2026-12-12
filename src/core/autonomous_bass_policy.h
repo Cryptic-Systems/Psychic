@@ -62,6 +62,8 @@ public:
   const auto& a=scan.analysis;
   const BassCharacterReport heuristic_character = BassCharacterIntelligence::classify(a);
   const bool use_model_character = c.model_character_accepted &&
+      static_cast<uint32_t>(c.model_character) <=
+          static_cast<uint32_t>(BassCharacter::BroadOrBalanced) &&
       fr(c.model_character_confidence, .60f, 1.f);
   const BassCharacter selected_character = use_model_character
       ? c.model_character : heuristic_character.character;

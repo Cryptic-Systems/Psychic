@@ -536,6 +536,55 @@ typedef enum {
     DSP_OUTPUT_DEVICE_CUSTOM = 10
 } DspOutputDeviceKind;
 
+/** Host platform evidence enums. Values are stable C/Dart ABI ordinals. */
+typedef enum {
+    DSP_HOST_FORM_FACTOR_UNKNOWN = 0,
+    DSP_HOST_FORM_FACTOR_PHONE = 1,
+    DSP_HOST_FORM_FACTOR_TABLET = 2,
+    DSP_HOST_FORM_FACTOR_LAPTOP = 3,
+    DSP_HOST_FORM_FACTOR_DESKTOP = 4
+} DspHostFormFactor;
+
+typedef enum {
+    DSP_ROUTE_TRANSPORT_UNKNOWN = 0,
+    DSP_ROUTE_TRANSPORT_BUILT_IN = 1,
+    DSP_ROUTE_TRANSPORT_WIRED = 2,
+    DSP_ROUTE_TRANSPORT_BLUETOOTH = 3,
+    DSP_ROUTE_TRANSPORT_USB = 4,
+    DSP_ROUTE_TRANSPORT_NETWORK = 5
+} DspRouteTransport;
+
+typedef enum {
+    DSP_ROUTE_USAGE_MEDIA = 0,
+    DSP_ROUTE_USAGE_COMMUNICATIONS = 1,
+    DSP_ROUTE_USAGE_EXPLICIT_CAR_AUDIO = 2
+} DspRouteUsage;
+
+/** Metadata supplied by the platform host; device display names are not evidence. */
+typedef struct {
+    uint32_t host_form_factor;
+    uint32_t transport;
+    uint32_t usage;
+    int output_is_sink;
+    int has_media_capability;
+    uint64_t route_identity;
+} DspOutputRouteEvidence;
+
+/** Resolved conservative policy profile; ceilings are not measured SPL limits. */
+typedef struct {
+    uint32_t kind;
+    float classification_confidence;
+    float max_bass_enhancement_db;
+    float max_total_adaptive_boost_db;
+    float bass_protection_start_hz;
+    uint64_t route_identity;
+} DspOutputRouteProfile;
+
+/** Pure host/control-thread route classifier; never call from the audio callback. */
+DSP_API DspError dsp_classify_output_route(
+    const DspOutputRouteEvidence* evidence,
+    DspOutputRouteProfile* out);
+
 typedef enum {
     DSP_ADAPTIVE_EQ_BALANCED = 0,
     DSP_ADAPTIVE_EQ_MAXIMUM_BASS = 1,

@@ -48,6 +48,10 @@ int main(){
  if(!below_floor.valid ||
     below_floor.bass_character!=BassCharacter::DeepSubDominant ||
     std::fabs(below_floor.target_boost_db-deep_decision.target_boost_db)>1.0e-5f) return 18;
+ model_context.model_character=static_cast<BassCharacter>(99);
+ auto invalid_model_class=AutonomousBassPolicy::decide(deep_scan,model_context);
+ if(!invalid_model_class.valid ||
+    invalid_model_class.bass_character!=BassCharacter::DeepSubDominant) return 19;
  if(!sparse.valid||sparse.target_boost_db<=0.f)return 1;
  auto prominent=AutonomousBassPolicy::decide(scan_for(-2.f),c);
  if(!prominent.valid||prominent.target_boost_db>=sparse.target_boost_db)return 2;

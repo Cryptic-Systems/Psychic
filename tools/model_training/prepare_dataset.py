@@ -79,6 +79,9 @@ def prepare(lock_path: Path, dataset_root: Path, extractor: Path,
         if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not math.isfinite(confidence) or not 0 <= confidence <= 1:
             raise ValueError(f"manifest line {line_number}: label_confidence must be within [0,1]")
         group_id = item["track_group_id"]
+        split_group_id = item.get("split_group_id", group_id)
+        if not isinstance(split_group_id, str) or not split_group_id.strip():
+            raise ValueError(f"manifest line {line_number}: split_group_id must be a non-empty opaque string")
         if group_id in seen_groups:
             raise ValueError(f"manifest line {line_number}: duplicate track_group_id; use one row per source track")
         seen_groups.add(group_id)
@@ -98,7 +101,8 @@ def prepare(lock_path: Path, dataset_root: Path, extractor: Path,
         records.append({
             "record_id": item["id"],
             "track_group_id": group_id,
-            "split": split_for_group(group_id),
+            "split_group_id": split_group_id,
+            "split": split_for_group(split_group_id),
             "feature_schema_version": 1,
             "features": features,
             "labels": {"bass_character": label},
@@ -122,6 +126,7 @@ def prepare(lock_path: Path, dataset_root: Path, extractor: Path,
     return {
         "records": len(records),
         "track_groups": len(seen_groups),
+        "split_groups": len({row["split_group_id"] for row in records}),
         "records_by_split": {
             split: sum(row["split"] == split for row in records)
             for split in ("train", "validation", "test")

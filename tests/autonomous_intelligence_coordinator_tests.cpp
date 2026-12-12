@@ -48,6 +48,9 @@ int main() {
     auto d = AutonomousIntelligenceCoordinator::decide(r);
     assert(d.valid && d.route_identity == 77);
     assert(d.adaptive_eq.valid && d.headroom.valid);
+    assert(d.virtual_bass.enabled);
+    assert(d.virtual_bass_reserved_headroom_db ==
+           AutonomousIntelligenceCoordinator::kVirtualBassHeadroomReservationDb);
     assert(d.headroom.shared.total_granted_db <=
         d.headroom.shared.total_available_db -
         d.headroom.shared.reserved_peak_reduction_db -
@@ -57,6 +60,12 @@ int main() {
     r.route_identity = 78;
     auto mismatch = AutonomousIntelligenceCoordinator::decide(r);
     assert(!mismatch.valid && (mismatch.status & kAutonomousIntelligenceRouteMismatch));
+
+    r = valid_request(); r.adaptive_eq_enabled = false;
+    auto eq_disabled = AutonomousIntelligenceCoordinator::decide(r);
+    assert(eq_disabled.valid);
+    assert(eq_disabled.headroom.shared.granted_db[
+        static_cast<std::size_t>(HeadroomConsumer::AdaptiveEq)] == 0.f);
 
     r = valid_request(); r.scan.report_ready = false;
     auto incomplete = AutonomousIntelligenceCoordinator::decide(r);

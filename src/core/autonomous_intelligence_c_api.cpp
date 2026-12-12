@@ -101,12 +101,13 @@ extern "C" DspError dsp_autonomous_intelligence_decide(
         !valid_bool(request->model_bass_character_valid) ||
         !valid_bool(request->model_bass_character_accepted) ||
         (request->model_bass_character_valid &&
-         (request->model_bass_character_accepted &&
-          (request->track_generation == 0 || request->model_assessment_generation != request->track_generation)) ||
-          request->model_bass_character > DSP_BASS_CHARACTER_BROAD_OR_BALANCED ||
+         (request->model_bass_character > DSP_BASS_CHARACTER_BROAD_OR_BALANCED ||
           !std::isfinite(request->model_bass_character_confidence) ||
           request->model_bass_character_confidence < 0.f ||
-          request->model_bass_character_confidence > 1.f)) ||
+          request->model_bass_character_confidence > 1.f ||
+          (request->model_bass_character_accepted &&
+           (request->track_generation == 0 ||
+            request->model_assessment_generation != request->track_generation)))) ||
         (!request->model_bass_character_valid && request->model_bass_character_accepted))
         return DSP_ERR_INVALID_ARG;
 

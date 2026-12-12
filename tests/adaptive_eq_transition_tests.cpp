@@ -114,6 +114,12 @@ int main() {
     if (dsp_adaptive_eq_set_gains(incoming, incoming_gains,
                                   DSP_EQ_MAX_BANDS) != DSP_OK ||
         dsp_adaptive_eq_enable(incoming, 1) != DSP_OK) return fail(20);
+    // Restore a distinct active-deck plan so both processors are wet during
+    // the overlap; updates to the incoming deck must remain isolated.
+    std::fill(std::begin(gains), std::end(gains), 0.f);
+    gains[17] = 2.f;
+    if (dsp_adaptive_eq_set_gains(engine, gains, DSP_EQ_MAX_BANDS) != DSP_OK ||
+        dsp_adaptive_eq_enable(engine, 1) != DSP_OK) return fail(30);
     constexpr int max_crossfade_block = 512;
     std::vector<float> deck_a(max_crossfade_block * 2);
     std::vector<float> deck_b(max_crossfade_block * 2);

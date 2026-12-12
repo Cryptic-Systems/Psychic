@@ -329,3 +329,13 @@ if(WIN32 AND TARGET dsp_engine)
             $<TARGET_FILE_DIR:adaptive_eq_transition_tests>)
 endif()
 add_test(NAME adaptive_eq_transition_tests COMMAND adaptive_eq_transition_tests)
+
+# Deterministic host-side autonomous bass target selection.
+add_executable(autonomous_bass_policy_tests autonomous_bass_policy_tests.cpp)
+target_include_directories(autonomous_bass_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(autonomous_bass_policy_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(autonomous_bass_policy_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME autonomous_bass_policy_tests COMMAND autonomous_bass_policy_tests)

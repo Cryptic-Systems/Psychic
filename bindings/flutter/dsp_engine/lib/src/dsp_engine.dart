@@ -660,6 +660,113 @@ class AdaptiveEqPlanRequest {
   });
 }
 
+/// Inputs to the unified control-thread intelligence coordinator.
+class AutonomousIntelligenceRequest {
+  final OutputRouteProfile device;
+  final int routeIdentity;
+  final AcousticCalibrationProfile? calibration;
+  final AdaptiveEqMode eqMode;
+  final List<double> customPriority;
+  final List<double> requestedHeadroomDb;
+  final List<double> headroomWeights;
+  final double availableHeadroomDb;
+  final double requiredPeakReductionDb;
+  final double safetyMarginDb;
+  final double virtualBassRequestedAmount;
+  final double outputLowFrequencyCapability;
+  final double preferenceBassDb;
+  final double preferenceMidsDb;
+  final double preferenceTrebleDb;
+  final double preferenceLoudnessDb;
+  final double preferenceConfidence;
+  final int preferenceObservations;
+  final bool adaptiveEqEnabled;
+  final bool virtualBassEnabled;
+  final bool enableAutoBass;
+  final bool enableAutoPreamp;
+  final bool enableAutoGain;
+
+  const AutonomousIntelligenceRequest({
+    required this.device,
+    required this.routeIdentity,
+    this.calibration,
+    this.eqMode = AdaptiveEqMode.balanced,
+    this.customPriority = const [0.5, 0.5, 0.5],
+    this.requestedHeadroomDb = const [2, 2, 1, 1],
+    this.headroomWeights = const [1, 1, 1, 1],
+    this.availableHeadroomDb = 6,
+    this.requiredPeakReductionDb = 0,
+    this.safetyMarginDb = 1,
+    this.virtualBassRequestedAmount = 0,
+    this.outputLowFrequencyCapability = 0.5,
+    this.preferenceBassDb = 0,
+    this.preferenceMidsDb = 0,
+    this.preferenceTrebleDb = 0,
+    this.preferenceLoudnessDb = 0,
+    this.preferenceConfidence = 0,
+    this.preferenceObservations = 0,
+    this.adaptiveEqEnabled = true,
+    this.virtualBassEnabled = false,
+    this.enableAutoBass = true,
+    this.enableAutoPreamp = false,
+    this.enableAutoGain = false,
+  });
+}
+
+/// Combined decision returned by Psychic. Headroom grants are ordered:
+/// adaptive EQ, bass enhancement, auto-preamp, auto-gain.
+class AutonomousIntelligenceDecision {
+  final bool valid;
+  final int status;
+  final int routeIdentity;
+  final AdaptiveEqPlan adaptiveEq;
+  final bool bassValid;
+  final double bassTargetBoostDb;
+  final double bassConfidence;
+  final int bassReasons;
+  final int bassStrategy;
+  final List<double> grantedHeadroomDb;
+  final double totalAvailableHeadroomDb;
+  final double reservedPeakReductionDb;
+  final double reservedSafetyMarginDb;
+  final double remainingHeadroomDb;
+  final bool virtualBassEnabled;
+  final double virtualBassAmount;
+  final double virtualBassConfidence;
+  final int virtualBassReason;
+  final double virtualBassReservedHeadroomDb;
+  final bool adaptiveEqEnabled;
+  final bool enableAutoBass;
+  final bool enableAutoPreamp;
+  final bool enableAutoGain;
+
+  const AutonomousIntelligenceDecision({
+    required this.valid,
+    required this.status,
+    required this.routeIdentity,
+    required this.adaptiveEq,
+    required this.bassValid,
+    required this.bassTargetBoostDb,
+    required this.bassConfidence,
+    required this.bassReasons,
+    required this.bassStrategy,
+    required this.grantedHeadroomDb,
+    required this.totalAvailableHeadroomDb,
+    required this.reservedPeakReductionDb,
+    required this.reservedSafetyMarginDb,
+    required this.remainingHeadroomDb,
+    required this.virtualBassEnabled,
+    required this.virtualBassAmount,
+    required this.virtualBassConfidence,
+    required this.virtualBassReason,
+    required this.virtualBassReservedHeadroomDb,
+    required this.adaptiveEqEnabled,
+    required this.enableAutoBass,
+    required this.enableAutoPreamp,
+    required this.enableAutoGain,
+  });
+}
+
 class AdaptiveEqPlan {
   final List<double> centerHz;
   final List<double> gainDb;
@@ -818,6 +925,201 @@ class DspTrackScanSession {
     }
   }
 
+
+  /// Build a unified autonomous decision from this completed scan.
+  /// This computes policy only; it does not mutate a live engine.
+  AutonomousIntelligenceDecision decideAutonomousIntelligence(
+      AutonomousIntelligenceRequest request) {
+    _ensure();
+    if (request.customPriority.length != 3 ||
+        request.requestedHeadroomDb.length != 4 ||
+        request.headroomWeights.length != 4) {
+      throw ArgumentError('Autonomous intelligence requires 3 EQ priorities and 4 headroom demands/weights');
+    }
+    final nativeRequest = calloc<DspAutonomousIntelligenceRequestNative>();
+    final nativeDecision = calloc<DspAutonomousIntelligenceDecisionNative>();
+    try {
+      final device = nativeRequest.ref.device;
+      device
+        ..kind = request.device.kind.index
+        ..classification_confidence = request.device.classificationConfidence
+        ..max_bass_enhancement_db = request.device.maxBassEnhancementDb
+        ..max_total_adaptive_boost_db = request.device.maxTotalAdaptiveBoostDb
+        ..bass_protection_start_hz = request.device.bassProtectionStartHz
+        ..route_identity = request.device.routeIdentity;
+      final calibration = request.calibration;
+      if (calibration != null) {
+        if (calibration.correctionDb.length != 8) {
+          throw ArgumentError.value(calibration.correctionDb.length,
+              'calibration.correctionDb', 'Exactly eight values are required');
+        }
+        for (var i = 0; i < 8; i++) {
+          nativeRequest.ref.calibration.correction_db[i] =
+              calibration.correctionDb[i];
+        }
+        nativeRequest.ref.calibration
+          ..confidence = calibration.confidence
+          ..measurement_count = calibration.measurementCount
+          ..route_identity = calibration.routeIdentity
+          ..valid = 1;
+      }
+      nativeRequest.ref
+        ..route_identity = request.routeIdentity
+        ..eq_mode = request.eqMode.index
+        ..available_headroom_db = request.availableHeadroomDb
+        ..required_peak_reduction_db = request.requiredPeakReductionDb
+        ..safety_margin_db = request.safetyMarginDb
+        ..virtual_bass_requested_amount = request.virtualBassRequestedAmount
+        ..output_low_frequency_capability = request.outputLowFrequencyCapability
+        ..adaptive_eq_enabled = request.adaptiveEqEnabled ? 1 : 0
+        ..virtual_bass_enabled = request.virtualBassEnabled ? 1 : 0
+        ..enable_auto_bass = request.enableAutoBass ? 1 : 0
+        ..enable_auto_preamp = request.enableAutoPreamp ? 1 : 0
+        ..enable_auto_gain = request.enableAutoGain ? 1 : 0;
+      for (var i = 0; i < 3; i++) {
+        nativeRequest.ref.custom_priority[i] = request.customPriority[i];
+      }
+      for (var i = 0; i < 4; i++) {
+        nativeRequest.ref.requested_headroom_db[i] =
+            request.requestedHeadroomDb[i];
+        nativeRequest.ref.headroom_weight[i] = request.headroomWeights[i];
+      }
+      nativeRequest.ref.listener_preferences
+        ..bass_db = request.preferenceBassDb
+        ..mids_db = request.preferenceMidsDb
+        ..treble_db = request.preferenceTrebleDb
+        ..loudness_db = request.preferenceLoudnessDb
+        ..confidence = request.preferenceConfidence
+        ..observations = request.preferenceObservations;
+      _check(_bindings.dsp_autonomous_intelligence_decide(
+          _handle, nativeRequest, nativeDecision));
+      return _readAutonomousIntelligenceDecision(nativeDecision.ref);
+    } finally {
+      calloc.free(nativeRequest);
+      calloc.free(nativeDecision);
+    }
+  }
+
+  /// Compute and publish a unified decision to the existing live engine
+  /// controls. Run on a host/control thread, never from the render callback.
+  /// Manual EQ is not touched.
+  AutonomousIntelligenceDecision decideAndApplyAutonomousIntelligence(
+      DspEngine engine, AutonomousIntelligenceRequest request) {
+    _ensure();
+    engine._ensure();
+    if (request.customPriority.length != 3 ||
+        request.requestedHeadroomDb.length != 4 ||
+        request.headroomWeights.length != 4) {
+      throw ArgumentError('Autonomous intelligence requires 3 EQ priorities and 4 headroom demands/weights');
+    }
+    final nativeRequest = calloc<DspAutonomousIntelligenceRequestNative>();
+    final nativeDecision = calloc<DspAutonomousIntelligenceDecisionNative>();
+    try {
+      final device = nativeRequest.ref.device;
+      device
+        ..kind = request.device.kind.index
+        ..classification_confidence = request.device.classificationConfidence
+        ..max_bass_enhancement_db = request.device.maxBassEnhancementDb
+        ..max_total_adaptive_boost_db = request.device.maxTotalAdaptiveBoostDb
+        ..bass_protection_start_hz = request.device.bassProtectionStartHz
+        ..route_identity = request.device.routeIdentity;
+      final calibration = request.calibration;
+      if (calibration != null) {
+        if (calibration.correctionDb.length != 8) {
+          throw ArgumentError.value(calibration.correctionDb.length,
+              'calibration.correctionDb', 'Exactly eight values are required');
+        }
+        for (var i = 0; i < 8; i++) {
+          nativeRequest.ref.calibration.correction_db[i] =
+              calibration.correctionDb[i];
+        }
+        nativeRequest.ref.calibration
+          ..confidence = calibration.confidence
+          ..measurement_count = calibration.measurementCount
+          ..route_identity = calibration.routeIdentity
+          ..valid = 1;
+      }
+      nativeRequest.ref
+        ..route_identity = request.routeIdentity
+        ..eq_mode = request.eqMode.index
+        ..available_headroom_db = request.availableHeadroomDb
+        ..required_peak_reduction_db = request.requiredPeakReductionDb
+        ..safety_margin_db = request.safetyMarginDb
+        ..virtual_bass_requested_amount = request.virtualBassRequestedAmount
+        ..output_low_frequency_capability = request.outputLowFrequencyCapability
+        ..adaptive_eq_enabled = request.adaptiveEqEnabled ? 1 : 0
+        ..virtual_bass_enabled = request.virtualBassEnabled ? 1 : 0
+        ..enable_auto_bass = request.enableAutoBass ? 1 : 0
+        ..enable_auto_preamp = request.enableAutoPreamp ? 1 : 0
+        ..enable_auto_gain = request.enableAutoGain ? 1 : 0;
+      for (var i = 0; i < 3; i++) {
+        nativeRequest.ref.custom_priority[i] = request.customPriority[i];
+      }
+      for (var i = 0; i < 4; i++) {
+        nativeRequest.ref.requested_headroom_db[i] =
+            request.requestedHeadroomDb[i];
+        nativeRequest.ref.headroom_weight[i] = request.headroomWeights[i];
+      }
+      nativeRequest.ref.listener_preferences
+        ..bass_db = request.preferenceBassDb
+        ..mids_db = request.preferenceMidsDb
+        ..treble_db = request.preferenceTrebleDb
+        ..loudness_db = request.preferenceLoudnessDb
+        ..confidence = request.preferenceConfidence
+        ..observations = request.preferenceObservations;
+      _check(_bindings.dsp_autonomous_intelligence_decide(
+          _handle, nativeRequest, nativeDecision));
+      if (nativeDecision.ref.valid == 0) {
+        return _readAutonomousIntelligenceDecision(nativeDecision.ref);
+      }
+      _check(_bindings.dsp_apply_autonomous_intelligence_decision(
+          engine._handle, nativeDecision));
+      return _readAutonomousIntelligenceDecision(nativeDecision.ref);
+    } finally {
+      calloc.free(nativeRequest);
+      calloc.free(nativeDecision);
+    }
+  }
+
+  AutonomousIntelligenceDecision _readAutonomousIntelligenceDecision(
+      DspAutonomousIntelligenceDecisionNative native) {
+    final plan = native.adaptive_eq;
+    final count = plan.band_count.clamp(0, 31).toInt();
+    return AutonomousIntelligenceDecision(
+      valid: native.valid != 0,
+      status: native.status,
+      routeIdentity: native.route_identity,
+      adaptiveEq: AdaptiveEqPlan(
+        centerHz: List<double>.generate(count, (i) => plan.center_hz[i]),
+        gainDb: List<double>.generate(count, (i) => plan.gain_db[i]),
+        confidence: plan.confidence,
+        positiveGainSumDb: plan.positive_gain_sum_db,
+        availableBoostBudgetDb: plan.available_boost_budget_db,
+        status: plan.status,
+        valid: plan.valid != 0,
+      ),
+      bassValid: native.bass_valid != 0,
+      bassTargetBoostDb: native.bass_target_boost_db,
+      bassConfidence: native.bass_confidence,
+      bassReasons: native.bass_reasons,
+      bassStrategy: native.bass_strategy,
+      grantedHeadroomDb:
+          List<double>.generate(4, (i) => native.granted_headroom_db[i]),
+      totalAvailableHeadroomDb: native.total_available_headroom_db,
+      reservedPeakReductionDb: native.reserved_peak_reduction_db,
+      reservedSafetyMarginDb: native.reserved_safety_margin_db,
+      remainingHeadroomDb: native.remaining_headroom_db,
+      virtualBassEnabled: native.virtual_bass_enabled != 0,
+      virtualBassAmount: native.virtual_bass_amount,
+      virtualBassConfidence: native.virtual_bass_confidence,
+      virtualBassReason: native.virtual_bass_reason,
+      virtualBassReservedHeadroomDb: native.virtual_bass_reserved_headroom_db,
+      adaptiveEqEnabled: native.adaptive_eq_enabled != 0,
+      enableAutoBass: native.enable_auto_bass != 0,
+      enableAutoPreamp: native.enable_auto_preamp != 0,
+      enableAutoGain: native.enable_auto_gain != 0,
+    );
+  }
 
   /// Build a host-reviewable adaptive EQ proposal from this completed scan.
   /// This does not apply or enable EQ; the host must explicitly approve and

@@ -951,6 +951,42 @@ class AutonomousIntelligenceRequest {
     this.modelBassCharacterAccepted = false,
     this.modelBassCharacterConfidence = 0,
   });
+
+  /// Copy this request with the assessment from the same completed scan.
+  /// Abstentions deliberately pass no accepted model evidence.
+  AutonomousIntelligenceRequest withBassCharacterAssessment(
+      BassCharacterScanAssessment assessment) {
+    final accepted = assessment.model.valid && assessment.model.accepted;
+    return AutonomousIntelligenceRequest(
+      device: device,
+      routeIdentity: routeIdentity,
+      calibration: calibration,
+      eqMode: eqMode,
+      customPriority: customPriority,
+      requestedHeadroomDb: requestedHeadroomDb,
+      headroomWeights: headroomWeights,
+      availableHeadroomDb: availableHeadroomDb,
+      requiredPeakReductionDb: requiredPeakReductionDb,
+      safetyMarginDb: safetyMarginDb,
+      virtualBassRequestedAmount: virtualBassRequestedAmount,
+      outputLowFrequencyCapability: outputLowFrequencyCapability,
+      preferenceBassDb: preferenceBassDb,
+      preferenceMidsDb: preferenceMidsDb,
+      preferenceTrebleDb: preferenceTrebleDb,
+      preferenceLoudnessDb: preferenceLoudnessDb,
+      preferenceConfidence: preferenceConfidence,
+      preferenceObservations: preferenceObservations,
+      adaptiveEqEnabled: adaptiveEqEnabled,
+      virtualBassEnabled: virtualBassEnabled,
+      enableAutoBass: enableAutoBass,
+      enableAutoPreamp: enableAutoPreamp,
+      enableAutoGain: enableAutoGain,
+      modelBassCharacter: accepted ? assessment.model.character : null,
+      modelBassCharacterAccepted: accepted,
+      modelBassCharacterConfidence: assessment.model.confidence,
+    );
+  }
+
 }
 
 /// Combined decision returned by Psychic. Headroom grants are ordered:

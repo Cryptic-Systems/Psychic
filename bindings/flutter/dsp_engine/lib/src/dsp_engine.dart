@@ -1461,6 +1461,7 @@ class DspTrackScanSession {
       valid: native.valid != 0,
       status: native.status,
       routeIdentity: native.route_identity,
+      trackGeneration: native.track_generation,
       adaptiveEq: AdaptiveEqPlan(
         centerHz: List<double>.generate(count, (i) => plan.center_hz[i]),
         gainDb: List<double>.generate(count, (i) => plan.gain_db[i]),

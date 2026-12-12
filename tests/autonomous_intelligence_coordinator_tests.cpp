@@ -140,7 +140,8 @@ int main() {
     auto invalid_model_evidence = AutonomousIntelligenceCoordinator::decide(r);
     assert(!invalid_model_evidence.valid &&
            (invalid_model_evidence.status & kAutonomousIntelligenceInvalidInput));
-\n    r = valid_request(); r.listener_preferences.bass_db =
+
+    r = valid_request(); r.listener_preferences.bass_db =
         std::numeric_limits<float>::quiet_NaN();
     auto invalid = AutonomousIntelligenceCoordinator::decide(r);
     assert(!invalid.valid && (invalid.status & kAutonomousIntelligenceInvalidInput));

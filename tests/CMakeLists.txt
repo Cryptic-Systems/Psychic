@@ -349,3 +349,13 @@ else()
     target_compile_options(track_section_transition_detector_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME track_section_transition_detector_tests COMMAND track_section_transition_detector_tests)
+
+# Versioned offline content features for deterministic model training/inference.
+add_executable(track_content_features_tests track_content_features_tests.cpp)
+target_include_directories(track_content_features_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(track_content_features_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(track_content_features_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME track_content_features_tests COMMAND track_content_features_tests)

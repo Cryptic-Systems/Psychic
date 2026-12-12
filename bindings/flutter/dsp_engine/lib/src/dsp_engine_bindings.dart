@@ -258,6 +258,14 @@ class DspEngineBindings {
           int Function(Pointer<DspOutputRouteEvidenceNative>,
               Pointer<DspOutputRouteProfileNative>)>('dsp_classify_output_route');
 
+  late final int Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>,
+      Pointer<Uint32>, Pointer<Float>) dsp_track_scan_extract_content_features =
+      _lib.lookupFunction<
+          Int32 Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>,
+              Pointer<Uint32>, Pointer<Float>),
+          int Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>,
+              Pointer<Uint32>, Pointer<Float>)>(
+          'dsp_track_scan_extract_content_features');
   late final int Function(Pointer<DspBassCharacterModelNative>, Pointer<Float>,
       Pointer<DspBassCharacterModelDecisionNative>) dsp_bass_character_model_predict =
       _lib.lookupFunction<

@@ -1040,12 +1040,10 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
      * The post-EQ peak meter and limiter still observe the resulting signal.
      */
 #ifdef DSP_USE_DOUBLE
-    if (eng->adaptive_eq.is_enabled()) {
-        for (int c = 0; c < ch; ++c) eng->eq_ptrs[c] = eng->temp[c];
-        eng->adaptive_eq.process(eng->eq_ptrs, frames);
-    }
+    for (int c = 0; c < ch; ++c) eng->eq_ptrs[c] = eng->temp[c];
+    eng->adaptive_eq.process(eng->eq_ptrs, frames);
 #else
-    if (eng->adaptive_eq.is_enabled()) {
+    {
         static thread_local double adaptive_dbuf[kMaxChannels][kMaxBlock];
         double* adaptive_ptrs[kMaxChannels];
         for (int c = 0; c < ch; ++c) {

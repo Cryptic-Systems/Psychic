@@ -149,3 +149,17 @@ jobs:
           # keep analyzer warnings visible without treating legacy style notices
           # as compilation failures.
           exit 0
+
+  validate-model-dataset-contract:
+    name: Validate model dataset contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate dataset tooling tests
+        run: |
+          python -m unittest discover -s tests -p 'test_training_dataset_validator.py' -v

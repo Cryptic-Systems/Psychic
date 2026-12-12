@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.7.0] — Adaptive EQ control API
+### Added
+- Validated native API to atomically apply a complete 31-band adaptive EQ plan and enable the independent adaptive processing bank.
+- Flutter FFI wrapper for automatic host orchestration of validated adaptive EQ plans.
+- Regression coverage for audible adaptive-layer application and rejection of invalid plans without disturbing the active state.
+
+### Compatibility
+- Additive C ABI change; existing manual EQ and adaptive EQ control APIs remain available.
+
+
 ## [Unreleased] — Adaptive Audio Control Engine
 ### Added
 - Conservative host-side adapter from completed track scans to the existing bass-energy / crest playback hints, with fail-closed validation and no fabricated true-peak or safe-bass data

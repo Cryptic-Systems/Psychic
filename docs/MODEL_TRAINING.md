@@ -183,3 +183,21 @@ review, and a held-out evaluation that is large enough to estimate errors.
 The existing trainer's minimum of five is retained for synthetic unit tests
 only; the manual workflow raises the default to 25 to discourage premature
 runs.
+
+
+## Dataset readiness gates
+
+The validator reports annotation-confidence coverage and exact duplicate audio
+digests in its JSON summary. Exact SHA-256 matches across distinct record IDs
+are rejected: byte-identical audio must not silently count as independent
+training examples. This is exact duplicate detection only; it does not detect
+transcoded or acoustically similar recordings. Related masters, edits, and
+artist/album families still need stable opaque `split_group_id` values and
+human curation.
+
+The training workflow requires every annotation to have confidence >= 0.75.
+The validator can be run more permissively for exploratory review, using
+`--min-label-confidence` and `--max-low-confidence-fraction`; its default
+settings report quality without imposing a confidence gate. Confidence is an
+annotator evidence rating, not a calibrated probability. Low-confidence
+examples should be reviewed or adjudicated rather than silently discarded.

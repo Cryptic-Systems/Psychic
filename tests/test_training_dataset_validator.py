@@ -16,7 +16,7 @@ def record(record_id, group, split, label="deep_sub_dominant"):
         "labels": {"bass_character": label},
         "provenance": {
             "source": "licensed-test-fixture",
-            "license": "fixture-only",
+            "license": "CC0-1.0",
             "attribution": "synthetic unit-test record",
             "labeler": "test",
             "label_confidence": 1.0,
@@ -51,6 +51,20 @@ class DatasetValidatorTests(unittest.TestCase):
             record("r2", "same-track", "test"),
         ])
         self.assertTrue(any("leaks across" in error for error in errors))
+
+    def test_split_group_prevents_artist_or_album_leakage(self):
+        first = record("r1", "track-a", "train")
+        second = record("r2", "track-b", "test")
+        first["split_group_id"] = "same-artist-album"
+        second["split_group_id"] = "same-artist-album"
+        errors, _ = self.validate_rows([first, second])
+        self.assertTrue(any("split group" in error and "leaks across" in error for error in errors))
+
+    def test_rejects_unapproved_training_license(self):
+        row = record("r1", "track-a", "train")
+        row["provenance"]["license"] = "CC-BY-NC-4.0"
+        errors, _ = self.validate_rows([row])
+        self.assertTrue(any("not approved for training" in error for error in errors))
 
     def test_rejects_wrong_feature_schema_and_nonfinite_values(self):
         row = record("r1", "track-a", "train")

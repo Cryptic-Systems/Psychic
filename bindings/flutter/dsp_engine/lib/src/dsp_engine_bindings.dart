@@ -15,6 +15,24 @@ final class DspConfigNative extends Struct {
   @Float() external double limiter_release_ms;
 }
 
+final class DspOutputRouteEvidenceNative extends Struct {
+  @Uint32() external int host_form_factor;
+  @Uint32() external int transport;
+  @Uint32() external int usage;
+  @Int32() external int output_is_sink;
+  @Int32() external int has_media_capability;
+  @Uint64() external int route_identity;
+}
+
+final class DspOutputRouteProfileNative extends Struct {
+  @Uint32() external int kind;
+  @Float() external double classification_confidence;
+  @Float() external double max_bass_enhancement_db;
+  @Float() external double max_total_adaptive_boost_db;
+  @Float() external double bass_protection_start_hz;
+  @Uint64() external int route_identity;
+}
+
 final class DspEqBandNative extends Struct {
   @Float() external double freq_hz;
   @Float() external double gain_db;
@@ -164,6 +182,13 @@ class DspEngineBindings {
 
   late final Pointer<Utf8> Function() dsp_version =
       _lib.lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>('dsp_version');
+  late final int Function(Pointer<DspOutputRouteEvidenceNative>,
+      Pointer<DspOutputRouteProfileNative>) dsp_classify_output_route =
+      _lib.lookupFunction<
+          Int32 Function(Pointer<DspOutputRouteEvidenceNative>,
+              Pointer<DspOutputRouteProfileNative>),
+          int Function(Pointer<DspOutputRouteEvidenceNative>,
+              Pointer<DspOutputRouteProfileNative>)>('dsp_classify_output_route');
   late final Pointer<Void> Function(Pointer<DspConfigNative>) dsp_create =
       _lib.lookupFunction<Pointer<Void> Function(Pointer<DspConfigNative>),
           Pointer<Void> Function(Pointer<DspConfigNative>)>('dsp_create');

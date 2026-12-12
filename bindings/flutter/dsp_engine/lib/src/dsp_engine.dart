@@ -919,6 +919,9 @@ class AutonomousIntelligenceRequest {
   final bool enableAutoBass;
   final bool enableAutoPreamp;
   final bool enableAutoGain;
+  final BassCharacterModelClass? modelBassCharacter;
+  final bool modelBassCharacterAccepted;
+  final double modelBassCharacterConfidence;
 
   const AutonomousIntelligenceRequest({
     required this.device,
@@ -944,6 +947,9 @@ class AutonomousIntelligenceRequest {
     this.enableAutoBass = true,
     this.enableAutoPreamp = false,
     this.enableAutoGain = false,
+    this.modelBassCharacter,
+    this.modelBassCharacterAccepted = false,
+    this.modelBassCharacterConfidence = 0,
   });
 }
 
@@ -1285,6 +1291,10 @@ class DspTrackScanSession {
         ..enable_auto_bass = request.enableAutoBass ? 1 : 0
         ..enable_auto_preamp = request.enableAutoPreamp ? 1 : 0
         ..enable_auto_gain = request.enableAutoGain ? 1 : 0;
+        ..model_bass_character_valid = request.modelBassCharacter == null ? 0 : 1
+        ..model_bass_character_accepted = request.modelBassCharacterAccepted ? 1 : 0
+        ..model_bass_character = request.modelBassCharacter?.index ?? 0
+        ..model_bass_character_confidence = request.modelBassCharacterConfidence;
       for (var i = 0; i < 3; i++) {
         nativeRequest.ref.custom_priority[i] = request.customPriority[i];
       }

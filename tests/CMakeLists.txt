@@ -359,3 +359,13 @@ else()
     target_compile_options(track_content_features_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME track_content_features_tests COMMAND track_content_features_tests)
+
+# Evidence-limited whole-track bass spectral/dynamic character classification.
+add_executable(bass_character_intelligence_tests bass_character_intelligence_tests.cpp)
+target_include_directories(bass_character_intelligence_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(bass_character_intelligence_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(bass_character_intelligence_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME bass_character_intelligence_tests COMMAND bass_character_intelligence_tests)

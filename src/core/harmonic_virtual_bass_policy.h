@@ -45,7 +45,9 @@ public:
             return out;
         }
         if (device.kind == OutputDeviceKind::Unknown ||
-            device.classification_confidence < 0.80f) {
+            !std::isfinite(device.classification_confidence) ||
+            device.classification_confidence < 0.80f ||
+            device.classification_confidence > 1.f) {
             out.reason = HarmonicVirtualBassReason::UnknownDevice;
             return out;
         }
@@ -64,7 +66,8 @@ public:
             out.reason = HarmonicVirtualBassReason::InsufficientTrackData;
             return out;
         }
-        if (!std::isfinite(bass.confidence) || bass.confidence < 0.75f) {
+        if (!std::isfinite(bass.confidence) || bass.confidence < 0.75f ||
+            bass.confidence > 1.f) {
             out.reason = HarmonicVirtualBassReason::LowConfidence;
             return out;
         }

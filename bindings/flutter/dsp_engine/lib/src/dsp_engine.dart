@@ -1454,6 +1454,205 @@ class DspAdaptiveEqDeckCoordinator {
   }
 }
 
+
+/// Owns the complete unified-intelligence lifecycle for simultaneous decks.
+///
+/// Each active/incoming deck owns a distinct engine and scan. Decoded PCM is
+/// supplied off the render callback; finalization, re-planning, and engine
+/// publication are host/control-thread operations. Generations and route
+/// identities prevent a late scan from publishing onto a replacement track.
+class DspAutonomousIntelligenceDeckCoordinator {
+  DspAutonomousIntelligenceDeckCoordinator({int routeIdentity = 0})
+      : _routeIdentity = routeIdentity;
+
+  int _routeIdentity;
+  int _generation = 0;
+  bool _disposed = false;
+  final Map<String, _AutonomousIntelligenceDeckWork> _decks = {};
+
+  int get routeIdentity => _routeIdentity;
+
+  int beginTrack(
+    String deckId,
+    DspEngine engine,
+    AutonomousIntelligenceRequest request, {
+    double expectedDurationSeconds = 0,
+    DynamicLibrary? lib,
+  }) {
+    _ensure();
+    if (deckId.isEmpty) throw ArgumentError.value(deckId, 'deckId');
+    _validateRequestRoute(request);
+    for (final entry in _decks.entries) {
+      if (entry.key != deckId && identical(entry.value.engine, engine)) {
+        throw ArgumentError('Each simultaneous deck must own a distinct DspEngine');
+      }
+    }
+    _invalidateDeck(deckId);
+    // Clear the previous track's complete autonomous state before scanning.
+    // This is control-thread work and does not touch the manual EQ bank.
+    engine.resetAutonomousIntelligenceControls();
+    final scan = DspTrackScanSession.create(lib: lib);
+    try {
+      scan.begin(expectedDurationSeconds: expectedDurationSeconds);
+    } catch (_) {
+      scan.dispose();
+      rethrow;
+    }
+    final token = ++_generation;
+    _decks[deckId] = _AutonomousIntelligenceDeckWork(
+      engine: engine,
+      scan: scan,
+      generation: token,
+      routeIdentity: _routeIdentity,
+      request: request,
+    );
+    return token;
+  }
+
+  void addAudioBlock(
+    String deckId,
+    Float32List interleaved, {
+    required int frames,
+    required int channels,
+    required double sampleRate,
+  }) {
+    final work = _workFor(deckId);
+    if (work.completed) throw StateError('Deck scan is already completed');
+    work.scan.addAudioBlock(interleaved,
+        frames: frames, channels: channels, sampleRate: sampleRate);
+  }
+
+  /// Returns null when the token/route is stale. A valid completed scan is
+  /// converted into and publishes one unified decision for this deck.
+  AutonomousIntelligenceDecision? finalizeAndApply(
+      String deckId, int generation) {
+    final work = _decks[deckId];
+    if (work == null || work.generation != generation ||
+        work.routeIdentity != _routeIdentity) {
+      return null;
+    }
+    if (work.completed) throw StateError('Deck scan already finalized');
+    work.scan.finalize();
+    final snapshot = work.scan.snapshot;
+    if (snapshot.state != TrackScanState.completed || !snapshot.reportReady) {
+      throw StateError('Track scan did not produce a completed report');
+    }
+    if (work.request.routeIdentity != _routeIdentity ||
+        work.request.device.routeIdentity != _routeIdentity) {
+      return null;
+    }
+    final decision = work.scan.decideAndApplyAutonomousIntelligence(
+        work.engine, work.request);
+    if (!decision.valid || decision.routeIdentity != _routeIdentity) {
+      throw StateError('Autonomous intelligence returned an invalid or stale decision');
+    }
+    work.completed = true;
+    return decision;
+  }
+
+  /// Recompute and apply from the retained completed scan after preferences,
+  /// mode, calibration, device profile, or headroom inputs change.
+  AutonomousIntelligenceDecision reapply(
+      String deckId, AutonomousIntelligenceRequest request) {
+    final work = _workFor(deckId);
+    if (!work.completed) throw StateError('Deck scan is not completed');
+    _validateRequestRoute(request);
+    final decision = work.scan.decideAndApplyAutonomousIntelligence(
+        work.engine, request);
+    if (!decision.valid || decision.routeIdentity != _routeIdentity) {
+      throw StateError('Autonomous intelligence returned an invalid or stale decision');
+    }
+    work.request = request;
+    return decision;
+  }
+
+  /// Route changes invalidate all scan generations and clear every engine's
+  /// Psychic-owned automatic controls. Manual EQ and user controls survive.
+  void updateRoute(int nextRouteIdentity) {
+    _ensure();
+    if (nextRouteIdentity == _routeIdentity) return;
+    _routeIdentity = nextRouteIdentity;
+    for (final work in _decks.values) {
+      if (!work.completed) {
+        try { work.scan.cancel(); } catch (_) {}
+      }
+      work.engine.resetAutonomousIntelligenceControls();
+      work.scan.dispose();
+    }
+    _decks.clear();
+  }
+
+  void cancelTrack(String deckId) {
+    final work = _decks.remove(deckId);
+    if (work == null) return;
+    if (!work.completed) {
+      try { work.scan.cancel(); } catch (_) {}
+    }
+    work.engine.resetAutonomousIntelligenceControls();
+    work.scan.dispose();
+  }
+
+  TrackScanSnapshot snapshot(String deckId) => _workFor(deckId).scan.snapshot;
+
+  void dispose() {
+    if (_disposed) return;
+    for (final deckId in _decks.keys.toList()) {
+      cancelTrack(deckId);
+    }
+    _disposed = true;
+  }
+
+  void _validateRequestRoute(AutonomousIntelligenceRequest request) {
+    if (request.routeIdentity != _routeIdentity ||
+        request.device.routeIdentity != _routeIdentity) {
+      throw ArgumentError('Request and device profile must match the current route identity');
+    }
+  }
+
+  _AutonomousIntelligenceDeckWork _workFor(String deckId) {
+    _ensure();
+    final work = _decks[deckId];
+    if (work == null) throw StateError('No active scan for deck "$deckId"');
+    if (work.routeIdentity != _routeIdentity) {
+      throw StateError('Deck scan belongs to a stale output route');
+    }
+    return work;
+  }
+
+  void _invalidateDeck(String deckId) {
+    final previous = _decks.remove(deckId);
+    if (previous == null) return;
+    if (!previous.completed) {
+      try { previous.scan.cancel(); } catch (_) {}
+    }
+    previous.engine.resetAutonomousIntelligenceControls();
+    previous.scan.dispose();
+  }
+
+  void _ensure() {
+    if (_disposed) {
+      throw StateError('DspAutonomousIntelligenceDeckCoordinator disposed');
+    }
+  }
+}
+
+class _AutonomousIntelligenceDeckWork {
+  _AutonomousIntelligenceDeckWork({
+    required this.engine,
+    required this.scan,
+    required this.generation,
+    required this.routeIdentity,
+    required this.request,
+  });
+
+  final DspEngine engine;
+  final DspTrackScanSession scan;
+  final int generation;
+  final int routeIdentity;
+  AutonomousIntelligenceRequest request;
+  bool completed = false;
+}
+
 class _AdaptiveEqDeckWork {
   _AdaptiveEqDeckWork({
     required this.engine,

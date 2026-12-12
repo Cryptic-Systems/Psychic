@@ -23,6 +23,7 @@ BASS_CHARACTER_LABELS = {
     "broad_or_balanced",
 }
 SPLITS = {"train", "validation", "test"}
+ALLOWED_LICENSES = {"CC0-1.0", "CC-BY-4.0"}
 REQUIRED_PROVENANCE = ("source", "license", "attribution", "labeler")
 
 
@@ -64,16 +65,19 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
 
         if not isinstance(group_id, str) or not group_id.strip():
             errors.append(f"{prefix}: track_group_id must be a non-empty opaque string")
+        split_group_id = row.get("split_group_id", group_id)
+        if not isinstance(split_group_id, str) or not split_group_id.strip():
+            errors.append(f"{prefix}: split_group_id must be a non-empty opaque string")
         split = row.get("split")
         if not isinstance(split, str) or split not in SPLITS:
             errors.append(f"{prefix}: split must be one of {sorted(SPLITS)}")
-        elif isinstance(group_id, str) and group_id:
-            prior = group_splits.setdefault(group_id, split)
+        elif isinstance(split_group_id, str) and split_group_id:
+            prior = group_splits.setdefault(split_group_id, split)
             if prior != split:
                 errors.append(
-                    f"{prefix}: track group {group_id!r} leaks across {prior!r} and {split!r}"
+                    f"{prefix}: split group {split_group_id!r} leaks across {prior!r} and {split!r}"
                 )
-            groups_by_split[split].add(group_id)
+            groups_by_split[split].add(split_group_id)
             split_counts[split] += 1
 
         version = row.get("feature_schema_version")
@@ -115,6 +119,15 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
                 value = provenance.get(key)
                 if not isinstance(value, str) or not value.strip():
                     errors.append(f"{prefix}: provenance.{key} must be a non-empty string")
+            license_id = provenance.get("license")
+            if isinstance(license_id, str) and license_id not in ALLOWED_LICENSES:
+                errors.append(f"{prefix}: provenance.license {license_id!r} is not approved for training")
+            audio_digest = provenance.get("audio_sha256")
+            if audio_digest is not None and (
+                not isinstance(audio_digest, str) or len(audio_digest) != 64
+                or any(ch not in "0123456789abcdefABCDEF" for ch in audio_digest)
+            ):
+                errors.append(f"{prefix}: provenance.audio_sha256 must be a 64-character hex digest")
             confidence = provenance.get("label_confidence")
             if (
                 isinstance(confidence, bool)
@@ -135,7 +148,8 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
 
     summary = {
         "records": len(records),
-        "track_groups": len(group_splits),
+        "track_groups": len({row.get("track_group_id") for row in records if isinstance(row.get("track_group_id"), str)}),
+        "split_groups": len(group_splits),
         "records_by_split": dict(sorted(split_counts.items())),
         "bass_character_labels": dict(sorted(label_counts.items())),
         "feature_schema_version": FEATURE_SCHEMA_VERSION,

@@ -122,6 +122,21 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
                 if isinstance(split, str) and split in SPLITS:
                     labels_by_split[split][bass] += 1
 
+        heuristic = row.get("heuristic")
+        if heuristic is not None:
+            if not isinstance(heuristic, dict):
+                errors.append(f"{prefix}: heuristic must be an object when present")
+            else:
+                heuristic_label = heuristic.get("label")
+                heuristic_confidence = heuristic.get("confidence")
+                if not isinstance(heuristic_label, str) or heuristic_label not in BASS_CHARACTER_LABELS:
+                    errors.append(f"{prefix}: heuristic.label must be a known bass-character label")
+                if (isinstance(heuristic_confidence, bool)
+                    or not isinstance(heuristic_confidence, (int, float))
+                    or not math.isfinite(heuristic_confidence)
+                    or not 0.0 <= heuristic_confidence <= 1.0):
+                    errors.append(f"{prefix}: heuristic.confidence must be finite and within [0, 1]")
+
         provenance = row.get("provenance")
         if not isinstance(provenance, dict):
             errors.append(f"{prefix}: provenance must be an object")

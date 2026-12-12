@@ -84,6 +84,71 @@ struct OutputDeviceProfile {
 
 class OutputDeviceIntelligence {
 public:
+    // Convert platform route metadata into the portable policy model. Product
+    // names are intentionally excluded: Bluetooth transport alone is never
+    // evidence that a route is a car system.
+    static OutputDeviceProfile classify_route(
+        const OutputRouteEvidence& evidence) noexcept {
+        OutputDeviceRequest request{};
+        if (!evidence.output_is_sink || !evidence.has_media_capability)
+            return resolve(request);
+
+        OutputDeviceKind kind = OutputDeviceKind::Unknown;
+        float confidence = 0.f;
+
+        if (evidence.usage == RouteUsage::ExplicitCarAudio) {
+            kind = OutputDeviceKind::CarAudio;
+            confidence = 0.98f;
+        } else if (evidence.usage == RouteUsage::Communications) {
+            // Communication routes can be earpieces/headsets; do not infer
+            // a media speaker profile from them.
+            return resolve(request);
+        } else {
+            switch (evidence.transport) {
+            case RouteTransport::BuiltIn:
+                switch (evidence.host) {
+                case HostFormFactor::Phone:
+                    kind = OutputDeviceKind::PhoneSpeaker;
+                    confidence = 0.99f;
+                    break;
+                case HostFormFactor::Tablet:
+                    kind = OutputDeviceKind::TabletSpeaker;
+                    confidence = 0.98f;
+                    break;
+                case HostFormFactor::Laptop:
+                case HostFormFactor::Desktop:
+                    kind = OutputDeviceKind::LaptopSpeaker;
+                    confidence = 0.95f;
+                    break;
+                case HostFormFactor::Unknown:
+                default:
+                    return resolve(request);
+                }
+                break;
+            case RouteTransport::Wired:
+                kind = OutputDeviceKind::WiredHeadphones;
+                confidence = 0.98f;
+                break;
+            case RouteTransport::Bluetooth:
+                kind = OutputDeviceKind::BluetoothHeadphones;
+                confidence = 0.90f;
+                break;
+            case RouteTransport::Usb:
+                kind = OutputDeviceKind::UsbDac;
+                confidence = 0.95f;
+                break;
+            case RouteTransport::Network:
+            case RouteTransport::Unknown:
+            default:
+                return resolve(request);
+            }
+        }
+
+        request.detected_kind = kind;
+        request.detection_confidence = confidence;
+        return resolve(request);
+    }
+
     static OutputDeviceProfile resolve(
         const OutputDeviceRequest& request) noexcept {
         const bool manual = request.has_manual_override &&

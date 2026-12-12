@@ -347,7 +347,9 @@ public:
             (target_cut_db - predictive_bass_cut_db_);
         predictive_bass_cut_db_ = std::max(0.f, std::min(
             kPredictiveBassMaxCutDb, predictive_bass_cut_db_));
-        return std::max(0.f, requested_db - predictive_bass_cut_db_);
+        return requested_db <= 0.f
+            ? requested_db
+            : std::max(0.f, requested_db - predictive_bass_cut_db_);
     }
 
     /*

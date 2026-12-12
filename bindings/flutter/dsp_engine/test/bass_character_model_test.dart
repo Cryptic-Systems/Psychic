@@ -48,4 +48,38 @@ void main() {
     expect(() => BassCharacterModelPayload.fromArtifactJson(badThreshold),
         throwsFormatException);
   });
+  test('binds accepted model assessment to its originating track generation', () {
+    const base = AutonomousIntelligenceRequest(
+      device: OutputRouteProfile(
+        kind: OutputDeviceKind.phoneSpeaker,
+        classificationConfidence: 1,
+        maxBassEnhancementDb: 3,
+        maxTotalAdaptiveBoostDb: 4,
+        bassProtectionStartHz: 120,
+        routeIdentity: 42,
+      ),
+      routeIdentity: 42,
+      trackGeneration: 42,
+    );
+    const accepted = BassCharacterScanAssessment(
+      model: BassCharacterModelPrediction(
+        valid: true,
+        accepted: true,
+        character: BassCharacterModelClass.transientWeighted,
+        confidence: 0.91,
+      ),
+      heuristicCharacter: BassCharacterModelClass.broadOrBalanced,
+      heuristicConfidence: 0.8,
+      effectiveCharacter: BassCharacterModelClass.transientWeighted,
+      effectiveConfidence: 0.91,
+      features: [],
+      trackGeneration: 42,
+    );
+    final forwarded = base.withBassCharacterAssessment(accepted);
+    expect(forwarded.modelBassCharacter, BassCharacterModelClass.transientWeighted);
+    expect(forwarded.modelBassCharacterAccepted, isTrue);
+    expect(forwarded.trackGeneration, 42);
+    expect(forwarded.modelAssessmentGeneration, 42);
+  });
+
 }

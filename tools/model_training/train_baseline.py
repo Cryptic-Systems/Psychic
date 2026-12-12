@@ -114,6 +114,14 @@ def load_rows(path: Path) -> list[dict]:
     return rows
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def train(dataset: Path, output: Path, epochs: int = 500,
           learning_rate: float = 0.25, l2: float = 0.001,
           min_train_per_class: int = 5) -> dict:

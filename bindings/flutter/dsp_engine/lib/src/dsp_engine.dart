@@ -5,6 +5,50 @@ import 'package:ffi/ffi.dart';
 import 'dsp_engine_bindings.dart';
 import 'dsp_exception.dart';
 
+
+/// Stable class IDs used by the schema-v2 bass-character model artifact.
+enum BassCharacterModelClass {
+  indeterminate,
+  deepSubDominant,
+  upperBassDominant,
+  transientWeighted,
+  broadOrBalanced,
+}
+
+/// Host-loaded model payload. JSON parsing and artifact signature/hash checks
+/// remain host responsibilities; this value is copied into a fixed-size ABI.
+class BassCharacterModelPayload {
+  final List<BassCharacterModelClass> classIds;
+  final List<List<double>> weights;
+  final List<double> biases;
+  final double temperature;
+  final double globalMinimumProbability;
+  final List<double> classMinimumProbabilities;
+
+  const BassCharacterModelPayload({
+    required this.classIds,
+    required this.weights,
+    required this.biases,
+    required this.temperature,
+    required this.globalMinimumProbability,
+    required this.classMinimumProbabilities,
+  });
+}
+
+class BassCharacterModelPrediction {
+  final bool valid;
+  final bool accepted;
+  final BassCharacterModelClass character;
+  final double confidence;
+
+  const BassCharacterModelPrediction({
+    required this.valid,
+    required this.accepted,
+    required this.character,
+    required this.confidence,
+  });
+}
+
 /// High-level wrapper around the Psychic C ABI.
 class DspEngine {
   DspEngine._(this._b, this._handle);
@@ -46,6 +90,86 @@ class DspEngine {
       throw DspException('dsp_create failed');
     }
     return DspEngine._(b, h);
+  }
+
+
+  /// Run schema-v2 model inference off the audio thread.
+  ///
+  /// If [accepted] is false, keep the deterministic heuristic result. The
+  /// returned raw class is diagnostic only when the model abstains.
+  BassCharacterModelPrediction predictBassCharacterModel({
+    required BassCharacterModelPayload model,
+    required List<double> features,
+  }) {
+    _ensure();
+    if (features.length != 19 || model.classIds.length < 2 ||
+        model.classIds.length > 5 ||
+        model.weights.length != model.classIds.length ||
+        model.biases.length != model.classIds.length ||
+        model.classMinimumProbabilities.length != model.classIds.length) {
+      throw ArgumentError('Invalid bass model or feature dimensions');
+    }
+    if (model.classIds.toSet().length != model.classIds.length ||
+        !model.temperature.isFinite || model.temperature < 0.5 ||
+        model.temperature > 3.0 ||
+        !model.globalMinimumProbability.isFinite ||
+        model.globalMinimumProbability < 0 ||
+        model.globalMinimumProbability > 1.00001) {
+      throw ArgumentError('Invalid bass model metadata');
+    }
+    for (final value in features) {
+      if (!value.isFinite || value < 0 || value > 1) {
+        throw ArgumentError.value(value, 'features', 'Features must be normalized to [0, 1]');
+      }
+    }
+    for (var i = 0; i < model.classIds.length; i++) {
+      if (model.weights[i].length != 19 ||
+          !model.biases[i].isFinite || model.biases[i].abs() > 64 ||
+          !model.classMinimumProbabilities[i].isFinite ||
+          model.classMinimumProbabilities[i] < 0 ||
+          model.classMinimumProbabilities[i] > 1.00001 ||
+          model.weights[i].any((v) => !v.isFinite || v.abs() > 64)) {
+        throw ArgumentError('Invalid bass model weights or thresholds');
+      }
+    }
+    final nativeModel = calloc<DspBassCharacterModelNative>();
+    final nativeFeatures = calloc<Float>(19);
+    final nativeDecision = calloc<DspBassCharacterModelDecisionNative>();
+    try {
+      nativeModel.ref
+        ..model_schema_version = 2
+        ..feature_schema_version = 1
+        ..feature_count = 19
+        ..class_count = model.classIds.length
+        ..temperature = model.temperature
+        ..global_minimum_probability = model.globalMinimumProbability;
+      for (var c = 0; c < model.classIds.length; c++) {
+        nativeModel.ref.class_ids[c] = model.classIds[c].index;
+        nativeModel.ref.biases[c] = model.biases[c];
+        nativeModel.ref.class_minimum_probability[c] = model.classMinimumProbabilities[c];
+        for (var k = 0; k < 19; k++) {
+          nativeModel.ref.weights[c * 19 + k] = model.weights[c][k];
+        }
+      }
+      for (var k = 0; k < 19; k++) {
+        nativeFeatures[k] = features[k];
+      }
+      _check(_b.dsp_bass_character_model_predict(nativeModel, nativeFeatures, nativeDecision));
+      final result = nativeDecision.ref;
+      if (result.character >= BassCharacterModelClass.values.length) {
+        throw StateError('Native model returned an invalid class ID');
+      }
+      return BassCharacterModelPrediction(
+        valid: result.valid != 0,
+        accepted: result.accepted != 0,
+        character: BassCharacterModelClass.values[result.character],
+        confidence: result.confidence,
+      );
+    } finally {
+      calloc.free(nativeModel);
+      calloc.free(nativeFeatures);
+      calloc.free(nativeDecision);
+    }
   }
 
   String get version {

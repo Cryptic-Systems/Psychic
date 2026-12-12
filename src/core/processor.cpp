@@ -936,6 +936,11 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
     /* Auto-bass servo (budget-capped). */
     if (eng->auto_bass_enabled) {
         float desired = eng->auto_bass_target_db;
+        const float predictive_desired = eng->adaptive_controller.apply_predictive_bass_guard(
+            desired, track_state, eng->sample_rate, frames);
+        if (predictive_desired + 1.0e-4f < desired)
+            bass_reasons |= dsp::kDecisionContentAware;
+        desired = predictive_desired;
         bass_reasons |= dsp::kDecisionActive;
         if (eng->hint_has_max_safe && desired > eng->hint_max_safe_bass_db) {
             desired = eng->hint_max_safe_bass_db;

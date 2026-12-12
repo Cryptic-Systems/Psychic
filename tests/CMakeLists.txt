@@ -408,3 +408,20 @@ else()
     target_compile_options(autonomous_intelligence_coordinator_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME autonomous_intelligence_coordinator_tests COMMAND autonomous_intelligence_coordinator_tests)
+
+# Public C ABI for unified autonomous intelligence decision and application.
+add_executable(autonomous_intelligence_c_api_tests autonomous_intelligence_c_api_tests.cpp)
+target_include_directories(autonomous_intelligence_c_api_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(autonomous_intelligence_c_api_tests PRIVATE dsp_engine)
+if(MSVC)
+    target_compile_options(autonomous_intelligence_c_api_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(autonomous_intelligence_c_api_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET autonomous_intelligence_c_api_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:autonomous_intelligence_c_api_tests>)
+endif()
+add_test(NAME autonomous_intelligence_c_api_tests COMMAND autonomous_intelligence_c_api_tests)

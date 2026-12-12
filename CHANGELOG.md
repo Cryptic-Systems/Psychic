@@ -73,6 +73,18 @@
 ### Compatibility
 - No public C ABI, Flutter package, or Resonate integration identifiers changed
 
+## Unreleased — Stage 12 baseline model training pipeline
+
+### Added
+- Deterministic standard-library multinomial logistic-regression trainer for the first bass-character model baseline
+- Train-only optimization, validation macro-F1 epoch selection, and one-time held-out test evaluation
+- Model artifact containing feature/model schema versions, label mapping, weights, biases, dataset fingerprint, per-class metrics, and confusion matrix
+- Synthetic regression tests proving deterministic training and rejecting missing evaluation classes
+
+### Notes
+- CI trains only on synthetic test fixtures. No production model is trained or claimed until an approved licensed dataset is supplied.
+- Baseline accuracy is not a deployment claim; model quality, calibration, class coverage, and cross-domain performance must be measured on real held-out tracks.
+
 ## Unreleased — Stage 11 model-training data readiness
 
 ### Added

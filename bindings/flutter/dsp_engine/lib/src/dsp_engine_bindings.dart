@@ -206,6 +206,10 @@ final class DspAutonomousIntelligenceRequestNative extends Struct {
   @Int32() external int enable_auto_bass;
   @Int32() external int enable_auto_preamp;
   @Int32() external int enable_auto_gain;
+  @Int32() external int model_bass_character_valid;
+  @Int32() external int model_bass_character_accepted;
+  @Uint32() external int model_bass_character;
+  @Float() external double model_bass_character_confidence;
 }
 
 final class DspAutonomousIntelligenceDecisionNative extends Struct {

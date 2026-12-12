@@ -16,7 +16,7 @@ def sample(record_id, group_id, split, label, level):
         "labels": {"bass_character": label},
         "provenance": {
             "source": "synthetic-unit-test",
-            "license": "test-only",
+            "license": "CC0-1.0",
             "attribution": "generated fixture",
             "labeler": "unit-test",
             "label_confidence": 1.0,

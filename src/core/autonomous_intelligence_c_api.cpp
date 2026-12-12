@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <array>
 
 namespace {
 bool valid_bool(int value) noexcept { return value == 0 || value == 1; }
@@ -236,5 +237,24 @@ extern "C" DspError dsp_apply_autonomous_intelligence_decision(
         decision->enable_auto_gain ? gain_grant : 0.f);
     if (err == DSP_OK)
         err = dsp_auto_gain_enable(engine, decision->enable_auto_gain);
+    return err;
+}
+
+
+extern "C" DspError dsp_reset_autonomous_intelligence_controls(DspEngine* engine) {
+    if (!engine) return DSP_ERR_INVALID_ARG;
+    const std::array<float, DSP_EQ_MAX_BANDS> zero_gains{};
+    DspError err = dsp_adaptive_eq_set_gains(engine, zero_gains.data(),
+        static_cast<int>(DSP_EQ_MAX_BANDS));
+    if (err == DSP_OK) err = dsp_adaptive_eq_enable(engine, 0);
+    if (err == DSP_OK) err = dsp_auto_bass_set_target_db(engine, 0.f);
+    if (err == DSP_OK) err = dsp_auto_bass_enable(engine, 0);
+    if (err == DSP_OK) err = dsp_auto_vb_set_target(engine, 0.f);
+    if (err == DSP_OK) err = dsp_auto_vb_enable(engine, 0);
+    if (err == DSP_OK) err = dsp_auto_preamp_set_target_db(engine, 0.f);
+    if (err == DSP_OK) err = dsp_auto_preamp_enable(engine, 0);
+    if (err == DSP_OK) err = dsp_auto_gain_set_max_boost_db(engine, 0.f);
+    if (err == DSP_OK) err = dsp_auto_gain_enable(engine, 0);
+    if (err == DSP_OK) err = dsp_apply_track_headroom_hint(engine, 0.f, 0.f);
     return err;
 }

@@ -91,6 +91,40 @@ int main() {
         decision.reserved_safety_margin_db + 1.0e-3f)
         return fail(8);
 
+
+    // Accepted model evidence may change the bass character only above the
+    // hard confidence floor; low confidence and abstention retain heuristic.
+    request.model_bass_character_valid = 1;
+    request.model_bass_character_accepted = 1;
+    request.model_bass_character = DSP_BASS_CHARACTER_TRANSIENT_WEIGHTED;
+    request.model_bass_character_confidence = 0.9f;
+    DspAutonomousIntelligenceDecision model_decision{};
+    if (dsp_autonomous_intelligence_decide(scan, &request, &model_decision) != DSP_OK ||
+        !model_decision.valid || !model_decision.bass_valid)
+        return fail(13);
+    request.model_bass_character_confidence = 0.59f;
+    DspAutonomousIntelligenceDecision low_confidence_model{};
+    if (dsp_autonomous_intelligence_decide(scan, &request, &low_confidence_model) != DSP_OK ||
+        !low_confidence_model.valid)
+        return fail(14);
+    request.model_bass_character_accepted = 0;
+    request.model_bass_character_confidence = 0.9f;
+    DspAutonomousIntelligenceDecision abstained_model{};
+    if (dsp_autonomous_intelligence_decide(scan, &request, &abstained_model) != DSP_OK ||
+        !abstained_model.valid)
+        return fail(15);
+    request.model_bass_character_valid = 0;
+    request.model_bass_character_accepted = 1;
+    if (dsp_autonomous_intelligence_decide(scan, &request, &model_decision) != DSP_ERR_INVALID_ARG)
+        return fail(16);
+    request.model_bass_character_accepted = 0;
+    request.model_bass_character = 99;
+    request.model_bass_character_valid = 1;
+    if (dsp_autonomous_intelligence_decide(scan, &request, &model_decision) != DSP_ERR_INVALID_ARG)
+        return fail(17);
+    request.model_bass_character_valid = 0;
+    request.model_bass_character = 0;
+
     // The decision can be applied without altering the manual EQ bank.
     DspConfig config{};
     config.sample_rate = 48000.f;

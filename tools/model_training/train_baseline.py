@@ -16,7 +16,7 @@ from pathlib import Path
 
 from tools.model_training.validate_dataset import BASS_CHARACTER_LABELS, validate
 
-MODEL_SCHEMA_VERSION = 1
+MODEL_SCHEMA_VERSION = 2
 FEATURE_COUNT = 19
 
 
@@ -76,7 +76,126 @@ def metrics(rows: list[dict], labels: list[str],
     }
 
 
-def train_epoch(rows: list[dict], labels: list[str], weights: list[list[float]],
+
+def logits_for(features, weights, biases):
+    return [biases[c] + sum(x * w for x, w in zip(features, weights[c]))
+            for c in range(len(weights))]
+
+
+def predict(features, weights, biases, temperature=1.0):
+    probabilities = softmax([v / temperature for v in logits_for(features, weights, biases)])
+    best = max(range(len(probabilities)), key=probabilities.__getitem__)
+    return best, probabilities
+
+
+def fit_temperature(rows, labels, weights, biases):
+    index = {label: i for i, label in enumerate(labels)}
+    def nll(temp):
+        total = 0.0
+        for row in rows:
+            _, probs = predict(row["features"], weights, biases, temp)
+            total -= math.log(max(1e-12, probs[index[row["labels"]["bass_character"]]]))
+        return total / len(rows)
+    return min((0.5 + i * 0.05 for i in range(51)), key=lambda t: (nll(t), t))
+
+
+def _prediction(row, labels, weights, biases, temperature):
+    index, probs = predict(row["features"], weights, biases, temperature)
+    return labels[index], probs[index]
+
+
+def fit_confidence_policy(rows, labels, weights, biases, temperature,
+                          target_precision=0.80):
+    scores = sorted({_prediction(r, labels, weights, biases, temperature)[1] for r in rows})
+    min_accepted = min(len(rows), max(3, math.ceil(0.20 * len(rows))))
+    global_floor = 1.000001
+    for floor in scores:
+        chosen = [r for r in rows if _prediction(r, labels, weights, biases, temperature)[1] >= floor]
+        if len(chosen) >= min_accepted:
+            correct = sum(_prediction(r, labels, weights, biases, temperature)[0] ==
+                          r["labels"]["bass_character"] for r in chosen)
+            if correct / len(chosen) >= target_precision:
+                global_floor = floor
+                break
+    per_class = {}
+    min_support = max(3, min(10, math.ceil(0.10 * len(rows))))
+    for label in labels:
+        class_scores = sorted({_prediction(r, labels, weights, biases, temperature)[1]
+                               for r in rows
+                               if _prediction(r, labels, weights, biases, temperature)[0] == label})
+        selected_floor = None
+        for floor in class_scores:
+            chosen = [r for r in rows
+                      if _prediction(r, labels, weights, biases, temperature)[0] == label
+                      and _prediction(r, labels, weights, biases, temperature)[1] >= floor]
+            if len(chosen) >= min_support and sum(
+                r["labels"]["bass_character"] == label for r in chosen
+            ) / len(chosen) >= target_precision:
+                selected_floor = floor
+                break
+        per_class[label] = max(global_floor, selected_floor) if selected_floor is not None else global_floor
+    return {"global_minimum_probability": global_floor,
+            "per_class_minimum_probability": per_class,
+            "target_validation_precision": target_precision,
+            "minimum_validation_accepted": min_accepted,
+            "selection_split": "validation"}
+
+
+def selective_metrics(rows, labels, weights, biases, temperature, policy):
+    accepted = []
+    by_class = {label: {"predicted": 0, "accepted": 0} for label in labels}
+    for row in rows:
+        pred, confidence = _prediction(row, labels, weights, biases, temperature)
+        by_class[pred]["predicted"] += 1
+        floor = policy["per_class_minimum_probability"].get(
+            pred, policy["global_minimum_probability"])
+        if confidence >= floor:
+            accepted.append((row, pred))
+            by_class[pred]["accepted"] += 1
+    correct = sum(pred == row["labels"]["bass_character"] for row, pred in accepted)
+    f1s = []
+    for label in labels:
+        tp = sum(pred == label and row["labels"]["bass_character"] == label for row, pred in accepted)
+        fp = sum(pred == label and row["labels"]["bass_character"] != label for row, pred in accepted)
+        fn = sum(pred != label and row["labels"]["bass_character"] == label for row, pred in accepted)
+        precision = tp / (tp + fp) if tp + fp else 0.0
+        recall = tp / (tp + fn) if tp + fn else 0.0
+        f1s.append(2 * precision * recall / (precision + recall) if precision + recall else 0.0)
+    return {"examples": len(rows), "accepted": len(accepted),
+            "rejected": len(rows) - len(accepted),
+            "coverage": len(accepted) / len(rows) if rows else 0.0,
+            "selective_accuracy": correct / len(accepted) if accepted else 0.0,
+            "selective_macro_f1": sum(f1s) / len(f1s) if f1s else 0.0,
+            "per_predicted_class": by_class}
+
+
+def heuristic_metrics(rows):
+    labels = sorted(BASS_CHARACTER_LABELS)
+    usable = [r for r in rows if isinstance(r.get("heuristic"), dict)
+              and r["heuristic"].get("label") in BASS_CHARACTER_LABELS]
+    if not usable:
+        return {"available": False, "reason": "native heuristic labels absent"}
+    matrix = [[0 for _ in labels] for _ in labels]
+    for row in usable:
+        matrix[labels.index(row["labels"]["bass_character"])][labels.index(row["heuristic"]["label"])] += 1
+    f1s, recalls = [], []
+    per_class = {}
+    for i, label in enumerate(labels):
+        tp = matrix[i][i]
+        fp = sum(matrix[r][i] for r in range(len(labels)) if r != i)
+        fn = sum(matrix[i][c] for c in range(len(labels)) if c != i)
+        p = tp / (tp + fp) if tp + fp else 0.0
+        r = tp / (tp + fn) if tp + fn else 0.0
+        f = 2*p*r/(p+r) if p+r else 0.0
+        per_class[label] = {"precision": p, "recall": r, "f1": f, "support": sum(matrix[i])}
+        f1s.append(f); recalls.append(r)
+    return {"available": True, "examples": len(usable),
+            "accuracy": sum(matrix[i][i] for i in range(len(labels))) / len(usable),
+            "balanced_accuracy": sum(recalls) / len(recalls),
+            "macro_f1": sum(f1s) / len(f1s), "per_class": per_class,
+            "confusion_matrix": matrix, "confusion_matrix_labels": labels}
+
+\ndef train_epoch(rows: list[dict], labels: list[str], weights: list[list[float]],
                 biases: list[float], learning_rate: float,
                 l2: float, class_weights: dict[str, float] | None = None) -> None:
     class_count = len(labels)

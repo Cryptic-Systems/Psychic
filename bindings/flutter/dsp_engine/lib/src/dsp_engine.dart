@@ -33,6 +33,87 @@ class BassCharacterModelPayload {
     required this.globalMinimumProbability,
     required this.classMinimumProbabilities,
   });
+
+  /// Parse and validate the experimental schema-v2 trainer artifact.
+  /// File integrity/signature verification remains the host's responsibility.
+  factory BassCharacterModelPayload.fromArtifactJson(Map<String, dynamic> json) {
+    if (json['model_schema_version'] != 2 ||
+        json['feature_schema_version'] != 1 ||
+        json['feature_count'] != 19 ||
+        json['task'] != 'bass_character' ||
+        json['model_type'] != 'multinomial_logistic_regression') {
+      throw const FormatException('Unsupported Psychic bass model artifact schema');
+    }
+    const names = <String, BassCharacterModelClass>{
+      'indeterminate': BassCharacterModelClass.indeterminate,
+      'deep_sub_dominant': BassCharacterModelClass.deepSubDominant,
+      'upper_bass_dominant': BassCharacterModelClass.upperBassDominant,
+      'transient_weighted': BassCharacterModelClass.transientWeighted,
+      'broad_or_balanced': BassCharacterModelClass.broadOrBalanced,
+    };
+    final rawLabels = json['labels'];
+    final rawWeights = json['weights'];
+    final rawBiases = json['biases'];
+    final calibration = json['calibration'];
+    final policy = json['confidence_policy'];
+    if (rawLabels is! List || rawLabels.length < 2 || rawLabels.length > 5 ||
+        rawWeights is! List || rawBiases is! List ||
+        rawWeights.length != rawLabels.length || rawBiases.length != rawLabels.length ||
+        calibration is! Map || policy is! Map) {
+      throw const FormatException('Malformed Psychic bass model artifact');
+    }
+    final classIds = <BassCharacterModelClass>[];
+    final weights = <List<double>>[];
+    final biases = <double>[];
+    for (var i = 0; i < rawLabels.length; i++) {
+      final name = rawLabels[i];
+      final classId = name is String ? names[name] : null;
+      if (classId == null || classIds.contains(classId)) {
+        throw const FormatException('Unknown or duplicate bass model class');
+      }
+      classIds.add(classId);
+      final row = rawWeights[i];
+      if (row is! List || row.length != 19) {
+        throw const FormatException('Bass model weight row must contain 19 values');
+      }
+      weights.add(row.map(_modelNumber).toList(growable: false));
+      biases.add(_modelNumber(rawBiases[i]));
+    }
+    final temperature = _modelNumber(calibration['temperature']);
+    final globalThreshold = _modelNumber(policy['global_minimum_probability']);
+    final rawThresholds = policy['per_class_minimum_probability'];
+    if (rawThresholds is! Map || !temperature.isFinite ||
+        temperature < 0.5 || temperature > 3.0 ||
+        !globalThreshold.isFinite || globalThreshold < 0 ||
+        globalThreshold > 1.00001) {
+      throw const FormatException('Invalid bass model calibration or confidence policy');
+    }
+    final thresholds = <double>[];
+    for (var i = 0; i < rawLabels.length; i++) {
+      final value = _modelNumber(rawThresholds[rawLabels[i]]);
+      if (!value.isFinite || value < 0 || value > 1.00001) {
+        throw const FormatException('Invalid per-class bass model threshold');
+      }
+      thresholds.add(value);
+    }
+    return BassCharacterModelPayload(
+      classIds: classIds,
+      weights: weights,
+      biases: biases,
+      temperature: temperature,
+      globalMinimumProbability: globalThreshold,
+      classMinimumProbabilities: thresholds,
+    );
+  }
+
+  static double _modelNumber(dynamic value) {
+    if (value is! num) throw const FormatException('Expected numeric bass model value');
+    final result = value.toDouble();
+    if (!result.isFinite || result.abs() > 64.0) {
+      throw const FormatException('Bass model value is outside the supported range');
+    }
+    return result;
+  }
 }
 
 class BassCharacterModelPrediction {

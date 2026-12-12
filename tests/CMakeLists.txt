@@ -339,3 +339,13 @@ else()
     target_compile_options(autonomous_bass_policy_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME autonomous_bass_policy_tests COMMAND autonomous_bass_policy_tests)
+
+# Host-side fixed-memory section-like transition cue detector.
+add_executable(track_section_transition_detector_tests track_section_transition_detector_tests.cpp)
+target_include_directories(track_section_transition_detector_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(track_section_transition_detector_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(track_section_transition_detector_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME track_section_transition_detector_tests COMMAND track_section_transition_detector_tests)

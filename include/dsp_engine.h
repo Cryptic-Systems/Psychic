@@ -708,6 +708,13 @@ DSP_API DspError dsp_apply_autonomous_intelligence_decision(
     const DspAutonomousIntelligenceDecision* decision);
 
 /**
+ * Clear Psychic-owned autonomous controls during track/route replacement.
+ * Manual EQ, user preamp, limiter configuration, and DVC are not modified.
+ * Host/control-thread only; never call from the audio callback.
+ */
+DSP_API DspError dsp_reset_autonomous_intelligence_controls(DspEngine* engine);
+
+/**
  * Apply a validated 31-band adaptive EQ plan to the independent adaptive bank.
  * This is a control-thread operation. Invalid plans are rejected before any
  * engine state changes; the manual EQ bank is never modified.

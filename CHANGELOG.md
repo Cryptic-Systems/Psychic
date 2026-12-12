@@ -14,6 +14,8 @@
 
 
 ## [Unreleased] — Adaptive Audio Control Engine
+### Changed
+- Autonomous bass target now uses bass-character evidence with conservative handling for transient-heavy or uncertain tracks; final boost remains subject to shared headroom allocation
 ### Added
 - Evidence-limited whole-track bass-character report (deep-sub, upper-bass, transient-weighted, broad/balanced, or indeterminate) with confidence and explicit evidence; no unsupported instrument-identity claims
 ### Added

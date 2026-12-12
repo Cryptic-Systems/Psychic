@@ -22,3 +22,10 @@ autonomous_bass_policy_tests covers sparse versus bass-prominent content, dense/
 
 ## Not yet implemented
 Musical section/form detection, genre/production embeddings, dedicated bass-source classification, harmonic generation and equal-loudness matching, longitudinal self-calibration, neural inference/training, and end-to-end Android route metadata integration.
+
+
+## Shared headroom allocation
+
+`AutonomousBassPolicy::allocate_shared` accepts the existing shared `HeadroomDemand` for bass, adaptive EQ, preamp and auto-gain. It inserts the autonomous bass target into the bass consumer slot and delegates the complete distribution to `UnifiedHeadroomAllocator`. The returned grant, not the unconstrained recommendation, is the maximum amount the host may publish to the bass controller. Peak reduction and safety margin are reserved before any consumer receives budget.
+
+This remains a control-thread operation. The host should pass one coherent demand snapshot for all enhancement stages; it must not independently add the recommendation to another bass request.

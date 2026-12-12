@@ -329,6 +329,14 @@ class DspEngineBindings {
           int Function(Pointer<DspTrackScanSessionNative>,
               Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>)>(
           'dsp_track_scan_build_adaptive_eq_plan');
+  late final int Function(Pointer<Void>, Pointer<DspTrackScanSessionNative>,
+      Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>)
+      dsp_track_scan_build_and_apply_adaptive_eq_plan = _lib.lookupFunction<
+          Int32 Function(Pointer<Void>, Pointer<DspTrackScanSessionNative>,
+              Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>),
+          int Function(Pointer<Void>, Pointer<DspTrackScanSessionNative>,
+              Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>)>(
+          'dsp_track_scan_build_and_apply_adaptive_eq_plan');
   late final int Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>)
       dsp_track_scan_get_snapshot = _lib.lookupFunction<
           Int32 Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>),

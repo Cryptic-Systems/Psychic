@@ -332,6 +332,16 @@ typedef struct {
  * has accepted=0; hosts must retain the deterministic heuristic fallback.
  * Host/control-thread only; never call from the real-time audio callback.
  */
+/**
+ * Extract Psychic's versioned 19-value content vector and deterministic
+ * heuristic bass-character result from a completed scan. Control-thread only.
+ */
+DSP_API DspError dsp_track_scan_extract_content_features(
+    const DspTrackScanSession* session,
+    float features[DSP_BASS_MODEL_FEATURE_COUNT],
+    uint32_t* heuristic_character,
+    float* heuristic_confidence);
+
 DSP_API DspError dsp_bass_character_model_predict(
     const DspBassCharacterModel* model,
     const float features[DSP_BASS_MODEL_FEATURE_COUNT],

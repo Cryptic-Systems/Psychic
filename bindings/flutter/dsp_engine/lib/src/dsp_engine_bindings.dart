@@ -255,6 +255,10 @@ class DspEngineBindings {
           int Function(Pointer<Void>,
               Pointer<DspAutonomousIntelligenceDecisionNative>)>(
           'dsp_apply_autonomous_intelligence_decision');
+  late final int Function(Pointer<Void>) dsp_reset_autonomous_intelligence_controls =
+      _lib.lookupFunction<Int32 Function(Pointer<Void>),
+          int Function(Pointer<Void>)>(
+          'dsp_reset_autonomous_intelligence_controls');
   late final Pointer<Void> Function(Pointer<DspConfigNative>) dsp_create =
       _lib.lookupFunction<Pointer<Void> Function(Pointer<DspConfigNative>),
           Pointer<Void> Function(Pointer<DspConfigNative>)>('dsp_create');

@@ -276,3 +276,15 @@ extern "C" DspError dsp_reset_autonomous_intelligence_controls(DspEngine* engine
     if (err == DSP_OK) err = dsp_apply_track_headroom_hint(engine, 0.f, 0.f);
     return err;
 }
+
+
+extern "C" DspError dsp_apply_autonomous_intelligence_decision_for_generation(
+    DspEngine* engine, const DspAutonomousIntelligenceDecision* decision,
+    uint64_t current_track_generation) {
+    if (!decision || current_track_generation == 0 ||
+        decision->track_generation == 0 ||
+        decision->track_generation != current_track_generation)
+        return DSP_ERR_INVALID_ARG;
+    return dsp_apply_autonomous_intelligence_decision(engine, decision);
+}
+

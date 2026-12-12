@@ -21,7 +21,9 @@ In notebook settings:
 
 Create a Hugging Face access token with **write** permission for your account. In Kaggle, open the notebook's **Add-ons → Secrets** (or Secrets panel), add a secret named `HF_TOKEN`, and paste the token there. Do not put the token in notebook source or commit it to GitHub.
 
-The notebook uploads only the labelled 19-feature JSONL to the private dataset repository:
+The notebook uses the `HF_TOKEN` secret for resumable checkpoints in the private dataset repository. It stores extracted feature vectors and provenance at `pilot/checkpoints/fma_features_v1.json`, then saves each annotation at `pilot/checkpoints/fma_annotations_v1.json` as soon as the Save annotation button is pressed. On a later Kaggle session, it restores those records, re-downloads audio temporarily for listening, and verifies the audio hash before reusing stored features. Checkpoints never contain raw audio, signed audio URLs, or the Hugging Face token. If the secret is absent or cloud sync fails, local checkpoints are retained in the Kaggle working directory; add the secret and rerun to sync. Kaggle session-local files can still be lost if the session is discarded before a successful cloud sync. The notebook also uploads the final validated labelled 19-feature JSONL to the private dataset repository:
+
+
 `https://huggingface.co/datasets/innotrepid/psychic-bass-character-training`
 
 It does not upload raw audio.

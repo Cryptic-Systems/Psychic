@@ -97,7 +97,15 @@ extern "C" DspError dsp_autonomous_intelligence_decide(
         !valid_bool(request->enable_auto_bass) ||
         !valid_bool(request->enable_auto_preamp) ||
         !valid_bool(request->enable_auto_gain) ||
-        !valid_bool(request->calibration.valid))
+        !valid_bool(request->calibration.valid) ||
+        !valid_bool(request->model_bass_character_valid) ||
+        !valid_bool(request->model_bass_character_accepted) ||
+        (request->model_bass_character_valid &&
+         (request->model_bass_character > DSP_BASS_CHARACTER_BROAD_OR_BALANCED ||
+          !std::isfinite(request->model_bass_character_confidence) ||
+          request->model_bass_character_confidence < 0.f ||
+          request->model_bass_character_confidence > 1.f)) ||
+        (!request->model_bass_character_valid && request->model_bass_character_accepted))
         return DSP_ERR_INVALID_ARG;
 
     DspTrackScanSnapshot native_snapshot{};
@@ -140,6 +148,10 @@ extern "C" DspError dsp_autonomous_intelligence_decide(
     input.virtual_bass_enabled = request->virtual_bass_enabled != 0;
     input.virtual_bass_requested_amount = request->virtual_bass_requested_amount;
     input.output_low_frequency_capability = request->output_low_frequency_capability;
+    input.model_bass_character_accepted = request->model_bass_character_valid != 0 &&
+        request->model_bass_character_accepted != 0;
+    input.model_bass_character = static_cast<dsp::BassCharacter>(request->model_bass_character);
+    input.model_bass_character_confidence = request->model_bass_character_confidence;
 
     const dsp::AutonomousIntelligenceDecision decision =
         dsp::AutonomousIntelligenceCoordinator::decide(input);

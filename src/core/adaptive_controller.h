@@ -230,6 +230,7 @@ public:
         gain_reference_ms_ = 0.0;
         gain_reference_initialized_ = false;
         gain_cut_confidence_ = 0.f;
+        predictive_bass_cut_db_ = 0.f;
         initialized_ = false;
     }
 
@@ -310,6 +311,43 @@ public:
                 std::min(kMaxAnticipatoryGainHintDb, raw_hint));
         }
         return out;
+    }
+
+    /*
+     * Predictively trims only positive auto-bass enhancement during a
+     * confidently rising section. The trend hint is deliberately bounded and
+     * smoothed; falling/steady sections release the trim gradually. No locks,
+     * allocation, or callback, and no positive gain can be introduced.
+     */
+    float apply_predictive_bass_guard(float requested_db,
+                                      const AdaptiveTrackState& state,
+                                      float sample_rate,
+                                      int frames) noexcept {
+        if (!std::isfinite(requested_db)) requested_db = 0.f;
+        const float dt = (std::isfinite(sample_rate) && sample_rate > 0.f &&
+                          frames > 0)
+            ? std::min(0.25f, static_cast<float>(frames) / sample_rate)
+            : 0.01f;
+        float target_cut_db = 0.f;
+        if (requested_db > 0.f &&
+            state.section_transition == kSectionRising &&
+            std::isfinite(state.section_transition_confidence) &&
+            state.section_transition_confidence >= kPredictiveBassConfidenceFloor &&
+            std::isfinite(state.anticipatory_gain_hint_db) &&
+            state.anticipatory_gain_hint_db < 0.f) {
+            const float confidence = std::max(0.f, std::min(
+                1.f, state.section_transition_confidence));
+            target_cut_db = std::min(kPredictiveBassMaxCutDb,
+                -state.anticipatory_gain_hint_db * confidence);
+        }
+        const float tau = target_cut_db > predictive_bass_cut_db_
+            ? kPredictiveBassAttackSeconds : kPredictiveBassReleaseSeconds;
+        const float alpha = 1.f - std::exp(-dt / tau);
+        predictive_bass_cut_db_ += alpha *
+            (target_cut_db - predictive_bass_cut_db_);
+        predictive_bass_cut_db_ = std::max(0.f, std::min(
+            kPredictiveBassMaxCutDb, predictive_bass_cut_db_));
+        return std::max(0.f, requested_db - predictive_bass_cut_db_);
     }
 
     /*
@@ -512,6 +550,10 @@ private:
     static constexpr float kGainCutTransitionAttenuation = 0.85f;
     static constexpr float kGainCutConfidenceAttackSeconds = 0.65f;
     static constexpr float kGainCutConfidenceReleaseSeconds = 1.25f;
+    static constexpr float kPredictiveBassConfidenceFloor = 0.55f;
+    static constexpr float kPredictiveBassMaxCutDb = 1.25f;
+    static constexpr float kPredictiveBassAttackSeconds = 0.12f;
+    static constexpr float kPredictiveBassReleaseSeconds = 0.70f;
 
     float smoothed_headroom_db_ = 0.f;
     float transient_density_ = 0.f;
@@ -524,6 +566,7 @@ private:
     double gain_reference_ms_ = 0.0;
     bool gain_reference_initialized_ = false;
     float gain_cut_confidence_ = 0.f;
+    float predictive_bass_cut_db_ = 0.f;
     bool initialized_ = false;
 };
 

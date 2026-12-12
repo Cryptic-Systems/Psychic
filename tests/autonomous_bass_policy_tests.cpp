@@ -1,6 +1,5 @@
 #include "core/autonomous_bass_policy.h"
 #include <cmath>
-#include <cstdio>
 using namespace dsp;
 static TrackScanSnapshot scan_for(float p,bool loud=false,bool transient=false) {
  TrackScanSnapshot s{}; s.state=TrackScanState::Completed;s.report_ready=true;
@@ -15,25 +14,23 @@ int main(){
  AutonomousBassContext c{};c.output_low_frequency_capability=.9f;c.output_profile_confidence=.9f;
  c.available_headroom_db=4.f;c.maximum_bass_boost_db=4.f;
  auto sparse=AutonomousBassPolicy::decide(scan_for(-15.f),c);
- std::fprintf(stderr,"sparse char=%u conf=%f target=%f\\n",static_cast<unsigned>(sparse.bass_character),sparse.bass_character_confidence,sparse.target_boost_db);
  if(sparse.bass_character!=BassCharacter::BroadOrBalanced ||
     sparse.bass_character_confidence<.6f) return 13;
  auto deep_scan=scan_for(-15.f);
  deep_scan.analysis.band_prominence_db={{-5.f,-6.f,-20.f,-22.f,-28.f,-30.f,-32.f,-34.f}};
  auto deep_decision=AutonomousBassPolicy::decide(deep_scan,c);
- std::fprintf(stderr,"deep char=%u conf=%f target=%f sparse=%f\\n",static_cast<unsigned>(deep_decision.bass_character),deep_decision.bass_character_confidence,deep_decision.target_boost_db,sparse.target_boost_db);
  if(!deep_decision.valid || deep_decision.bass_character!=BassCharacter::DeepSubDominant ||
     deep_decision.target_boost_db>=sparse.target_boost_db) return 14;
  auto transient_scan=scan_for(-15.f);
  transient_scan.analysis.band_prominence_db={{-18.f,-18.f,-18.f,-18.f,-19.f,-20.f,-21.f,-22.f}};
+ transient_scan.analysis.crest_p90_db=16.f;
+ transient_scan.analysis.high_crest_seconds_ratio=.35f;
  auto transient_decision=AutonomousBassPolicy::decide(transient_scan,c);
- std::fprintf(stderr,"transient char=%u conf=%f target=%f\\n",static_cast<unsigned>(transient_decision.bass_character),transient_decision.bass_character_confidence,transient_decision.target_boost_db);
  if(!transient_decision.valid || transient_decision.bass_character!=BassCharacter::TransientWeighted ||
     transient_decision.target_boost_db>=sparse.target_boost_db) return 15;
  auto uncertain_scan=scan_for(-15.f);
  uncertain_scan.analysis.spectral_confidence=.4f;
  auto uncertain_decision=AutonomousBassPolicy::decide(uncertain_scan,c);
- std::fprintf(stderr,"uncertain char=%u conf=%f target=%f sparse=%f\\n",static_cast<unsigned>(uncertain_decision.bass_character),uncertain_decision.bass_character_confidence,uncertain_decision.target_boost_db,sparse.target_boost_db);
  if(!uncertain_decision.valid || uncertain_decision.bass_character!=BassCharacter::Indeterminate ||
     uncertain_decision.target_boost_db>=sparse.target_boost_db) return 16;
  if(!sparse.valid||sparse.target_boost_db<=0.f)return 1;

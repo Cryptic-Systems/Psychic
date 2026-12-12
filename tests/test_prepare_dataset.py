@@ -22,7 +22,7 @@ class DatasetPreparationTests(unittest.TestCase):
             source.write_bytes(b"approved-audio-bytes")
             lock = root / "manifest.lock.jsonl"
             lock.write_text(json.dumps({
-                "id": "record-1", "track_group_id": "track-group-1",
+                "id": "record-1", "track_group_id": "track-group-1", "split_group_id": "artist-album-group-1",
                 "audio_file": "audio/track.mp3",
                 "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
                 "license": "CC-BY-4.0", "source": "fixture dataset",
@@ -40,6 +40,7 @@ class DatasetPreparationTests(unittest.TestCase):
                 summary = prepare(lock, root, Path("extractor"), output)
             row = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(summary["records"], 1)
+            self.assertEqual(row["split_group_id"], "artist-album-group-1")
             self.assertEqual(len(row["features"]), 19)
             self.assertEqual(row["labels"]["bass_character"], "deep_sub_dominant")
             self.assertEqual(row["provenance"]["audio_sha256"], hashlib.sha256(source.read_bytes()).hexdigest())

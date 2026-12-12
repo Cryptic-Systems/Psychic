@@ -15,6 +15,8 @@
 
 ## [Unreleased] — Adaptive Audio Control Engine
 ### Added
+- Evidence-limited whole-track bass-character report (deep-sub, upper-bass, transient-weighted, broad/balanced, or indeterminate) with confidence and explicit evidence; no unsupported instrument-identity claims
+### Added
 - Versioned 19-feature offline content vector for reproducible future model training and evaluation
 ### Added
 - Fixed-memory host-side spectral-novelty and sustained-energy section-transition cue detector with confidence and cooldown

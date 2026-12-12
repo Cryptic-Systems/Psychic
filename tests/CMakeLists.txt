@@ -369,3 +369,14 @@ else()
     target_compile_options(bass_character_intelligence_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME bass_character_intelligence_tests COMMAND bass_character_intelligence_tests)
+
+
+# Host-side harmonic virtual-bass policy and speaker-path DSP regression tests.
+add_executable(harmonic_virtual_bass_tests harmonic_virtual_bass_tests.cpp)
+target_include_directories(harmonic_virtual_bass_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(harmonic_virtual_bass_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(harmonic_virtual_bass_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME harmonic_virtual_bass_tests COMMAND harmonic_virtual_bass_tests)

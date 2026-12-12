@@ -104,7 +104,27 @@ int main() {
     if (dsp_track_scan_build_adaptive_eq_plan(scan, &request, &plan) !=
         DSP_ERR_INVALID_ARG) return fail(16);
 
-    // The API returns a proposal only; it has no engine handle to mutate.
+    // The autonomous API builds and applies a completed scan in one host call,
+    // while preserving the separate manual EQ bank.
+    DspConfig config{};
+    config.sample_rate = 48000;
+    config.channels = 2;
+    config.max_block = 512;
+    config.enable_eq = 1;
+    DspEngine* engine = dsp_create(&config);
+    if (!engine) return fail(17);
+    request = request_for(DSP_OUTPUT_DEVICE_WIRED_HEADPHONES);
+    request.mode = DSP_ADAPTIVE_EQ_MAXIMUM_TREBLE;
+    if (dsp_track_scan_build_and_apply_adaptive_eq_plan(
+            engine, scan, &request, &plan) != DSP_OK ||
+        !plan.valid || !dsp_adaptive_eq_is_enabled(engine)) return fail(18);
+
+    // Disabling Psychic clears its adaptive bank and disables it.
+    request.enabled = 0;
+    if (dsp_track_scan_build_and_apply_adaptive_eq_plan(
+            engine, scan, &request, &plan) != DSP_OK ||
+        dsp_adaptive_eq_is_enabled(engine)) return fail(19);
+    dsp_destroy(engine);
     dsp_track_scan_destroy(scan);
     return 0;
 }

@@ -61,6 +61,8 @@ def validate_manifest(rows: object) -> list[str]:
         size = row.get("bytes")
         if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
             errors.append(f"{prefix}: bytes must be a positive integer")
+        if "split_group_id" in row and (not isinstance(row["split_group_id"], str) or not row["split_group_id"].strip()):
+            errors.append(f"{prefix}: split_group_id must be a non-empty opaque string when supplied")
         for key in ("labeler", "bass_character"):
             if key in row and (not isinstance(row[key], str) or not row[key].strip()):
                 errors.append(f"{prefix}: {key} must be a non-empty string when supplied")
@@ -139,6 +141,7 @@ def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dic
             record = {
                 "id": row["id"],
                 "track_group_id": row["track_group_id"],
+                "split_group_id": row.get("split_group_id", row["track_group_id"]),
                 "audio_file": str(audio_path.relative_to(output_dir)),
                 "bytes": row["bytes"],
                 "sha256": row["sha256"].lower(),

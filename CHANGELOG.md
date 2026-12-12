@@ -73,6 +73,18 @@
 ### Compatibility
 - No public C ABI, Flutter package, or Resonate integration identifiers changed
 
+## Unreleased — Stage 11 model-training data readiness
+
+### Added
+- Standard-library JSONL dataset validator for the versioned 19-feature contract and existing bass-character target taxonomy
+- Provenance, licensing, label-confidence, finite feature-range, unique record ID, and track-group split-leakage checks
+- Unit tests and a dedicated CI job for model dataset contract validation
+- Model training readiness documentation defining dataset quality, evaluation, abstention, and deployment gates
+
+### Notes
+- No trained model or training dataset is claimed. Training begins after licensed, independently sourced, human-verified track labels and disjoint evaluation splits are available.
+- Genre, production-style, and musical-section models require additional validated labels and richer features; the current whole-track vector does not establish those capabilities.
+
 ## Unreleased — Stage 10 autonomous deck lifecycle
 
 ### Added

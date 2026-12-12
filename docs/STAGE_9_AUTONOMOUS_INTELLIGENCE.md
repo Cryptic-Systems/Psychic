@@ -1,0 +1,24 @@
+# Stage 9 — Autonomous intelligence decision aggregation
+
+The AutonomousIntelligenceCoordinator is a deterministic host/control-thread aggregator. It combines a completed track-scan snapshot, a route-bound OutputDeviceProfile, listener preferences, adaptive EQ planning, autonomous bass policy, harmonic virtual-bass gating, and shared headroom into one bounded decision.
+
+## Decision sequence
+
+1. Reject incomplete scans, zero route identities, route/profile identity mismatches, malformed headroom, invalid preferences, and non-finite policy inputs.
+2. Derive the bass target from whole-track traits, output capability/confidence, listener bass preference, bass character, and available headroom.
+3. Optionally reserve a separate 1 dB headroom allowance for eligible harmonic virtual bass. Virtual bass remains gated by supported small-speaker profiles, confident deep-sub-dominant source evidence, and explicit automation enablement.
+4. Allocate the remaining positive-gain pool across adaptive EQ, bass enhancement, auto-preamp, and auto-gain using the existing weighted allocator.
+5. Plan adaptive EQ using exactly the allocator's EQ grant. Peak-reduction and safety reserves are not deducted twice. Measured calibration is consumed only when its route identity matches the current route.
+6. Return the plan and bounded targets to the host. The coordinator does not mutate an engine or touch the audio callback.
+
+## Real-time and integration contract
+
+Call decide on a host/control thread after a scan is complete and whenever route, listener preference, calibration, EQ mode, or headroom inputs materially change. The result is a snapshot, not an audio-thread command. The host must publish/apply it using existing bounded engine control APIs and serialize route/sample-rate/reset changes with stream lifecycle. Do not run scanning, route classification, this coordinator, or model inference inside dsp_process.
+
+The coordinator keeps manual EQ independent. Unknown output profiles do not enable device-specific virtual bass and have a zero bass-enhancement ceiling. Stale route-bound calibration is ignored by the existing planner and surfaced in decision status.
+
+The 1 dB virtual-bass reservation is reported separately from the linear allocator's four consumer grants. The host must preserve that reservation in output/headroom telemetry when enabling the harmonic generator; it must not interpret the reservation as measured speaker capability.
+
+## Scope and limitations
+
+This stage provides a coherent host-side decision contract, not a complete autonomous application lifecycle. The host still owns Android route metadata acquisition, microphone/sweep capture, persistence, worker scheduling, and publishing decisions to live engines. The portable route classifier does not by itself fix incorrect Android route evidence. No trained genre/section model is introduced, and section cues remain structural transition evidence rather than verse/chorus/drop labels.

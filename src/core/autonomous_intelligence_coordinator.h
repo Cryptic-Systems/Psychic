@@ -139,11 +139,12 @@ public:
         eq_request.custom_priority = request.custom_eq_priority;
         eq_request.listener_preferences = request.listener_preferences;
         eq_request.enabled = request.adaptive_eq_enabled;
-        // Reconstruct the pre-reserve amount so planner's internal peak/safety
-        // deduction yields exactly the EQ grant, not a second deduction.
+        // Reconstruct only the peak requirement the EQ planner itself deducts.
+        // The allocator may reserve a stricter host-supplied peak allowance;
+        // that extra reserve must not be reintroduced as positive EQ budget.
         eq_request.available_headroom_db =
             out.headroom.shared.granted_db[eq_index] +
-            out.headroom.shared.reserved_peak_reduction_db +
+            measured_peak_reserve +
             out.headroom.shared.reserved_safety_margin_db;
         eq_request.safety_margin_db =
             out.headroom.shared.reserved_safety_margin_db;

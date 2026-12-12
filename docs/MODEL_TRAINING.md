@@ -241,9 +241,13 @@ that optional prediction into JSONL, and training reports its held-out metrics
 beside model metrics on the same test tracks. Heuristic `indeterminate` is a
 real taxonomy outcome and is distinct from model abstention.
 
-These are offline evaluation improvements only. The JSON model is not yet
-loaded by the Psychic C++/Dart runtime and is not deployed. Synthetic CI
-fixtures validate mechanics, not real-world model quality.
+These are offline evaluation improvements; synthetic CI fixtures validate mechanics,
+not real-world model quality. A bounded C++ inference API and Dart artifact loader
+now accept schema-v2 coefficients and calibration metadata. The completed-scan
+bridge extracts the exact schema-v1 features used by training and returns the
+heuristic result alongside the model result. Dart selects the model only when
+its calibrated policy accepts it; otherwise the heuristic remains authoritative.
+This is opt-in host integration, not an automatically bundled or deployed model.
 
 
 ## Bounded runtime inference contract
@@ -265,3 +269,21 @@ heuristic result. The API does not silently convert abstention to the
 This is an inference contract, not a bundled or deployed model. Hosts remain
 responsible for loading and verifying the artifact, and the model must not
 bypass device confidence, shared headroom, peak protection, or manual controls.
+
+
+## Completed-scan inference bridge
+
+`dsp_track_scan_extract_content_features` accepts only a completed native scan.
+It returns the canonical 19-value normalized vector plus Psychic's existing
+heuristic bass-character class and confidence. This prevents a host from
+reimplementing the training feature transform or comparing predictions from
+different analysis passes.
+
+Flutter's `DspTrackScanSession.assessBassCharacterModel` combines extraction,
+native inference, and fallback selection on the host/control thread. It reports
+both model and heuristic outcomes for diagnostics. The effective class is the
+model class only when the model is valid and accepted; an abstention or invalid
+model leaves the heuristic result unchanged. This does not yet alter the
+autonomous bass policy or live EQ/bass controls: a model result is advisory
+until separately evaluated and explicitly integrated under the existing safety
+and headroom policies.

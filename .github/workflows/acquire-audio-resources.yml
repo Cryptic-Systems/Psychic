@@ -67,11 +67,11 @@ jobs:
               output.write(payload)
           PY
           python tools/model_training/fetch_audio_resources.py dataset-manifest.json \
-            --output dataset-cache --max-gib "$MAX_GIB"
+            --output "$RUNNER_WORKSPACE/psychic-audio-cache" --max-gib "$MAX_GIB"
       - name: Upload provenance lock (not audio)
         uses: actions/upload-artifact@v4
         with:
           name: psychic-audio-provenance-${{ github.run_id }}
-          path: dataset-cache/manifest.lock.jsonl
+          path: ${{ runner.workspace }}/psychic-audio-cache/manifest.lock.jsonl
           if-no-files-found: error
           retention-days: 90

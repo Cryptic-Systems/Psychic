@@ -926,7 +926,16 @@ class DspAdaptiveEqDeckCoordinator {
     if (request.routeIdentity != _routeIdentity) {
       throw ArgumentError('Request route identity does not match coordinator route');
     }
+    for (final entry in _decks.entries) {
+      if (entry.key != deckId && identical(entry.value.engine, engine)) {
+        throw ArgumentError('Each deck must use its own DspEngine instance');
+      }
+    }
     _invalidateDeck(deckId);
+    // Never let the previous track's plan color a newly loaded track while
+    // its scan is still running.
+    engine.setAdaptiveEqGains(List<double>.filled(31, 0));
+    engine.setAdaptiveEqEnabled(false);
     final scan = DspTrackScanSession.create(lib: lib);
     scan.begin(expectedDurationSeconds: expectedDurationSeconds);
     final token = ++_generation;

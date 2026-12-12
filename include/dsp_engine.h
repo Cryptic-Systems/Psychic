@@ -637,6 +637,77 @@ typedef struct {
 } DspAdaptiveEqPlan;
 
 /**
+ * Inputs for the unified host-side autonomous intelligence decision.
+ * All headroom requests/weights use consumer order: adaptive EQ, bass,
+ * auto-preamp, auto-gain. This is a control-thread API.
+ */
+typedef struct {
+    DspOutputRouteProfile device;
+    DspDeviceAcousticCalibration calibration;
+    DspListenerPreferenceProfile listener_preferences;
+    uint64_t route_identity;
+    uint32_t eq_mode;
+    float custom_priority[3];
+    float requested_headroom_db[4];
+    float headroom_weight[4];
+    float available_headroom_db;
+    float required_peak_reduction_db;
+    float safety_margin_db;
+    float virtual_bass_requested_amount;
+    float output_low_frequency_capability;
+    int adaptive_eq_enabled;
+    int virtual_bass_enabled;
+    int enable_auto_bass;
+    int enable_auto_preamp;
+    int enable_auto_gain;
+} DspAutonomousIntelligenceRequest;
+
+/** One coherent decision; grants are in the same four-consumer order above. */
+typedef struct {
+    int valid;
+    uint32_t status;
+    uint64_t route_identity;
+    DspAdaptiveEqPlan adaptive_eq;
+    int bass_valid;
+    float bass_target_boost_db;
+    float bass_confidence;
+    uint32_t bass_reasons;
+    uint32_t bass_strategy;
+    float granted_headroom_db[4];
+    float total_available_headroom_db;
+    float reserved_peak_reduction_db;
+    float reserved_safety_margin_db;
+    float remaining_headroom_db;
+    int virtual_bass_enabled;
+    float virtual_bass_amount;
+    float virtual_bass_confidence;
+    uint32_t virtual_bass_reason;
+    float virtual_bass_reserved_headroom_db;
+    int adaptive_eq_enabled;
+    int enable_auto_bass;
+    int enable_auto_preamp;
+    int enable_auto_gain;
+} DspAutonomousIntelligenceDecision;
+
+/**
+ * Build a unified decision from a completed scan and route-bound host inputs.
+ * No engine state is mutated. Run on a host/control thread only.
+ */
+DSP_API DspError dsp_autonomous_intelligence_decide(
+    const DspTrackScanSession* session,
+    const DspAutonomousIntelligenceRequest* request,
+    DspAutonomousIntelligenceDecision* out);
+
+/**
+ * Publish a previously validated decision to the live engine's existing
+ * control mailboxes/automation controls. Manual EQ is never modified.
+ * Call on a host/control thread, not from the audio callback.
+ */
+DSP_API DspError dsp_apply_autonomous_intelligence_decision(
+    DspEngine* engine,
+    const DspAutonomousIntelligenceDecision* decision);
+
+/**
  * Apply a validated 31-band adaptive EQ plan to the independent adaptive bank.
  * This is a control-thread operation. Invalid plans are rejected before any
  * engine state changes; the manual EQ bank is never modified.

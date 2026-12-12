@@ -201,3 +201,20 @@ The validator can be run more permissively for exploratory review, using
 settings report quality without imposing a confidence gate. Confidence is an
 annotator evidence rating, not a calibrated probability. Low-confidence
 examples should be reviewed or adjudicated rather than silently discarded.
+
+
+## Class-balanced baseline training
+
+The experimental softmax baseline now applies normalized inverse-frequency
+sample weights computed from the training split only. Each class therefore has
+equal aggregate loss weight, while the average per-example weight remains one.
+Validation macro-F1 still selects the epoch; validation balanced accuracy is
+reported alongside it. The held-out test split is evaluated only after epoch
+selection and reports accuracy, balanced accuracy, macro-F1, per-class
+precision/recall/F1, and the confusion matrix.
+
+The model artifact records training class counts, the exact class weights, and
+the weighting strategy for reproducibility. This is a baseline imbalance
+mitigation, not a substitute for collecting representative examples. A small
+or narrow class remains a data-quality problem even when weighted training
+runs successfully. No deployment threshold is inferred from the test set.

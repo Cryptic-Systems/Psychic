@@ -28,12 +28,12 @@ class BalancedTrainingTests(unittest.TestCase):
     def test_training_uses_normalized_inverse_frequency_weights(self):
         rows = []
         for i in range(4):
-            rows.append(row(f"d{i}", "train", "deep_sub_dominant", 0.8))
+            rows.append(row(f"d{i}", "train", "deep_sub_dominant", 0.9))
         for i in range(2):
-            rows.append(row(f"t{i}", "train", "transient_weighted", -0.8))
+            rows.append(row(f"t{i}", "train", "transient_weighted", 0.1))
         for split in ("validation", "test"):
-            rows.append(row(f"{split}-d", split, "deep_sub_dominant", 0.8))
-            rows.append(row(f"{split}-t", split, "transient_weighted", -0.8))
+            rows.append(row(f"{split}-d", split, "deep_sub_dominant", 0.9))
+            rows.append(row(f"{split}-t", split, "transient_weighted", 0.1))
 
         with tempfile.TemporaryDirectory() as directory:
             dataset = Path(directory) / "features.jsonl"

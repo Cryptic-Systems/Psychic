@@ -4,7 +4,8 @@
 #include <vector>
 
 static int fail(int n) {
-    std::fprintf(stderr, "autonomous_intelligence_c_api_tests failure at %d\n", n);
+    std::fprintf(stderr, "autonomous_intelligence_c_api_tests failure at %d
+", n);
     return n;
 }
 
@@ -102,7 +103,8 @@ int main() {
     request.model_bass_character_confidence = 0.9f;
     DspAutonomousIntelligenceDecision model_decision{};
     if (dsp_autonomous_intelligence_decide(scan, &request, &model_decision) != DSP_OK ||
-        !model_decision.valid || !model_decision.bass_valid ||\n        model_decision.track_generation != 55)
+        !model_decision.valid || !model_decision.bass_valid ||
+        model_decision.track_generation != 55)
         return fail(13);
     DspAutonomousIntelligenceDecision low_confidence_model{};
     request.model_assessment_generation = 54;

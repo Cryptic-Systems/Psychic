@@ -60,6 +60,14 @@ class DatasetValidatorTests(unittest.TestCase):
         errors, _ = self.validate_rows([first, second])
         self.assertTrue(any("split group" in error and "leaks across" in error for error in errors))
 
+    def test_track_cannot_be_split_even_if_split_group_ids_differ(self):
+        first = record("r1", "same-track", "train")
+        second = record("r2", "same-track", "test")
+        first["split_group_id"] = "group-a"
+        second["split_group_id"] = "group-b"
+        errors, _ = self.validate_rows([first, second])
+        self.assertTrue(any("track" in error and "leaks across" in error for error in errors))
+
     def test_rejects_unapproved_training_license(self):
         row = record("r1", "track-a", "train")
         row["provenance"]["license"] = "CC-BY-NC-4.0"

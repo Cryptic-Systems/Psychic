@@ -15,7 +15,10 @@ Open Kaggle, create a new notebook, and use **File → Import Notebook** with th
 In notebook settings:
 1. Enable Internet.
 2. CPU is sufficient; GPU is not required.
-3. Run the setup and extraction cells.
+3. Add the `HF_TOKEN` write token under Kaggle Notebook Secrets before running the notebook.
+4. Execute the setup, license-scan and extraction code cells first. Do **not** rely on a single unattended **Run All** pass for annotation: the final upload cell is intentionally gated until human labels exist.
+5. Use the rendered blind-listening controls to label samples and press **Save annotation** for each one. Each save is checkpointed immediately.
+6. After annotating, run the final validation/upload cell. You can stop and resume between annotations; feature vectors and saved labels are restored from Hugging Face.
 
 ## Hugging Face write token
 

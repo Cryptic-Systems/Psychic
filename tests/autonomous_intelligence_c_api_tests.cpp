@@ -112,6 +112,22 @@ int main() {
         dsp_eq_band_count(engine) != 1)
         return fail(10);
 
+    // Track replacement clears every autonomous subsystem while preserving
+    // the user's manual EQ bank and other user-owned processing controls.
+    if (dsp_reset_autonomous_intelligence_controls(nullptr) != DSP_ERR_INVALID_ARG ||
+        dsp_reset_autonomous_intelligence_controls(engine) != DSP_OK ||
+        dsp_eq_band_count(engine) != 1 ||
+        dsp_adaptive_eq_is_enabled(engine) != 0 ||
+        dsp_auto_bass_is_enabled(engine) != 0 ||
+        dsp_auto_vb_is_enabled(engine) != 0 ||
+        dsp_auto_preamp_is_enabled(engine) != 0 ||
+        dsp_auto_gain_is_enabled(engine) != 0 ||
+        std::fabs(dsp_auto_bass_get_target_db(engine)) > 1.0e-6f ||
+        std::fabs(dsp_auto_vb_get_target(engine)) > 1.0e-6f ||
+        std::fabs(dsp_auto_preamp_get_target_db(engine)) > 1.0e-6f ||
+        std::fabs(dsp_auto_gain_get_max_boost_db(engine)) > 1.0e-6f)
+        return fail(12);
+
     // A stale route must fail closed and cannot be applied.
     request.route_identity = 322;
     DspAutonomousIntelligenceDecision stale{};

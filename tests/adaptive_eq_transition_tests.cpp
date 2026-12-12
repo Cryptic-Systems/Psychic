@@ -78,8 +78,11 @@ int main() {
     if (!(rms > 0.10 && rms < 0.18)) return fail(9);
     if (!(maximum_step < 0.08f)) return fail(10);
 
-    // Disable fades the wet layer out instead of abruptly dropping it.
+    // Disable must fade the wet layer out sample-continuously. The processor
+    // must continue advancing the runtime even after enabled becomes false.
     if (dsp_adaptive_eq_enable(engine, 0) != DSP_OK) return fail(11);
+    float disable_previous = output.back();
+    float disable_maximum_step = 0.f;
     for (int pass = 0; pass < 12; ++pass) {
         for (int i = 0; i < block; ++i) {
             const double phase = 2.0 * 3.14159265358979323846 *
@@ -89,9 +92,15 @@ int main() {
         }
         if (dsp_process(engine, input.data(), output.data(), block) != DSP_OK)
             return fail(12);
+        for (float sample : output) {
+            disable_maximum_step = std::max(
+                disable_maximum_step, std::fabs(sample - disable_previous));
+            disable_previous = sample;
+        }
         frame += block;
     }
     if (dsp_adaptive_eq_is_enabled(engine)) return fail(13);
+    if (!(disable_maximum_step < 0.08f)) return fail(18);
 
     // Zero milliseconds is an explicit immediate-transition override.
     if (dsp_adaptive_eq_set_transition_ms(engine, 0.f) != DSP_OK ||

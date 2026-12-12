@@ -218,3 +218,29 @@ the weighting strategy for reproducibility. This is a baseline imbalance
 mitigation, not a substitute for collecting representative examples. A small
 or narrow class remains a data-quality problem even when weighted training
 runs successfully. No deployment threshold is inferred from the test set.
+
+
+## Confidence calibration, abstention, and heuristic comparison
+
+The experimental model artifact is schema version 2. After epoch selection by
+validation macro-F1, temperature scaling is fitted by a bounded grid search
+minimizing validation negative log-likelihood. It rescales softmax confidence;
+it does not guarantee calibration under a different deployment distribution.
+
+A validation-only policy selects a global minimum probability and tighter
+per-predicted-class thresholds where validation support is sufficient to assess
+the target precision. Otherwise a class falls back to the global floor.
+Predictions below threshold are abstentions (no class output), not the
+taxonomy class `indeterminate`. The artifact reports coverage, selective
+accuracy, selective macro-F1, and per-class acceptance. The held-out test split
+is never used to fit temperature or thresholds.
+
+The native extractor exports the existing deterministic bass-character
+heuristic alongside the features from the same track scan. Preparation carries
+that optional prediction into JSONL, and training reports its held-out metrics
+beside model metrics on the same test tracks. Heuristic `indeterminate` is a
+real taxonomy outcome and is distinct from model abstention.
+
+These are offline evaluation improvements only. The JSON model is not yet
+loaded by the Psychic C++/Dart runtime and is not deployed. Synthetic CI
+fixtures validate mechanics, not real-world model quality.

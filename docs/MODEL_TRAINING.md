@@ -287,3 +287,22 @@ model leaves the heuristic result unchanged. This does not yet alter the
 autonomous bass policy or live EQ/bass controls: a model result is advisory
 until separately evaluated and explicitly integrated under the existing safety
 and headroom policies.
+
+
+## Guarded model evidence in autonomous bass policy
+
+A completed scan can be assessed with the optional schema-v2 model, then the
+result can be attached to the autonomous request using
+`withBassCharacterAssessment`. Only a valid, accepted model prediction is
+forwarded. The native policy independently enforces a 0.60 confidence floor;
+otherwise it falls back to Psychic's deterministic bass-character heuristic.
+
+Model evidence affects only the character-dependent restraint factor in the
+bass request calculation. It does not directly set gain, alter adaptive EQ,
+authorize virtual bass, change output-device limits, or allocate headroom.
+The shared headroom allocator, peak reserve, safety margin and route confidence
+remain authoritative. Invalid accepted model evidence rejects the combined
+request. An abstention, invalid prediction or sub-floor confidence retains the
+heuristic result. Hosts must obtain the assessment and build the decision from
+the same completed scan and route generation; discard it on track replacement
+or route change.

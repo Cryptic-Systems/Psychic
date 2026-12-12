@@ -618,15 +618,26 @@ DSP_API DspError dsp_track_scan_get_snapshot(
     const DspTrackScanSession* session, DspTrackScanSnapshot* out);
 
 /**
- * Build an advisory 31-band plan from a completed scan. This is a host/control
- * thread operation: it never changes manual EQ, adaptive EQ, or engine state.
- * The host must explicitly review and apply the returned gains using
- * dsp_adaptive_eq_set_gains / dsp_adaptive_eq_enable. A scan must be completed.
+ * Build a 31-band plan from a completed scan. This is a host/control-thread
+ * operation and does not mutate engine state. A scan must be completed.
  */
 DSP_API DspError dsp_track_scan_build_adaptive_eq_plan(
     const DspTrackScanSession* session,
     const DspAdaptiveEqRequest* request,
     DspAdaptiveEqPlan* out);
+
+/**
+ * Autonomous host/control-thread operation: build a plan from a completed
+ * track scan and apply it to the independent adaptive EQ bank in one call.
+ * When request->enabled is zero, the adaptive bank is cleared and disabled.
+ * Manual EQ is never changed. The host should call this only after a complete
+ * scan and should invalidate/cancel obsolete scans when track identity changes.
+ */
+DSP_API DspError dsp_track_scan_build_and_apply_adaptive_eq_plan(
+    DspEngine* eng,
+    const DspTrackScanSession* session,
+    const DspAdaptiveEqRequest* request,
+    DspAdaptiveEqPlan* applied_plan);
 
 /* ---------- Extended intelligence (v0.6) ---------- */
 

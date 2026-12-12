@@ -187,6 +187,11 @@ class DspEngineBindings {
   late final int Function(Pointer<Void>, Pointer<Float>, int) dsp_adaptive_eq_set_gains =
       _lib.lookupFunction<Int32 Function(Pointer<Void>, Pointer<Float>, Int32),
           int Function(Pointer<Void>, Pointer<Float>, int)>('dsp_adaptive_eq_set_gains');
+  late final int Function(Pointer<Void>, Pointer<DspAdaptiveEqPlanNative>)
+      dsp_adaptive_eq_apply_plan = _lib.lookupFunction<
+          Int32 Function(Pointer<Void>, Pointer<DspAdaptiveEqPlanNative>),
+          int Function(Pointer<Void>, Pointer<DspAdaptiveEqPlanNative>)>(
+          'dsp_adaptive_eq_apply_plan');
   late final int Function(Pointer<Void>, int) dsp_adaptive_eq_enable =
       _lib.lookupFunction<Int32 Function(Pointer<Void>, Int32),
           int Function(Pointer<Void>, int)>('dsp_adaptive_eq_enable');

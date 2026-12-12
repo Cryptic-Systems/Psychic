@@ -45,3 +45,12 @@ TrackContentFeatureExtractor produces a versioned 19-value, normalized feature v
 The schema is deterministic and independent of playback device labels. Feature order and names are stable within schema version 1; any reorder, semantic change, or normalization change requires a schema-version increment. It deliberately does not fabricate tempo, genre, instrument identity, or section labels.
 
 This is a feature contract, not a trained model. A responsible training pipeline still needs a licensed and diverse dataset, human-verified labels, track-level train/validation/test separation to prevent leakage, class-balance checks, calibration, and cross-genre/device evaluation. GitHub Actions can automate reproducible feature extraction, tests, training and artifact checks; hosted runner compute and storage remain finite. Heavy training can be delegated to explicitly configured external compute. Model inference must remain on the host/control thread and publish only bounded recommendations; audio processing stays deterministic DSP.
+
+
+## Bass character intelligence (Stage 3)
+
+`BassCharacterIntelligence` classifies completed whole-track summaries into deep-sub-dominant, upper-bass-dominant, transient-weighted, broad/balanced, or indeterminate. It requires at least eight seconds of programme, five seconds active audio, and at least 0.70 spectral confidence. Labels include bounded confidence and explicit evidence bits.
+
+The classifier uses energy-averaged 50/100 Hz bands versus 200/400 Hz bands, plus the existing 90th-percentile crest and recurring high-crest duration ratio. A transient-weighted label therefore requires both a high crest percentile and recurring high-crest time; one isolated peak is insufficient. Weak or conflicting evidence remains indeterminate.
+
+These are measurable spectral/dynamic characters, not source identities. The current scan summary cannot reliably distinguish sparse 808-like sub notes from continuous sub, nor prove that transients are kick drums rather than other percussion. Those finer labels require a temporal low-band envelope/periodicity feature pipeline and labelled evaluation data. No autonomous control is applied by this classifier; its report is an advisory input for a later policy integration stage.

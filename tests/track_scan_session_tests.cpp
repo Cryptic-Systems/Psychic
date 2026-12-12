@@ -168,5 +168,38 @@ int main() {
     for (float value : silent_result.analysis.band_rms_db)
         if (!std::isfinite(value)) return 56;
     if (!scan.finalize()) return 57;
+
+    // PCM-derived structural cues must reach the completed intelligence report.
+    constexpr std::size_t section_frames = 12000; // 250 ms at 48 kHz
+    std::vector<float> section_block(section_frames * 2);
+    if (!scan.begin(6.0)) return 67;
+    const auto feed_section = [&](double frequency, float amplitude,
+                                  std::size_t block_index) {
+        for (std::size_t i = 0; i < section_frames; ++i) {
+            const double sample_index =
+                static_cast<double>(block_index * section_frames + i);
+            const float sample = amplitude * static_cast<float>(std::sin(
+                2.0 * 3.14159265358979323846 * frequency *
+                sample_index / 48000.0));
+            section_block[i * 2] = sample;
+            section_block[i * 2 + 1] = sample;
+        }
+        return scan.add_audio_block(section_block.data(), section_frames,
+                                    2, 48000.0);
+    };
+    for (std::size_t i = 0; i < 8; ++i)
+        if (!feed_section(100.0, 0.10f, i)) return 68;
+    for (std::size_t i = 8; i < 16; ++i)
+        if (!feed_section(3200.0, 0.30f, i)) return 69;
+    for (std::size_t i = 16; i < 24; ++i)
+        if (!feed_section(100.0, 0.08f, i)) return 70;
+    if (!scan.finalize()) return 71;
+    const auto section_result = scan.snapshot();
+    bool section_variable = false;
+    for (std::size_t i = 0; i < section_result.intelligence.finding_count; ++i)
+        if (section_result.intelligence.findings[i].trait ==
+            dsp::TrackTrait::SectionVariable) section_variable = true;
+    if (!section_result.intelligence.sufficient_data || !section_variable)
+        return 72;
     return 0;
 }

@@ -44,6 +44,22 @@ class DatasetValidatorTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(summary["records"], 3)
         self.assertEqual(summary["track_groups"], 3)
+        self.assertEqual(summary["labels_by_split"]["train"], {"deep_sub_dominant": 1})
+        self.assertEqual(summary["class_balance"]["present_classes"], 3)
+        self.assertEqual(summary["class_balance"]["missing_classes"], [
+            "indeterminate", "upper_bass_dominant",
+        ])
+
+    def test_class_balance_reports_skew_and_split_coverage(self):
+        rows = [
+            record("r1", "track-a", "train", "deep_sub_dominant"),
+            record("r2", "track-b", "train", "deep_sub_dominant"),
+            record("r3", "track-c", "test", "transient_weighted"),
+        ]
+        errors, summary = self.validate_rows(rows)
+        self.assertEqual(errors, [])
+        self.assertEqual(summary["class_balance"]["largest_to_smallest_ratio"], 2.0)
+        self.assertEqual(summary["labels_by_split"]["test"], {"transient_weighted": 1})
 
     def test_track_group_cannot_cross_splits(self):
         errors, _ = self.validate_rows([

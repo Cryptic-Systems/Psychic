@@ -195,7 +195,8 @@ def heuristic_metrics(rows):
             "macro_f1": sum(f1s) / len(f1s), "per_class": per_class,
             "confusion_matrix": matrix, "confusion_matrix_labels": labels}
 
-\ndef train_epoch(rows: list[dict], labels: list[str], weights: list[list[float]],
+
+def train_epoch(rows: list[dict], labels: list[str], weights: list[list[float]],
                 biases: list[float], learning_rate: float,
                 l2: float, class_weights: dict[str, float] | None = None) -> None:
     class_count = len(labels)

@@ -133,7 +133,41 @@ typedef struct {
 } DspDeviceAcousticCalibration;
 
 /** Opaque host/background-only whole-track scan session. */
+
 typedef struct DspTrackScanSession DspTrackScanSession;
+
+/* Offline model payload supplied by the host after parsing a schema-v2 artifact.
+ * Load/validate and predict on a host/control thread, never in dsp_process. */
+#define DSP_BASS_MODEL_SCHEMA_VERSION 2u
+#define DSP_BASS_FEATURE_SCHEMA_VERSION 1u
+#define DSP_BASS_MODEL_FEATURE_COUNT 19u
+#define DSP_BASS_MODEL_MAX_CLASSES 5u
+typedef enum {
+    DSP_BASS_CHARACTER_INDETERMINATE = 0,
+    DSP_BASS_CHARACTER_DEEP_SUB_DOMINANT = 1,
+    DSP_BASS_CHARACTER_UPPER_BASS_DOMINANT = 2,
+    DSP_BASS_CHARACTER_TRANSIENT_WEIGHTED = 3,
+    DSP_BASS_CHARACTER_BROAD_OR_BALANCED = 4
+} DspBassCharacterModelClass;
+typedef struct {
+    uint32_t model_schema_version;
+    uint32_t feature_schema_version;
+    uint32_t feature_count;
+    uint32_t class_count;
+    uint32_t class_ids[DSP_BASS_MODEL_MAX_CLASSES];
+    float weights[DSP_BASS_MODEL_MAX_CLASSES][DSP_BASS_MODEL_FEATURE_COUNT];
+    float biases[DSP_BASS_MODEL_MAX_CLASSES];
+    float temperature;
+    float global_minimum_probability;
+    float class_minimum_probability[DSP_BASS_MODEL_MAX_CLASSES];
+} DspBassCharacterModel;
+typedef struct {
+    int valid;
+    int accepted;
+    uint32_t character;
+    float confidence;
+} DspBassCharacterModelDecision;
+
 
 typedef enum {
     DSP_TRACK_SCAN_IDLE = 0,
@@ -289,6 +323,19 @@ typedef struct {
     /** Short-term RMS (dBFS), ~window set by auto-gain / default ~400 ms. */
     float short_term_rms_db;
 } DspLevelMeter;
+
+
+/**
+ * Predict bass character from a host-loaded schema-v2 model and Psychic's
+ * normalized schema-v1 feature vector. Uses calibrated temperature and
+ * per-class/global abstention thresholds. A valid but unaccepted prediction
+ * has accepted=0; hosts must retain the deterministic heuristic fallback.
+ * Host/control-thread only; never call from the real-time audio callback.
+ */
+DSP_API DspError dsp_bass_character_model_predict(
+    const DspBassCharacterModel* model,
+    const float features[DSP_BASS_MODEL_FEATURE_COUNT],
+    DspBassCharacterModelDecision* out);
 
 DSP_API const char* dsp_version(void);
 DSP_API DspEngine* dsp_create(const DspConfig* cfg);

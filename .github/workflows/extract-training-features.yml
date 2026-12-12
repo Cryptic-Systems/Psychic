@@ -1,0 +1,62 @@
+name: Extract Psychic training features
+
+on:
+  workflow_dispatch:
+    inputs:
+      cache_directory:
+        description: Absolute directory containing audio/ and manifest.lock.jsonl on the self-hosted runner
+        required: true
+        type: string
+      output_name:
+        description: Output JSONL filename
+        required: true
+        type: string
+        default: psychic-bass-character-v1.jsonl
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: self-hosted
+    timeout-minutes: 720
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install FFmpeg
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            echo "FFmpeg must be preinstalled on the persistent self-hosted runner." >&2
+            exit 1
+          fi
+      - name: Build native Psychic feature extractor
+        shell: bash
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DDSP_BUILD_TESTS=OFF -DDSP_BUILD_EXAMPLES=OFF -DDSP_BUILD_SHARED=OFF -DDSP_BUILD_STATIC=OFF -DDSP_BACKEND_ALSA=OFF
+          cmake --build build --target psychic_extract_track_features --parallel
+      - name: Extract versioned features
+        shell: bash
+        env:
+          CACHE_DIRECTORY: \${{ inputs.cache_directory }}
+          OUTPUT_NAME: \${{ inputs.output_name }}
+        run: |
+          set -euo pipefail
+          test -f "$CACHE_DIRECTORY/manifest.lock.jsonl"
+          python tools/model_training/prepare_dataset.py \
+            "$CACHE_DIRECTORY/manifest.lock.jsonl" \
+            --dataset-root "$CACHE_DIRECTORY" \
+            --extractor "$PWD/build/tools/model_training/psychic_extract_track_features" \
+            --output "$CACHE_DIRECTORY/$OUTPUT_NAME"
+          python tools/model_training/validate_dataset.py \
+            "$CACHE_DIRECTORY/$OUTPUT_NAME"
+      - name: Upload feature dataset
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-training-features-\${{ github.run_id }}
+          path: \${{ inputs.cache_directory }}/\${{ inputs.output_name }}
+          if-no-files-found: error
+          retention-days: 30

@@ -36,6 +36,7 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
     label_counts = Counter()
     split_counts = Counter()
     groups_by_split = defaultdict(set)
+    labels_by_split = defaultdict(Counter)
 
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -115,6 +116,8 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
                 )
             else:
                 label_counts[bass] += 1
+                if isinstance(split, str) and split in SPLITS:
+                    labels_by_split[split][bass] += 1
 
         provenance = row.get("provenance")
         if not isinstance(provenance, dict):
@@ -157,6 +160,19 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
         "split_groups": len(group_splits),
         "records_by_split": dict(sorted(split_counts.items())),
         "bass_character_labels": dict(sorted(label_counts.items())),
+        "labels_by_split": {
+            split: dict(sorted(labels_by_split[split].items()))
+            for split in sorted(SPLITS)
+        },
+        "class_balance": {
+            "present_classes": len(label_counts),
+            "total_classes": len(BASS_CHARACTER_LABELS),
+            "missing_classes": sorted(BASS_CHARACTER_LABELS - set(label_counts)),
+            "largest_to_smallest_ratio": (
+                max(label_counts.values()) / min(label_counts.values())
+                if label_counts and min(label_counts.values()) > 0 else None
+            ),
+        },
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
         "feature_count": FEATURE_COUNT,
     }
@@ -170,8 +186,28 @@ def main() -> int:
         "--require-all-splits", action="store_true",
         help="require at least one track group in train, validation, and test",
     )
+    parser.add_argument(
+        "--min-per-class", type=int, default=0,
+        help="fail if any taxonomy class has fewer than this many records",
+    )
+    parser.add_argument(
+        "--max-class-imbalance", type=float, default=0.0,
+        help="fail if largest/smallest class count exceeds this ratio (0 disables)",
+    )
     args = parser.parse_args()
+    if args.min_per_class < 0:
+        parser.error("--min-per-class cannot be negative")
+    if not math.isfinite(args.max_class_imbalance) or args.max_class_imbalance < 0:
+        parser.error("--max-class-imbalance must be finite and non-negative")
     errors, summary = validate(args.dataset, args.require_all_splits)
+    counts = summary.get("bass_character_labels", {})
+    if args.min_per_class:
+        for label in sorted(BASS_CHARACTER_LABELS):
+            if counts.get(label, 0) < args.min_per_class:
+                errors.append(f"class {label!r} has {counts.get(label, 0)} records; minimum is {args.min_per_class}")
+    ratio = summary.get("class_balance", {}).get("largest_to_smallest_ratio")
+    if args.max_class_imbalance and ratio is not None and ratio > args.max_class_imbalance:
+        errors.append(f"class imbalance ratio {ratio:.3f} exceeds maximum {args.max_class_imbalance:.3f}")
     print(json.dumps(summary, indent=2, sort_keys=True))
     if errors:
         for error in errors:

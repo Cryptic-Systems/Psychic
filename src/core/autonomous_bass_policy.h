@@ -4,6 +4,7 @@
  * Host/control-thread only; never touches the audio callback or applies DSP.
  */
 #include "track_scan_session.h"
+#include "bass_character_intelligence.h"
 #include "adaptive_headroom_budget.h"
 #include <algorithm>
 #include <cmath>
@@ -19,6 +20,8 @@ struct AutonomousBassDecision {
  AutonomousBassStrategy strategy=AutonomousBassStrategy::ConservativeShelf;
  float target_boost_db=0.f, virtual_bass_intensity=0.f, crossover_hz=0.f, headroom_required_db=0.f;
  uint32_t reasons=0;
+ BassCharacter bass_character=BassCharacter::Indeterminate;
+ float bass_character_confidence=0.f;
 };
 enum AutonomousBassReason : uint32_t {
  kBassReasonSparseLowEnd=1u<<0, kBassReasonBassProminent=1u<<1,
@@ -54,6 +57,9 @@ public:
   if(scan.state!=TrackScanState::Completed || !scan.report_ready ||
      !scan.intelligence.sufficient_data) return out;
   const auto& a=scan.analysis;
+  const BassCharacterReport bass_character = BassCharacterIntelligence::classify(a);
+  out.bass_character = bass_character.character;
+  out.bass_character_confidence = bass_character.confidence;
   if(!fr(a.duration_seconds,5.0,86400.0) || !fr(a.active_seconds,3.0,a.duration_seconds) ||
      !fr(a.bass_prominence_db,-144.f,144.f) || !fr(a.crest_p90_db,0.f,36.f) ||
      !fr(a.high_crest_seconds_ratio,0.f,1.f) || !fr(a.spectral_confidence,0.f,1.f) ||
@@ -92,7 +98,24 @@ public:
    target+=c.listener_bass_preference_db*.15f;
    out.reasons|=kBassReasonListenerPreference;
   }
-  target=std::max(0.f,target*(.65f+.35f*capability));
+  // Character-aware restraint: deep/upper-band dominance already supplies
+  // substantial bass energy; transient-heavy material is especially prone to
+  // peak and pumping problems. Indeterminate evidence receives the strongest
+  // conservative reduction. These factors affect the requested target only;
+  // the shared allocator remains the final authority on available headroom.
+  float character_scale = 1.f;
+  if (bass_character.sufficient_data && bass_character.confidence >= .60f) {
+   switch (bass_character.character) {
+    case BassCharacter::DeepSubDominant: character_scale = .78f; break;
+    case BassCharacter::UpperBassDominant: character_scale = .82f; break;
+    case BassCharacter::TransientWeighted: character_scale = .65f; break;
+    case BassCharacter::BroadOrBalanced: character_scale = 1.f; break;
+    case BassCharacter::Indeterminate: character_scale = .65f; break;
+   }
+  } else {
+   character_scale = .65f;
+  }
+  target=std::max(0.f,target*(.65f+.35f*capability)*character_scale);
   const float ceiling=std::min(c.available_headroom_db,c.maximum_bass_boost_db);
   if(target>ceiling) out.reasons|=kBassReasonHeadroomLimited;
   out.target_boost_db=std::max(0.f,std::min(target,ceiling));

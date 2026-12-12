@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Fetch checksum-pinned, explicitly licensed audio resources from a JSON manifest.
+
+The tool downloads audio only; it never invents labels or derives training features.
+Only CC0 and CC-BY 4.0 assets are accepted by default. Files are kept outside Git.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import re
+import sys
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ALLOWED_LICENSES = {"CC0-1.0", "CC-BY-4.0"}
+REQUIRED = ("id", "track_group_id", "url", "sha256", "bytes", "license",
+            "source", "attribution")
+
+
+def validate_manifest(rows: object) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(rows, list) or not rows:
+        return ["manifest must be a non-empty JSON array"]
+    seen: set[str] = set()
+    for index, row in enumerate(rows):
+        prefix = f"item {index + 1}"
+        if not isinstance(row, dict):
+            errors.append(f"{prefix}: must be an object")
+            continue
+        for key in REQUIRED:
+            if not isinstance(row.get(key), str) or not row[key].strip():
+                errors.append(f"{prefix}: {key} must be a non-empty string")
+        item_id = row.get("id")
+        if isinstance(item_id, str):
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", item_id):
+                errors.append(f"{prefix}: id contains unsafe filename characters")
+            if item_id in seen:
+                errors.append(f"{prefix}: duplicate id {item_id!r}")
+            seen.add(item_id)
+        license_id = row.get("license")
+        if isinstance(license_id, str) and license_id not in ALLOWED_LICENSES:
+            errors.append(f"{prefix}: license {license_id!r} is not on the commercial-use allowlist")
+        url = row.get("url")
+        if isinstance(url, str):
+            parsed = urllib.parse.urlparse(url)
+            if parsed.scheme != "https" or not parsed.hostname:
+                errors.append(f"{prefix}: url must be an HTTPS URL")
+            elif parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
+                errors.append(f"{prefix}: local URLs are not allowed")
+        digest = row.get("sha256")
+        if isinstance(digest, str) and not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+            errors.append(f"{prefix}: sha256 must be 64 hexadecimal characters")
+        size = row.get("bytes")
+        if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+            errors.append(f"{prefix}: bytes must be a positive integer")
+        for key in ("labeler", "bass_character"):
+            if key in row and (not isinstance(row[key], str) or not row[key].strip()):
+                errors.append(f"{prefix}: {key} must be a non-empty string when supplied")
+        confidence = row.get("label_confidence")
+        if confidence is not None and (
+            isinstance(confidence, bool) or not isinstance(confidence, (int, float))
+            or not math.isfinite(confidence) or confidence < 0 or confidence > 1
+        ):
+            errors.append(f"{prefix}: label_confidence must be within [0, 1]")
+        if "bass_character" in row and not row.get("labeler"):
+            errors.append(f"{prefix}: human bass_character labels require labeler")
+    return errors
+
+
+def _download(row: dict, destination: Path, max_bytes: int) -> None:
+    expected_size = row["bytes"]
+    if expected_size > max_bytes:
+        raise ValueError(f"{row['id']}: declared size exceeds configured per-file limit")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        if destination.stat().st_size == expected_size and _sha256(destination) == row["sha256"].lower():
+            return
+        raise ValueError(f"{row['id']}: existing cached file does not match manifest")
+    request = urllib.request.Request(row["url"], headers={"User-Agent": "Psychic-Audio-Dataset/1.0"})
+    temporary = destination.with_suffix(destination.suffix + ".part")
+    digest = hashlib.sha256()
+    total = 0
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response, temporary.open("wb") as output:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > expected_size or total > max_bytes:
+                    raise ValueError(f"{row['id']}: download exceeded declared/configured size")
+                digest.update(chunk)
+                output.write(chunk)
+        if total != expected_size:
+            raise ValueError(f"{row['id']}: size mismatch (expected {expected_size}, got {total})")
+        if digest.hexdigest() != row["sha256"].lower():
+            raise ValueError(f"{row['id']}: SHA-256 mismatch")
+        temporary.replace(destination)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dict:
+    rows = json.loads(manifest_path.read_text(encoding="utf-8"))
+    errors = validate_manifest(rows)
+    if errors:
+        raise ValueError("\n".join(errors))
+    max_bytes = int(max_gib * 1024**3)
+    total_declared = sum(row["bytes"] for row in rows)
+    if total_declared > max_bytes:
+        raise ValueError(f"manifest declares {total_declared} bytes, over total limit {max_bytes}")
+    lock_path = output_dir / "manifest.lock.jsonl"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    lock_tmp = lock_path.with_suffix(".tmp")
+    with lock_tmp.open("w", encoding="utf-8") as lock:
+        for row in rows:
+            suffix = Path(urllib.parse.urlparse(row["url"]).path).suffix.lower()
+            if not re.fullmatch(r"\.[a-z0-9]{1,8}", suffix):
+                suffix = ".audio"
+            audio_path = output_dir / "audio" / f"{row['id']}{suffix}"
+            _download(row, audio_path, max_bytes)
+            record = {
+                "id": row["id"],
+                "track_group_id": row["track_group_id"],
+                "audio_file": str(audio_path.relative_to(output_dir)),
+                "bytes": row["bytes"],
+                "sha256": row["sha256"].lower(),
+                "license": row["license"],
+                "source": row["source"],
+                "attribution": row["attribution"],
+                "bass_character": row.get("bass_character"),
+                "labeler": row.get("labeler"),
+                "label_confidence": row.get("label_confidence"),
+            }
+            lock.write(json.dumps(record, sort_keys=True) + "\n")
+    lock_tmp.replace(lock_path)
+    return {"assets": len(rows), "declared_bytes": total_declared, "manifest": str(lock_path)}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest", type=Path, help="JSON array of checksum-pinned audio resources")
+    parser.add_argument("--output", type=Path, default=Path("dataset-cache"))
+    parser.add_argument("--max-gib", type=float, default=10.0)
+    args = parser.parse_args()
+    if not math.isfinite(args.max_gib) or args.max_gib <= 0:
+        parser.error("--max-gib must be finite and positive")
+    try:
+        print(json.dumps(fetch_manifest(args.manifest, args.output, args.max_gib), indent=2))
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

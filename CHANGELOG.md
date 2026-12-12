@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add completed-scan feature extraction and Flutter assessment bridge; retain heuristic bass-character fallback whenever model confidence policy abstains.
 - Add schema-v2 calibrated bass-character inference C ABI with validation and explicit abstention; host/control-thread only, deterministic heuristic remains fallback.
 
 

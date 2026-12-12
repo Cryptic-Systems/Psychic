@@ -998,7 +998,9 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
             eng->auto_vb_applied, desired_vb, eng->sample_rate, frames,
             0.45f, 0.25f);
         eng->virtual_bass = eng->auto_vb_applied;
-        eng->speaker.configure(eng->sample_rate, eng->speaker_enabled, eng->virtual_bass);
+        // Only the intensity changes here. Rebuilding biquad coefficients on
+        // every block resets filter history and can click during playback.
+        eng->speaker.set_amount(eng->virtual_bass);
     }
 
     if (eng->speaker_enabled) {

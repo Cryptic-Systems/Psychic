@@ -380,3 +380,21 @@ else()
     target_compile_options(harmonic_virtual_bass_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME harmonic_virtual_bass_tests COMMAND harmonic_virtual_bass_tests)
+
+
+# Public C ABI for platform-supplied output route evidence.
+add_executable(output_route_c_api_tests output_route_c_api_tests.cpp)
+target_include_directories(output_route_c_api_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(output_route_c_api_tests PRIVATE dsp_engine)
+if(MSVC)
+    target_compile_options(output_route_c_api_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(output_route_c_api_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET output_route_c_api_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:output_route_c_api_tests>)
+endif()
+add_test(NAME output_route_c_api_tests COMMAND output_route_c_api_tests)

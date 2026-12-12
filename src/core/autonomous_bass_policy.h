@@ -35,12 +35,17 @@ public:
   const auto& a=scan.analysis;
   if(!fr(a.duration_seconds,5.0,86400.0) || !fr(a.active_seconds,3.0,a.duration_seconds) ||
      !fr(a.bass_prominence_db,-144.f,144.f) || !fr(a.crest_p90_db,0.f,36.f) ||
-     !fr(a.high_crest_seconds_ratio,0.f,1.f) || !fr(a.spectral_confidence,0.f,1.f) ||\n     scan.intelligence.finding_count>scan.intelligence.findings.size() ||
+     !fr(a.high_crest_seconds_ratio,0.f,1.f) || !fr(a.spectral_confidence,0.f,1.f) ||
+     scan.intelligence.finding_count>scan.intelligence.findings.size() ||
      !fr(c.output_low_frequency_capability,0.f,1.f) || !fr(c.output_profile_confidence,0.f,1.f) ||
      !fr(c.listener_bass_preference_db,-12.f,12.f) ||
      !fr(c.listener_preference_confidence,0.f,1.f) ||
      !fr(c.available_headroom_db,0.f,48.f) || !fr(c.maximum_bass_boost_db,0.f,12.f)) return out;
-  for(std::size_t i=0;i<scan.intelligence.finding_count;++i)\n   if(!fr(scan.intelligence.findings[i].confidence,0.f,1.f) ||\n      !fr(scan.intelligence.findings[i].primary_evidence,-144.f,144.f) ||\n      !fr(scan.intelligence.findings[i].secondary_evidence,-144.f,144.f)) return out;\n  const auto has=[&](TrackTrait t) noexcept {
+  for(std::size_t i=0;i<scan.intelligence.finding_count;++i)
+   if(!fr(scan.intelligence.findings[i].confidence,0.f,1.f) ||
+      !fr(scan.intelligence.findings[i].primary_evidence,-144.f,144.f) ||
+      !fr(scan.intelligence.findings[i].secondary_evidence,-144.f,144.f)) return out;
+  const auto has=[&](TrackTrait t) noexcept {
    for(std::size_t i=0;i<scan.intelligence.finding_count && i<scan.intelligence.findings.size();++i)
     if(scan.intelligence.findings[i].trait==t && scan.intelligence.findings[i].confidence>=.25f) return true;
    return false;

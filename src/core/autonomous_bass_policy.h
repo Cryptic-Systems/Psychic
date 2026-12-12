@@ -14,6 +14,9 @@ struct AutonomousBassContext {
  float output_low_frequency_capability=0.f, output_profile_confidence=0.f;
  float listener_bass_preference_db=0.f, listener_preference_confidence=0.f;
  float available_headroom_db=0.f, maximum_bass_boost_db=4.f;
+ bool model_character_accepted=false;
+ BassCharacter model_character=BassCharacter::Indeterminate;
+ float model_character_confidence=0.f;
 };
 struct AutonomousBassDecision {
  bool valid=false; float confidence=0.f;
@@ -57,9 +60,15 @@ public:
   if(scan.state!=TrackScanState::Completed || !scan.report_ready ||
      !scan.intelligence.sufficient_data) return out;
   const auto& a=scan.analysis;
-  const BassCharacterReport bass_character = BassCharacterIntelligence::classify(a);
-  out.bass_character = bass_character.character;
-  out.bass_character_confidence = bass_character.confidence;
+  const BassCharacterReport heuristic_character = BassCharacterIntelligence::classify(a);
+  const bool use_model_character = c.model_character_accepted &&
+      fr(c.model_character_confidence, .60f, 1.f);
+  const BassCharacter selected_character = use_model_character
+      ? c.model_character : heuristic_character.character;
+  const float selected_confidence = use_model_character
+      ? c.model_character_confidence : heuristic_character.confidence;
+  out.bass_character = selected_character;
+  out.bass_character_confidence = selected_confidence;
   if(!fr(a.duration_seconds,5.0,86400.0) || !fr(a.active_seconds,3.0,a.duration_seconds) ||
      !fr(a.bass_prominence_db,-144.f,144.f) || !fr(a.crest_p90_db,0.f,36.f) ||
      !fr(a.high_crest_seconds_ratio,0.f,1.f) || !fr(a.spectral_confidence,0.f,1.f) ||
@@ -104,8 +113,8 @@ public:
   // conservative reduction. These factors affect the requested target only;
   // the shared allocator remains the final authority on available headroom.
   float character_scale = 1.f;
-  if (bass_character.sufficient_data && bass_character.confidence >= .60f) {
-   switch (bass_character.character) {
+  if (selected_confidence >= .60f) {
+   switch (selected_character) {
     case BassCharacter::DeepSubDominant: character_scale = .78f; break;
     case BassCharacter::UpperBassDominant: character_scale = .82f; break;
     case BassCharacter::TransientWeighted: character_scale = .65f; break;

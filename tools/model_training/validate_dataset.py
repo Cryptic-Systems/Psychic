@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Validate Psychic's versioned, licensed, track-grouped training dataset.
+
+Uses only the Python standard library. This validates data contracts and split
+integrity; it does not train a model or infer labels from audio.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+FEATURE_SCHEMA_VERSION = 1
+FEATURE_COUNT = 19
+BASS_CHARACTER_LABELS = {
+    "indeterminate",
+    "deep_sub_dominant",
+    "upper_bass_dominant",
+    "transient_weighted",
+    "broad_or_balanced",
+}
+SPLITS = {"train", "validation", "test"}
+REQUIRED_PROVENANCE = ("source", "license", "attribution", "labeler")
+
+
+def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], dict]:
+    errors: list[str] = []
+    records = []
+    seen_record_ids: set[str] = set()
+    group_splits: dict[str, str] = {}
+    label_counts = Counter()
+    split_counts = Counter()
+    groups_by_split = defaultdict(set)
+
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        return [f"cannot read dataset: {exc}"], {}
+
+    for line_number, raw in enumerate(lines, 1):
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        try:
+            row = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            errors.append(f"line {line_number}: invalid JSON: {exc.msg}")
+            continue
+        if not isinstance(row, dict):
+            errors.append(f"line {line_number}: record must be an object")
+            continue
+
+        prefix = f"line {line_number}"
+        record_id = row.get("record_id")
+        group_id = row.get("track_group_id")
+        if not isinstance(record_id, str) or not record_id.strip():
+            errors.append(f"{prefix}: record_id must be a non-empty opaque string")
+        elif record_id in seen_record_ids:
+            errors.append(f"{prefix}: duplicate record_id {record_id!r}")
+        else:
+            seen_record_ids.add(record_id)
+
+        if not isinstance(group_id, str) or not group_id.strip():
+            errors.append(f"{prefix}: track_group_id must be a non-empty opaque string")
+        split = row.get("split")
+        if split not in SPLITS:
+            errors.append(f"{prefix}: split must be one of {sorted(SPLITS)}")
+        elif isinstance(group_id, str) and group_id:
+            prior = group_splits.setdefault(group_id, split)
+            if prior != split:
+                errors.append(
+                    f"{prefix}: track group {group_id!r} leaks across {prior!r} and {split!r}"
+                )
+            groups_by_split[split].add(group_id)
+            split_counts[split] += 1
+
+        if row.get("feature_schema_version") != FEATURE_SCHEMA_VERSION:
+            errors.append(
+                f"{prefix}: feature_schema_version must be {FEATURE_SCHEMA_VERSION}"
+            )
+        features = row.get("features")
+        if not isinstance(features, list) or len(features) != FEATURE_COUNT:
+            errors.append(f"{prefix}: features must contain exactly {FEATURE_COUNT} values")
+        elif any(
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or value < 0.0
+            or value > 1.0
+            for value in features
+        ):
+            errors.append(f"{prefix}: every feature must be finite and within [0, 1]")
+
+        labels = row.get("labels")
+        if not isinstance(labels, dict):
+            errors.append(f"{prefix}: labels must be an object")
+        else:
+            bass = labels.get("bass_character")
+            if bass not in BASS_CHARACTER_LABELS:
+                errors.append(
+                    f"{prefix}: labels.bass_character must be one of "
+                    f"{sorted(BASS_CHARACTER_LABELS)}"
+                )
+            else:
+                label_counts[bass] += 1
+
+        provenance = row.get("provenance")
+        if not isinstance(provenance, dict):
+            errors.append(f"{prefix}: provenance must be an object")
+        else:
+            for key in REQUIRED_PROVENANCE:
+                value = provenance.get(key)
+                if not isinstance(value, str) or not value.strip():
+                    errors.append(f"{prefix}: provenance.{key} must be a non-empty string")
+            confidence = provenance.get("label_confidence")
+            if (
+                isinstance(confidence, bool)
+                or not isinstance(confidence, (int, float))
+                or not math.isfinite(confidence)
+                or confidence < 0.0
+                or confidence > 1.0
+            ):
+                errors.append(f"{prefix}: provenance.label_confidence must be within [0, 1]")
+        records.append(row)
+
+    if not records:
+        errors.append("dataset contains no records")
+    if require_all_splits:
+        for split in sorted(SPLITS):
+            if not groups_by_split[split]:
+                errors.append(f"split {split!r} contains no track groups")
+
+    summary = {
+        "records": len(records),
+        "track_groups": len(group_splits),
+        "records_by_split": dict(sorted(split_counts.items())),
+        "bass_character_labels": dict(sorted(label_counts.items())),
+        "feature_schema_version": FEATURE_SCHEMA_VERSION,
+        "feature_count": FEATURE_COUNT,
+    }
+    return errors, summary
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dataset", type=Path, help="UTF-8 JSONL dataset file")
+    parser.add_argument(
+        "--require-all-splits", action="store_true",
+        help="require at least one track group in train, validation, and test",
+    )
+    args = parser.parse_args()
+    errors, summary = validate(args.dataset, args.require_all_splits)
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    if errors:
+        for error in errors:
+            print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+    print("Dataset contract and track-group split integrity: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

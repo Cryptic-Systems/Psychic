@@ -1219,7 +1219,7 @@ if (eng->adaptive_eq.needs_processing()) {
 
 extern "C" {
 
-const char* dsp_version(void) { return "0.8.0"; }
+const char* dsp_version(void) { return "0.9.0"; }
 
 DspEngine* dsp_create(const DspConfig* cfg) {
     if (!cfg || cfg->channels < 1 || cfg->channels > kMaxChannels ||

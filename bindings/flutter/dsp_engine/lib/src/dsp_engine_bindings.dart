@@ -33,6 +33,27 @@ final class DspOutputRouteProfileNative extends Struct {
   @Uint64() external int route_identity;
 }
 
+
+final class DspBassCharacterModelNative extends Struct {
+  @Uint32() external int model_schema_version;
+  @Uint32() external int feature_schema_version;
+  @Uint32() external int feature_count;
+  @Uint32() external int class_count;
+  @Array(5) external Array<Uint32> class_ids;
+  @Array(95) external Array<Float> weights;
+  @Array(5) external Array<Float> biases;
+  @Float() external double temperature;
+  @Float() external double global_minimum_probability;
+  @Array(5) external Array<Float> class_minimum_probability;
+}
+
+final class DspBassCharacterModelDecisionNative extends Struct {
+  @Int32() external int valid;
+  @Int32() external int accepted;
+  @Uint32() external int character;
+  @Float() external double confidence;
+}
+
 final class DspEqBandNative extends Struct {
   @Float() external double freq_hz;
   @Float() external double gain_db;
@@ -236,6 +257,15 @@ class DspEngineBindings {
               Pointer<DspOutputRouteProfileNative>),
           int Function(Pointer<DspOutputRouteEvidenceNative>,
               Pointer<DspOutputRouteProfileNative>)>('dsp_classify_output_route');
+
+  late final int Function(Pointer<DspBassCharacterModelNative>, Pointer<Float>,
+      Pointer<DspBassCharacterModelDecisionNative>) dsp_bass_character_model_predict =
+      _lib.lookupFunction<
+          Int32 Function(Pointer<DspBassCharacterModelNative>, Pointer<Float>,
+              Pointer<DspBassCharacterModelDecisionNative>),
+          int Function(Pointer<DspBassCharacterModelNative>, Pointer<Float>,
+              Pointer<DspBassCharacterModelDecisionNative>)>(
+          'dsp_bass_character_model_predict');
   late final int Function(Pointer<DspTrackScanSessionNative>,
       Pointer<DspAutonomousIntelligenceRequestNative>,
       Pointer<DspAutonomousIntelligenceDecisionNative>) dsp_autonomous_intelligence_decide =

@@ -38,6 +38,8 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
     groups_by_split = defaultdict(set)
     labels_by_split = defaultdict(Counter)
     source_counts = Counter()
+    audio_digest_records: dict[str, str] = {}
+    confidence_values: list[float] = []
 
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -149,6 +151,18 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
                 or confidence > 1.0
             ):
                 errors.append(f"{prefix}: provenance.label_confidence must be within [0, 1]")
+            else:
+                confidence_values.append(float(confidence))
+            if isinstance(audio_digest, str) and len(audio_digest) == 64 and all(
+                ch in "0123456789abcdefABCDEF" for ch in audio_digest
+            ):
+                normalized_digest = audio_digest.lower()
+                prior_record = audio_digest_records.setdefault(normalized_digest, str(record_id))
+                if prior_record != record_id:
+                    errors.append(
+                        f"{prefix}: duplicate audio_sha256 matches record {prior_record!r}; "
+                        "remove duplicate audio or adjudicate the source identity"
+                    )
         records.append(row)
 
     if not records:
@@ -181,10 +195,44 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
                 if label_counts and min(label_counts.values()) > 0 else None
             ),
         },
+        "annotation_quality": {
+            "confidence_records": len(confidence_values),
+            "mean_label_confidence": (
+                sum(confidence_values) / len(confidence_values) if confidence_values else None
+            ),
+            "minimum_label_confidence": min(confidence_values) if confidence_values else None,
+            "below_0_75_count": sum(value < 0.75 for value in confidence_values),
+            "below_0_75_fraction": (
+                sum(value < 0.75 for value in confidence_values) / len(confidence_values)
+                if confidence_values else None
+            ),
+        },
+        "exact_audio_duplicates": {
+            "unique_audio_digests": len(audio_digest_records),
+            "duplicate_digest_records": max(0, sum(
+                1 for row in records
+                if isinstance(row.get("provenance"), dict)
+                and isinstance(row["provenance"].get("audio_sha256"), str)
+                and len(row["provenance"]["audio_sha256"]) == 64
+            ) - len(audio_digest_records)),
+        },
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
         "feature_count": FEATURE_COUNT,
     }
     return errors, summary
+
+
+def load_dataset_rows(path: Path) -> list[dict]:
+    rows = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        if raw.strip() and not raw.lstrip().startswith("#"):
+            try:
+                row = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+    return rows
 
 
 def main() -> int:
@@ -202,11 +250,23 @@ def main() -> int:
         "--max-class-imbalance", type=float, default=0.0,
         help="fail if largest/smallest class count exceeds this ratio (0 disables)",
     )
+    parser.add_argument(
+        "--min-label-confidence", type=float, default=0.0,
+        help="fail if any annotation confidence is below this value (0 disables)",
+    )
+    parser.add_argument(
+        "--max-low-confidence-fraction", type=float, default=1.0,
+        help="maximum fraction of records below --min-label-confidence",
+    )
     args = parser.parse_args()
     if args.min_per_class < 0:
         parser.error("--min-per-class cannot be negative")
     if not math.isfinite(args.max_class_imbalance) or args.max_class_imbalance < 0:
         parser.error("--max-class-imbalance must be finite and non-negative")
+    if not math.isfinite(args.min_label_confidence) or not 0.0 <= args.min_label_confidence <= 1.0:
+        parser.error("--min-label-confidence must be finite and within [0, 1]")
+    if not math.isfinite(args.max_low_confidence_fraction) or not 0.0 <= args.max_low_confidence_fraction <= 1.0:
+        parser.error("--max-low-confidence-fraction must be finite and within [0, 1]")
     errors, summary = validate(args.dataset, args.require_all_splits)
     counts = summary.get("bass_character_labels", {})
     if args.min_per_class:
@@ -216,6 +276,26 @@ def main() -> int:
     ratio = summary.get("class_balance", {}).get("largest_to_smallest_ratio")
     if args.max_class_imbalance and ratio is not None and ratio > args.max_class_imbalance:
         errors.append(f"class imbalance ratio {ratio:.3f} exceeds maximum {args.max_class_imbalance:.3f}")
+    quality = summary.get("annotation_quality", {})
+    confidence_count = quality.get("confidence_records", 0)
+    below_count = sum(
+        1 for row in load_dataset_rows(args.dataset)
+        if isinstance(row.get("provenance"), dict)
+        and isinstance(row["provenance"].get("label_confidence"), (int, float))
+        and not isinstance(row["provenance"].get("label_confidence"), bool)
+        and row["provenance"]["label_confidence"] < args.min_label_confidence
+    ) if args.min_label_confidence > 0 else 0
+    if args.min_label_confidence > 0 and confidence_count and below_count:
+        errors.append(
+            f"{below_count} annotations fall below minimum confidence "
+            f"{args.min_label_confidence:.2f}"
+        )
+    low_fraction = below_count / confidence_count if confidence_count else 0.0
+    if low_fraction > args.max_low_confidence_fraction:
+        errors.append(
+            f"low-confidence annotation fraction {low_fraction:.3f} exceeds "
+            f"maximum {args.max_low_confidence_fraction:.3f}"
+        )
     print(json.dumps(summary, indent=2, sort_keys=True))
     if errors:
         for error in errors:

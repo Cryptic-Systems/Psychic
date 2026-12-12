@@ -1003,6 +1003,7 @@ class AutonomousIntelligenceDecision {
   final bool valid;
   final int status;
   final int routeIdentity;
+  final int trackGeneration;
   final AdaptiveEqPlan adaptiveEq;
   final bool bassValid;
   final double bassTargetBoostDb;
@@ -1028,6 +1029,7 @@ class AutonomousIntelligenceDecision {
     required this.valid,
     required this.status,
     required this.routeIdentity,
+    required this.trackGeneration,
     required this.adaptiveEq,
     required this.bassValid,
     required this.bassTargetBoostDb,

@@ -1,6 +1,7 @@
 #include "core/track_scan_session.h"
 
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <vector>
 
@@ -199,7 +200,13 @@ int main() {
     for (std::size_t i = 0; i < section_result.intelligence.finding_count; ++i)
         if (section_result.intelligence.findings[i].trait ==
             dsp::TrackTrait::SectionVariable) section_variable = true;
-    if (!section_result.intelligence.sufficient_data || !section_variable)
+    if (!section_result.intelligence.sufficient_data || !section_variable) {
+        std::fprintf(stderr, "section cue integration: sufficient=%d findings=%zu transition_seconds=%.3f active=%.3f\n",
+            section_result.intelligence.sufficient_data ? 1 : 0,
+            section_result.intelligence.finding_count,
+            section_result.analysis.transition_seconds,
+            section_result.analysis.active_seconds);
         return 72;
+    }
     return 0;
 }

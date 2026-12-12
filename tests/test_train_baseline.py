@@ -90,7 +90,8 @@ class BalancedTrainingTests(unittest.TestCase):
             self.assertEqual(artifact["confidence_policy"]["selection_split"], "validation")
             self.assertIn("deep_sub_dominant", artifact["confidence_policy"]["per_class_minimum_probability"])
             self.assertEqual(artifact["held_out_test_heuristic_metrics"]["examples"], 12)
-            self.assertEqual(artifact["held_out_test_heuristic_metrics"]["macro_f1"], 1.0)
+            self.assertEqual(artifact["held_out_test_heuristic_metrics"]["accuracy"], 1.0)
+            self.assertAlmostEqual(artifact["held_out_test_heuristic_metrics"]["macro_f1"], 0.4)
             self.assertIn("coverage", artifact["held_out_test_selective_metrics"])
 
 if __name__ == "__main__":

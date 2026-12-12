@@ -49,6 +49,30 @@ int main() {
     if (bass.gain_db[17] != 0.f) return fail(5); // 1 kHz
     if (bass.positive_gain_sum_db > 3.0001f) return fail(6);
 
+    // Mode contours remain meaningfully distinct when boost headroom is zero:
+    // the planner uses bounded cuts for relative tonal shaping, not unsafe gain.
+    request.available_headroom_db = 0.f;
+    auto bass_no_boost = AdaptiveEqPlanner::plan(request);
+    request.mode = AdaptiveEqMode::MaximumMids;
+    auto mids_no_boost = AdaptiveEqPlanner::plan(request);
+    request.mode = AdaptiveEqMode::MaximumTreble;
+    auto treble_no_boost = AdaptiveEqPlanner::plan(request);
+    request.mode = AdaptiveEqMode::MaximumLoudness;
+    auto loudness_no_boost = AdaptiveEqPlanner::plan(request);
+    if (bass_no_boost.positive_gain_sum_db != 0.f ||
+        mids_no_boost.positive_gain_sum_db != 0.f ||
+        treble_no_boost.positive_gain_sum_db != 0.f ||
+        loudness_no_boost.positive_gain_sum_db != 0.f) return fail(25);
+    if (!(bass_no_boost.gain_db[17] < 0.f) ||
+        !(mids_no_boost.gain_db[7] < 0.f) ||
+        !(treble_no_boost.gain_db[17] < 0.f) ||
+        !(loudness_no_boost.gain_db[17] < 0.f)) return fail(26);
+    if (bass_no_boost.gain_db == mids_no_boost.gain_db ||
+        mids_no_boost.gain_db == treble_no_boost.gain_db ||
+        treble_no_boost.gain_db == loudness_no_boost.gain_db) return fail(27);
+    request.available_headroom_db = 5.f;
+    request.mode = AdaptiveEqMode::MaximumBass;
+
     request.mode = AdaptiveEqMode::MaximumMids;
     auto mids = AdaptiveEqPlanner::plan(request);
     if (!(mids.gain_db[17] > 0.f) || mids.gain_db[7] != 0.f)
@@ -137,6 +161,14 @@ int main() {
         !(preference_plan.gain_db[25] < 0.f)) return fail(20);
     if (preference_plan.positive_gain_sum_db >
         preference_plan.available_boost_budget_db + 1e-4f) return fail(21);
+
+    // Negative listener preferences remain effective even when boost is
+    // unavailable; positive preferences are still bounded by the allocator.
+    request.available_headroom_db = 0.f;
+    auto preference_without_boost = AdaptiveEqPlanner::plan(request);
+    if (preference_without_boost.positive_gain_sum_db != 0.f ||
+        !(preference_without_boost.gain_db[25] < 0.f)) return fail(28);
+    request.available_headroom_db = 5.f;
 
     // A malformed restored profile is ignored and explicitly reported.
     request.listener_preferences.bass_db =

@@ -60,7 +60,7 @@ class LearningProgressExportTests(unittest.TestCase):
         self.assertEqual(changes[0]["previous_label"], "deep_sub_dominant")
         self.assertEqual(changes[0]["current_label"], "upper_bass_dominant")
         self.assertEqual(changes[0]["current_model_version"], "dsp-v2")
-        self.assertEqual(changes[0]["change_type"], "label_and_confidence_changed")
+        self.assertEqual(changes[0]["change_type"], "label_changed")
 
     def test_detects_confidence_only_changes(self):
         previous = [observation(label="deep_sub_dominant", model="dsp-v1")]

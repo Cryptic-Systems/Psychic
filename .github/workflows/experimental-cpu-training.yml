@@ -102,7 +102,14 @@ jobs:
           print(json.dumps(summary, indent=2, sort_keys=True))
           PY
 
+      - name: Explain artifact visibility
+        if: ${{ github.event.repository.private != true }}
+        run: |
+          echo "::warning::This repository is public. The trained model artifact was not uploaded to avoid publishing weights without approval."
+          echo "Training metrics remain available in this workflow log."
+
       - name: Upload experimental model and report
+        if: ${{ github.event.repository.private == true }}
         uses: actions/upload-artifact@v4
         with:
           name: psychic-experimental-cpu-training-${{ github.run_number }}

@@ -451,10 +451,12 @@ All predictions are exported as **silver**. A gold label is accepted only when
 the record explicitly includes `human_reviewed: true` and a non-empty
 `reviewer_id`. This prevents model output from silently becoming ground
 truth. Optional `training` and `evaluation` objects are preserved verbatim.
-The bundle includes model/dataset versions, a SHA-256 digest of the input,
-silver/gold counts, and prediction changes relative to an optional previous
-export. Comparisons are keyed by track and task and identify the model versions
-on both sides.
+Any supplied evaluation object must explicitly set `gold_only: true`; this
+prevents silver-only scores from being represented as gold evaluation. The
+bundle includes model/dataset versions, a SHA-256 digest of the input,
+silver/gold counts, and label or confidence changes relative to an optional
+previous export. Comparisons are keyed by track and task and identify the model
+versions and confidence values on both sides.
 
 Example:
 

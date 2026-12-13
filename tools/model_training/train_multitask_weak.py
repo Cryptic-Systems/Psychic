@@ -188,7 +188,7 @@ def train(path: Path, output: Path, min_bass_per_class: int = 1,
           learning_rate: float = 0.1, l2: float = 0.001,
           silver_weight: float = 0.5,
           unlabeled_negative_weight: float = 0.05,
-          min_silver_confidence: float = 0.60) -> dict:
+          min_silver_confidence: float = 0.50) -> dict:
     rows = load_rows(path)
     train_rows = [r for r in rows if r["split"] == "train"]
     val_rows = [r for r in rows if r["split"] == "validation"]
@@ -283,7 +283,7 @@ def main() -> int:
     parser.add_argument("--l2", type=float, default=0.001)
     parser.add_argument("--silver-weight", type=float, default=0.5)
     parser.add_argument("--unlabeled-negative-weight", type=float, default=0.05)
-    parser.add_argument("--min-silver-confidence", type=float, default=0.60)
+    parser.add_argument("--min-silver-confidence", type=float, default=0.50)
     args = parser.parse_args()
     if args.min_bass_per_class < 1 or args.min_semantic_positives < 1:
         parser.error("minimum support values must be positive")

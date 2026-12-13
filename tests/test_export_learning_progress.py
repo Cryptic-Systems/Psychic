@@ -38,7 +38,7 @@ class LearningProgressExportTests(unittest.TestCase):
         row = observation()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "observations.jsonl"
-            path.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
             rows = read_jsonl(path)
         bundle = build_bundle(rows, json.dumps(row).encode())
         self.assertEqual(bundle["label_counts"]["silver_by_source"], {

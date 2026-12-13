@@ -102,17 +102,34 @@ jobs:
           print(json.dumps(summary, indent=2, sort_keys=True))
           PY
 
-      - name: Explain artifact visibility
-        if: ${{ github.event.repository.private != true }}
+      - name: Store model and report in private Hugging Face dataset repository
+        if: ${{ secrets.HF_WRITE_TOKEN != '' }}
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          echo "::warning::This repository is public. The trained model artifact was not uploaded to avoid publishing weights without approval."
-          echo "Training metrics remain available in this workflow log."
+          python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import HfApi
 
-      - name: Upload experimental model and report
-        if: ${{ github.event.repository.private == true }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: psychic-experimental-cpu-training-${{ github.run_number }}
-          path: build/experimental-training/
-          if-no-files-found: error
-          retention-days: 14
+          api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          root = Path("build/experimental-training")
+          prefix = f"pilot/training_runs/github-{os.environ['RUN_NUMBER']}"
+          for path in sorted(root.iterdir()):
+              if path.is_file():
+                  api.upload_file(
+                      path_or_fileobj=str(path),
+                      path_in_repo=f"{prefix}/{path.name}",
+                      repo_id="innotrepid/psychic-bass-character-training",
+                      repo_type="dataset",
+                      commit_message=f"Save experimental CPU training run {os.environ['RUN_NUMBER']}",
+                  )
+                  print(f"Stored privately: {prefix}/{path.name}")
+          PY
+
+      - name: Explain private artifact storage requirement
+        if: ${{ secrets.HF_WRITE_TOKEN == '' }}
+        run: |
+          echo "::warning::HF_WRITE_TOKEN is not configured. Training can run and metrics will be visible in this log, but model weights will not be retained. Add a write-scoped token for the private dataset repository to retain them."

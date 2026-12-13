@@ -36,7 +36,10 @@ def observation(record_id="r1", label="deep_sub_dominant", model="dsp-v1"):
 class LearningProgressExportTests(unittest.TestCase):
     def test_keeps_autonomous_and_metadata_silver_sources_separate(self):
         row = observation()
-        rows = [row]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "observations.jsonl"
+            path.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+            rows = read_jsonl(path)
         bundle = build_bundle(rows, json.dumps(row).encode())
         self.assertEqual(bundle["label_counts"]["silver_by_source"], {
             "autonomous_dsp": 1, "metadata_weak_supervision": 1

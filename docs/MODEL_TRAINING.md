@@ -468,10 +468,20 @@ python tools/model_training/export_learning_progress.py psychic_observations.jso
 python -m unittest tests.test_export_learning_progress -v
 ```
 
-This first increment defines and validates the export contract; it does not
-yet wire the live DSP runtime to write these observations automatically.
-Runtime integration must emit stable opaque track IDs, timestamps, model and
-dataset versions, prediction confidence, and source provenance without
-including raw audio, listening history, or personal identifiers. Silver
-predictions may be candidates for confidence-weighted training but never
-evaluation ground truth. Keep validation/test evaluation gold-only.
+The Flutter DSP binding now provides
+`LearningProgressObservation.fromBassAssessment` as a host-side adapter for
+completed bass-character scan assessments. It emits the exporter's canonical
+JSONL fields, records the effective accepted-model prediction or deterministic
+heuristic fallback as `autonomous_dsp` / `silver`, and emits no bass label
+when the analysis abstains. The host supplies an opaque track ID, unique
+observation ID, timestamp, and model/dataset versions, then persists
+`toJsonLine()` on its background/control thread. The adapter does not write
+files or perform network I/O, and it does not run on the audio callback.
+
+This is the runtime-to-export mapping contract, not an automatically enabled
+collector in an application host. Host integration must call it only after a
+completed scan and append the returned JSONL line to an explicitly opted-in
+local export. Do not send raw audio, listening history, filenames, file paths,
+or personal identifiers. Silver predictions may be candidates for
+confidence-weighted training but never evaluation ground truth. Keep
+validation/test evaluation gold-only.

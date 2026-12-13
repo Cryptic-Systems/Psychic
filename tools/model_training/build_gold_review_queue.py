@@ -56,6 +56,9 @@ def build_queue(rows: list[dict], limit: int | None = None,
     gold_counts = Counter()
     candidates = []
     for row in rows:
+        provenance = row.get("provenance")
+        if not isinstance(provenance, dict) or provenance.get("license") not in {"CC0-1.0", "CC-BY-4.0"}:
+            raise ValueError(f"unapproved license for {row.get('record_id')!r}")
         target = (row.get("targets") or {}).get("bass_character") or {}
         if target.get("tier") == "gold":
             label = target.get("label")

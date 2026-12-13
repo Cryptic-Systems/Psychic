@@ -434,3 +434,42 @@ held-out evaluation. The exploratory trainer deliberately does not wait for a la
 minimum: it can fit an early experimental model from confident silver plus
 gold labels as soon as two classes are represented. The separate gold-only
 baseline and deployment gates remain unchanged.
+
+
+## Psychic learning-progress export
+
+`tools/model_training/export_learning_progress.py` packages autonomous
+observations into a portable JSON bundle and an optional Markdown summary.
+The input is JSONL with one record per observation and these required fields:
+`record_id`, `track_id`, `observed_at`, `model_version`,
+`dataset_version`, and a `predictions` object. Each task prediction has a
+label and confidence in [0, 1]. Prediction provenance is retained; autonomous
+DSP output defaults to `autonomous_dsp`, while metadata-derived silver must
+identify itself as `metadata_weak_supervision`.
+
+All predictions are exported as **silver**. A gold label is accepted only when
+the record explicitly includes `human_reviewed: true` and a non-empty
+`reviewer_id`. This prevents model output from silently becoming ground
+truth. Optional `training` and `evaluation` objects are preserved verbatim.
+The bundle includes model/dataset versions, a SHA-256 digest of the input,
+silver/gold counts, and prediction changes relative to an optional previous
+export. Comparisons are keyed by track and task and identify the model versions
+on both sides.
+
+Example:
+
+```sh
+python tools/model_training/export_learning_progress.py psychic_observations.jsonl \
+  --output build/exports/psychic_learning_progress.json \
+  --report build/exports/psychic_learning_progress.md \
+  --previous build/exports/previous_observations.jsonl
+python -m unittest tests.test_export_learning_progress -v
+```
+
+This first increment defines and validates the export contract; it does not
+yet wire the live DSP runtime to write these observations automatically.
+Runtime integration must emit stable opaque track IDs, timestamps, model and
+dataset versions, prediction confidence, and source provenance without
+including raw audio, listening history, or personal identifiers. Silver
+predictions may be candidates for confidence-weighted training but never
+evaluation ground truth. Keep validation/test evaluation gold-only.

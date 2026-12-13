@@ -86,6 +86,39 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
             )
             self.assertTrue(output.exists())
 
+    def test_default_policy_trains_with_confident_silver_and_gold_without_large_class_gate(self):
+        rows = [
+            make_row("a", "train", {"label": "deep_sub_dominant", "tier": "gold", "confidence": 0.95},
+                     "Electronic", "energetic", ["synth"]),
+            make_row("b", "train", {"label": "transient_weighted", "tier": "gold", "confidence": 0.95},
+                     "Rock", "calm", ["guitar"]),
+            make_row("c", "train", {"label": "deep_sub_dominant", "tier": "silver", "confidence": 0.80},
+                     "Electronic", "energetic", ["synth"]),
+            make_row("d", "train", {"label": "transient_weighted", "tier": "silver", "confidence": 0.40},
+                     "Rock", "calm", ["guitar"]),
+        ]
+        for split in ("validation", "test"):
+            for i, label in enumerate(("deep_sub_dominant", "transient_weighted")):
+                rows.append(make_row(
+                    f"{split}-{i}", split,
+                    {"label": label, "tier": "gold", "confidence": 1.0},
+                    "Electronic" if i == 0 else "Rock",
+                    "energetic" if i == 0 else "calm",
+                    ["synth"] if i == 0 else ["guitar"],
+                ))
+        with tempfile.TemporaryDirectory() as directory:
+            dataset = Path(directory) / "pilot.jsonl"
+            output = Path(directory) / "artifact.json"
+            dataset.write_text("\n".join(json.dumps(row) for row in rows) + "\n",
+                               encoding="utf-8")
+            artifact = train(dataset, output, min_semantic_positives=25, epochs=5)
+            bass = artifact["bass_character"]
+            self.assertEqual(bass["status"], "trained_experimental")
+            self.assertEqual(bass["training_examples_by_class"]["deep_sub_dominant"], 2)
+            self.assertEqual(bass["training_examples_by_class"]["transient_weighted"], 1)
+            self.assertEqual(bass["silver_examples_excluded_below_confidence"], 1)
+            self.assertEqual(bass["artifact"]["fit"]["source_counts"]["silver:deep_sub_dominant"], 1)
+
     def test_bass_training_is_blocked_when_class_support_is_too_small(self):
         rows = [
             make_row(

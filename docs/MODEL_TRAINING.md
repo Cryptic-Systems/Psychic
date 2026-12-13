@@ -392,3 +392,39 @@ The Hugging Face Jobs execution attempt was blocked by the account's
 compute/billing requirement (HTTP 402). The export was therefore produced
 through the connected dataset workflow and uploaded successfully; no paid
 training job was started and no model weights were generated.
+
+
+## Confidence-weighted experimental multi-task trainer
+
+`tools/model_training/train_multitask_weak.py` is a separate experimental
+trainer for the metadata-assisted corpus. It does not change or replace the
+gold-only `train_baseline.py` workflow.
+
+For bass character, only train-split rows with a `gold` or `silver` tier are
+eligible. Per-example loss is weighted by the recorded confidence; silver
+examples receive an additional configurable down-weight (default 0.5).
+Validation and test metrics are calculated from gold-tier rows only. The
+default minimum is 25 training examples per class; below that threshold the
+bass head is explicitly marked blocked and no bass coefficients are emitted.
+
+Genre, mood and instrumentation are three independent one-vs-rest logistic
+head collections. They train only on their own train-split metadata targets.
+The current FMA metadata does not contain human-reviewed semantic holdouts,
+so the artifact explicitly reports no semantic validation/test metrics.
+These heads are experimental metadata predictors, not claims about what the
+audio itself contains or how a listener would perceive it.
+
+Example:
+
+```sh
+python tools/model_training/train_multitask_weak.py fma_silver_export_v1.jsonl \
+  --output build/models/psychic_multitask_weak_v1.json
+python -m unittest tests.test_train_multitask_weak -v
+```
+
+The artifact is marked `not_deployable_experimental_artifact`. It is not
+compatible with the native bass-character inference schema and must not be
+loaded by Psychic or Resonate. A later promotion requires a larger balanced
+gold dataset, independent human-reviewed semantic labels, calibration and
+held-out evaluation. The script's default class-support gates are deliberately
+not relaxed for the current small pilot.

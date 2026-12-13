@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Psychic — Bass Character Review</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.5 system-ui,sans-serif}body{max-width:920px;margin:0 auto;padding:24px}h1{font-size:1.65rem}label{display:block;font-weight:600;margin:.8rem 0 .25rem}input,select,textarea,button{font:inherit;padding:.65rem;border-radius:8px;max-width:100%}input,select,textarea{width:100%;box-sizing:border-box}button{cursor:pointer;margin:.35rem .35rem .35rem 0}a{overflow-wrap:anywhere}.muted{opacity:.75}.panel{border:1px solid #8887;border-radius:12px;padding:16px;margin:16px 0}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.status{font-variant-numeric:tabular-nums}.warning{border-left:4px solid #c90;padding-left:12px}@media(max-width:600px){.row{grid-template-columns:1fr}body{padding:14px}}
+</style>
+</head>
+<body>
+<h1>Psychic — Bass Character Review</h1>
+<p>This private, client-side review tool opens a blinded JSONL queue, lets you listen at the source, and exports completed reviews. It does not upload audio or review data to a server.</p>
+<div class="panel">
+  <label for="queue">1. Select the review queue JSONL file</label>
+  <input id="queue" type="file" accept=".jsonl,.txt,application/json">
+  <p class="muted">Load the queue downloaded from the private Psychic training dataset. Keep the original file unchanged.</p>
+  <label for="reviewer">2. Reviewer ID (use an opaque ID, not your real name)</label>
+  <input id="reviewer" maxlength="80" placeholder="e.g. reviewer-01">
+  <p id="loadStatus" class="status muted">No queue loaded.</p>
+</div>
+<section id="review" class="panel" hidden>
+  <div class="row"><div><strong id="trackTitle">Track</strong><div id="trackArtist" class="muted"></div></div><div class="status" id="progress"></div></div>
+  <p><a id="sourceLink" target="_blank" rel="noopener noreferrer">Open original listening page</a></p>
+  <p class="muted" id="sourceMeta"></p>
+  <div class="warning"><strong>Listen before labeling.</strong> Do not use genre, artist identity, title, or model predictions to choose a class. If the recording is ambiguous or unsuitable, choose indeterminate.</div>
+  <label for="label">3. Bass-character label</label>
+  <select id="label">
+    <option value="">Leave pending</option>
+    <option value="deep_sub_dominant">Deep sub-dominant</option>
+    <option value="upper_bass_dominant">Upper-bass dominant</option>
+    <option value="transient_weighted">Transient-weighted</option>
+    <option value="broad_or_balanced">Broad or balanced</option>
+    <option value="indeterminate">Indeterminate / insufficient evidence (gold label)</option>
+    <option value="abstain">Abstain — unable to assess</option>
+  </select>
+  <label for="confidence">4. Confidence: <span id="confidenceValue">0.80</span></label>
+  <input id="confidence" type="range" min="0" max="1" step="0.05" value="0.8">
+  <label for="rationale">5. Short listening rationale (optional; no personal information)</label>
+  <textarea id="rationale" rows="3" maxlength="500" placeholder="What audible low-frequency behavior supports this choice?"></textarea>
+  <div>
+    <button id="save">Save review & next</button>
+    <button id="skip">Skip for now</button>
+    <button id="back">Previous</button>
+  </div>
+</section>
+<div class="panel">
+  <strong>6. Export</strong>
+  <p class="muted">Export creates a JSONL review file. Pending rows remain pending; abstentions and completed labels are preserved. The file stays on your device until you choose where to save it.</p>
+  <button id="export" disabled>Download completed reviews JSONL</button>
+  <span id="exportStatus" class="status muted"></span>
+</div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const labels = ["deep_sub_dominant","upper_bass_dominant","transient_weighted","broad_or_balanced","indeterminate"];
+  let queue = [], index = 0, reviews = new Map();
+  const safeText = value => typeof value === "string" ? value : "";
+  function render() {
+    if (!queue.length) return;
+    const item = queue[index];
+    $("review").hidden = false;
+    $("trackTitle").textContent = safeText(item.title) || ("Track " + (item.track_id || item.record_id));
+    $("trackArtist").textContent = safeText(item.artist);
+    $("progress").textContent = (index+1) + " / " + queue.length + " · " + reviews.size + " reviewed";
+    const url = safeText(item.listen_url);
+    $("sourceLink").href = /^https:\/\//i.test(url) ? url : "#";
+    $("sourceLink").textContent = /^https:\/\//i.test(url) ? "Open original listening page ↗" : "No source link supplied";
+    $("sourceMeta").textContent = "License: " + safeText(item.license) + " · Split: " + safeText(item.split);
+    const saved = reviews.get(item.record_id);
+    $("label").value = saved ? (saved.gold_label || "") : "";
+    $("confidence").value = saved && typeof saved.confidence === "number" ? saved.confidence : 0.8;
+    $("confidenceValue").textContent = Number($("confidence").value).toFixed(2);
+    $("rationale").value = saved ? safeText(saved.rationale) : "";
+    $("export").disabled = !queue.length;
+  }
+  $("queue").addEventListener("change", async event => {
+    const file = event.target.files[0]; if (!file) return;
+    try {
+      const lines = (await file.text()).split(/\r?\n/).filter(x => x.trim());
+      const parsed = lines.map((line, i) => { try { return JSON.parse(line); } catch { throw new Error("Invalid JSON on line " + (i+1)); } });
+      const ids = new Set();
+      for (const item of parsed) {
+        if (!item.record_id || !item.review_id || item.review_task !== "bass_character" || ids.has(item.record_id)) throw new Error("Queue has missing/duplicate IDs or an unsupported task.");
+        if (!labels.includes(item.gold_label) && item.gold_label !== null) throw new Error("Queue contains an unsupported label.");
+        ids.add(item.record_id);
+      }
+      queue = parsed; index = 0; reviews.clear();
+      $("loadStatus").textContent = "Loaded " + queue.length + " blinded review records.";
+      render();
+    } catch (error) { $("loadStatus").textContent = "Could not load queue: " + error.message; }
+  });
+  $("confidence").addEventListener("input", () => $("confidenceValue").textContent = Number($("confidence").value).toFixed(2));
+  function saveCurrent() {
+    const item = queue[index], label = $("label").value, reviewer = $("reviewer").value.trim();
+    if (label && !reviewer) { alert("Enter an opaque reviewer ID before saving a label."); return false; }
+    if (label && !labels.includes(label)) return false;
+    const completed = !!label && label !== "abstain";
+    const abstained = label === "abstain";
+    if (abstained && !reviewer) { alert("Enter an opaque reviewer ID before recording an abstention."); return false; }
+    reviews.set(item.record_id, {
+      ...item,
+      gold_label: completed ? label : null,
+      reviewer_id: completed || abstained ? reviewer : null,
+      reviewed_at: completed || abstained ? new Date().toISOString() : null,
+      confidence: completed ? Number($("confidence").value) : null,
+      rationale: completed || abstained ? $("rationale").value.trim() : ""
+    });
+    return true;
+  }
+  $("save").addEventListener("click", () => { if (!saveCurrent()) return; if (index < queue.length-1) index++; render(); });
+  $("skip").addEventListener("click", () => { if (index < queue.length-1) index++; render(); });
+  $("back").addEventListener("click", () => { if (index > 0) index--; render(); });
+  $("export").addEventListener("click", () => {
+    const rows = queue.map(item => reviews.get(item.record_id) || {...item, gold_label:null, reviewer_id:null, reviewed_at:null});
+    const blob = new Blob([rows.map(row => JSON.stringify(row)).join("\n") + "\n"], {type:"application/x-ndjson"});
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = "psychic_gold_reviews_completed.jsonl"; a.click(); URL.revokeObjectURL(url);
+    $("exportStatus").textContent = reviews.size + " of " + queue.length + " records have review entries.";
+  });
+})();
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@ import unittest
 from tools.model_training.merge_gold_reviews import merge_reviews
 
 
-LABELS = ("deep_sub_dominant", "upper_bass_dominant", "transient_weighted", "broad_or_balanced")
+LABELS = ("deep_sub_dominant", "upper_bass_dominant", "transient_weighted", "broad_or_balanced", "indeterminate")
 
 
 def source_row(record_id="r1", split="train", tier="silver"):
@@ -29,6 +29,8 @@ def review(row, label="upper_bass_dominant", reviewer="reviewer-a", when="2026-1
         "gold_label": label,
         "reviewer_id": reviewer,
         "reviewed_at": when,
+        "confidence": 0.82,
+        "rationale": "Consistent low-frequency character across the recording.",
     }
 
 
@@ -40,10 +42,18 @@ class MergeGoldReviewsTests(unittest.TestCase):
         self.assertEqual(target["tier"], "gold")
         self.assertEqual(target["source"], "human_review")
         self.assertEqual(target["reviewer_id"], "reviewer-a")
+        self.assertEqual(target["confidence"], 0.82)
+        self.assertIn("Consistent", target["rationale"])
         self.assertEqual(merged[0]["split"], "train")
         self.assertEqual(report["new_gold_records"], 1)
         self.assertFalse(report["splits_changed"])
         self.assertFalse(report["silver_promoted_to_gold"])
+
+    def test_indeterminate_is_a_valid_human_label(self):
+        row = source_row()
+        merged, report = merge_reviews([row], [review(row, label="indeterminate")])
+        self.assertEqual(merged[0]["targets"]["bass_character"]["label"], "indeterminate")
+        self.assertEqual(report["new_gold_counts_by_class"]["indeterminate"], 1)
 
     def test_existing_gold_is_never_overwritten(self):
         row = source_row(tier="gold")
@@ -87,6 +97,13 @@ class MergeGoldReviewsTests(unittest.TestCase):
         row = source_row()
         item = review(row, when="2026-12-13T12:00:00")
         with self.assertRaisesRegex(ValueError, "timezone"):
+            merge_reviews([row], [item])
+
+    def test_confidence_must_be_in_range(self):
+        row = source_row()
+        item = review(row)
+        item["confidence"] = 1.1
+        with self.assertRaisesRegex(ValueError, "confidence"):
             merge_reviews([row], [item])
 
     def test_abstention_is_recorded_without_changing_silver(self):

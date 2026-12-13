@@ -558,3 +558,39 @@ python -m unittest tests.test_merge_gold_reviews -v
 
 This tool does not listen to tracks, infer labels, or train a model. Human
 review remains the only route from silver/unlabelled data to gold.
+
+
+## Online blinded gold-review portal — Stage 18
+
+A lightweight browser-only review page is available at
+`tools/model_training/review_portal/index.html`. It can be hosted as a static
+page or opened locally. The reviewer selects the private JSONL queue file,
+listens through each original source page, chooses one of the five rubric
+labels, records confidence and an optional short rationale, then downloads a
+completed JSONL file. The page performs no network upload and does not store
+review data in browser storage. The reviewer ID should be an opaque alias, not
+a real name.
+
+The review page is intentionally blinded: it does not display silver model
+hints. The output retains the original review ID, source record ID, license,
+and split. Do not edit those fields. Import with:
+
+```sh
+python tools/model_training/merge_gold_reviews.py \
+  fma_silver_export_v1.jsonl \
+  psychic_gold_reviews_completed.jsonl \
+  --output fma_gold_merged_v2.jsonl \
+  --report fma_gold_merge_report_v2.json
+```
+
+Accepted human labels preserve the annotator's confidence (0–1) and optional
+rationale. `indeterminate` is a valid gold outcome. Pending entries do not
+change source annotations; abstentions remain non-gold. Existing gold labels
+are immutable, and source license, record identity, review ID and split are
+verified. Keep source audio and review files in the private dataset repository;
+do not commit them or reviewer identity details to this public code repository.
+
+For a high-quality production corpus, obtain independent second reviews and
+adjudicate disagreements before release training. This first portal supports
+a single blinded review pass; it does not claim inter-annotator agreement or
+replace the independent-review gate.

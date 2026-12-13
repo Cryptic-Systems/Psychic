@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Merge completed blinded reviews into a licensed export without changing splits.
 
-Only explicit, attributable human reviews become gold. Existing gold rows are
-immutable; silver predictions are never promoted or copied into gold.
+Only attributable human reviews become gold. Existing gold rows are immutable;
+silver predictions are never promoted or copied into gold.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ BASS_LABELS = (
     "upper_bass_dominant",
     "transient_weighted",
     "broad_or_balanced",
+    "indeterminate",
 )
 APPROVED_LICENSES = {"CC0-1.0", "CC-BY-4.0"}
 
@@ -107,14 +108,21 @@ def merge_reviews(source_rows: list[dict], queue_rows: list[dict]) -> tuple[list
                 raise ValueError(f"{record_id}: unsupported gold label {label!r}")
             if reviewer is None:
                 raise ValueError(f"{record_id}: a gold label requires reviewer_id and reviewed_at")
+            confidence = review.get("confidence")
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+                raise ValueError(f"{record_id}: confidence must be a number from 0 to 1")
+            rationale = review.get("rationale", "")
+            if not isinstance(rationale, str) or len(rationale) > 500:
+                raise ValueError(f"{record_id}: rationale must be text of at most 500 characters")
             target = output_by_id[record_id].setdefault("targets", {})
             target["bass_character"] = {
                 "label": label,
                 "tier": "gold",
-                "confidence": 1.0,
+                "confidence": float(confidence),
                 "source": "human_review",
                 "reviewer_id": reviewer.strip(),
                 "reviewed_at": reviewed_at,
+                "rationale": rationale.strip(),
             }
             counts[label] += 1
             per_split[(source.get("split") or "unspecified", label)] += 1

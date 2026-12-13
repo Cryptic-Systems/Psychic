@@ -65,8 +65,23 @@
     $("trackArtist").textContent = safeText(item.artist);
     $("progress").textContent = (index+1) + " / " + queue.length + " · " + reviews.size + " reviewed";
     const url = safeText(item.listen_url);
-    $("sourceLink").href = /^https:\/\//i.test(url) ? url : "#";
-    $("sourceLink").textContent = /^https:\/\//i.test(url) ? "Open original listening page ↗" : "No source link supplied";
+    const validUrl = /^https:\/\//i.test(url);
+    $("sourceLink").href = validUrl ? url : "#";
+    $("sourceLink").textContent = validUrl ? "Open original listening page ↗" : "No source link supplied";
+    let alternate = "";
+    try {
+      const parsed = new URL(url);
+      if (parsed.hostname === "freemusicarchive.org" && parsed.pathname.startsWith("/music/")) {
+        parsed.pathname = "/index.php" + parsed.pathname;
+        alternate = parsed.href;
+      }
+    } catch {}
+    $("sourceAltLink").hidden = !alternate || alternate === url;
+    $("sourceAltLink").href = alternate || "#";
+    const searchTerms = [safeText(item.title), safeText(item.artist)].filter(Boolean).join(" ");
+    const searchUrl = "https://freemusicarchive.org/search/?quicksearch=" + encodeURIComponent(searchTerms);
+    $("sourceSearchLink").hidden = !searchTerms;
+    $("sourceSearchLink").href = searchUrl;
     $("sourceMeta").textContent = "License: " + safeText(item.license) + " · Split: " + safeText(item.split);
     const saved = reviews.get(item.record_id);
     $("label").value = saved ? (saved.gold_label || "") : "";

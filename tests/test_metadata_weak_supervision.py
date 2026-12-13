@@ -77,7 +77,7 @@ class MetadataWeakSupervisionTests(unittest.TestCase):
             (root / "features.json").write_text(json.dumps(features))
             (root / "annotations.json").write_text(json.dumps(annotations))
             (root / "metadata.jsonl").write_text(
-                "".join(json.dumps(row) + "\\n" for row in metadata)
+                "".join(json.dumps(row) + "\n" for row in metadata)
             )
             report = build(root / "metadata.jsonl", root / "features.json",
                            root / "annotations.json", root / "out.jsonl",

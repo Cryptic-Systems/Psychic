@@ -306,3 +306,59 @@ request. An abstention, invalid prediction or sub-floor confidence retains the
 heuristic result. Hosts must obtain the assessment and build the decision from
 the same completed scan and route generation; discard it on track replacement
 or route change.
+
+
+## Metadata-assisted weak supervision and semantic learning
+
+`tools/model_training/metadata_weak_supervision.py` exports a separate
+experimental metadata-labelled corpus. It joins source metadata to Psychic's
+existing 19-value feature checkpoint by track ID and preserves the existing
+human annotation checkpoint unchanged.
+
+The exporter deliberately separates three targets:
+
+- **Bass character:** a silver label is emitted only when the description or
+  tags contain one unambiguous, explicit bass-character phrase. Genre names
+  alone (for example Electronic or Rock), mood words, artist identity, and
+  track titles are never treated as evidence of bass character. Silver
+  confidence is capped at 0.70.
+- **Genre:** a multi-label target derived from the dataset's genre categories.
+- **Mood and instrumentation:** separate multi-label targets derived from
+  descriptive tags and description text. These are not merged into the
+  bass-character target.
+
+Existing human bass annotations always take precedence and remain marked
+`gold`; metadata-derived bass labels are marked `silver`. Rows without
+sufficient bass evidence retain semantic targets but have no bass label.
+Ambiguous matches are not guessed. Each output row includes evidence,
+confidence, source, track identity and attribution.
+
+Only explicit CC0-1.0 and CC-BY-4.0 licence URLs are accepted. NC, ND, SA,
+missing, or unrecognized licence declarations are excluded from the export.
+The source attribution and original page are retained. This conservative
+allowlist is intentional; do not broaden it without a separate legal review.
+
+Example (after downloading the metadata rows as JSONL and the two existing
+private checkpoint JSON files):
+
+```sh
+python tools/model_training/metadata_weak_supervision.py metadata.jsonl \\
+  --features fma_features_v1.json \\
+  --annotations fma_annotations_v1.json \\
+  --output build/data/fma_metadata_silver.jsonl \\
+  --report build/data/fma_metadata_silver_report.json
+python -m unittest tests.test_metadata_weak_supervision -v
+```
+
+The output is an auditable **silver-label export**, not an input accepted by
+the current gold-only `train_baseline.py`. Before any silver data participates
+in optimization, the trainer must support confidence-weighted loss, separate
+gold/silver metrics, and gold-only validation/test splits. Silver examples
+must never be used to claim held-out accuracy. The metadata semantic targets
+also require their own multi-label training heads and task-specific metrics;
+they must not be folded into the bass-character classifier.
+
+For the current small pilot, artist-level split groups are used to reduce
+artist leakage. This may leave some splits empty or class coverage sparse;
+the readiness report must be inspected rather than weakening split integrity.
+The exporter does not train, deploy, or change Psychic runtime behavior.

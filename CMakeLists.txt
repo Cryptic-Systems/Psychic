@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(Psychic
-    VERSION 0.6.1
+    VERSION 0.9.0
     DESCRIPTION "Psychic — adaptive 64-bit audio DSP engine (DVC, EQ, limiter, intelligent headroom)"
     LANGUAGES C CXX
 )
@@ -73,6 +73,9 @@ add_compile_options(${DSP_OPT_FLAGS})
 set(DSP_LIB_SOURCES
     src/core/processor.cpp
     src/core/track_scan_c_api.cpp
+    src/core/output_device_intelligence_c_api.cpp
+    src/core/autonomous_intelligence_c_api.cpp
+    src/core/bass_character_model_c_api.cpp
     src/core/dvc.cpp
     src/core/resampler.cpp
     src/utils/math_utils.cpp
@@ -89,10 +92,10 @@ set(DSP_LIB_SOURCES
 # Track-scan input validation relies on IEEE non-finite checks. Keep this
 # host-facing adapter precise even when the DSP hot path uses fast-math flags.
 if(MSVC)
-    set_source_files_properties(src/core/track_scan_c_api.cpp
+    set_source_files_properties(src/core/track_scan_c_api.cpp src/core/output_device_intelligence_c_api.cpp src/core/autonomous_intelligence_c_api.cpp src/core/bass_character_model_c_api.cpp
         PROPERTIES COMPILE_OPTIONS "/fp:precise")
 else()
-    set_source_files_properties(src/core/track_scan_c_api.cpp
+    set_source_files_properties(src/core/track_scan_c_api.cpp src/core/output_device_intelligence_c_api.cpp src/core/autonomous_intelligence_c_api.cpp src/core/bass_character_model_c_api.cpp
         PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
 endif()
 
@@ -204,6 +207,8 @@ if(DSP_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+add_subdirectory(tools/model_training)
 
 if(DSP_BUILD_EXAMPLES)
     add_subdirectory(examples)

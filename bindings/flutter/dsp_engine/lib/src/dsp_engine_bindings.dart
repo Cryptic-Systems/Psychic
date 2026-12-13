@@ -15,6 +15,45 @@ final class DspConfigNative extends Struct {
   @Float() external double limiter_release_ms;
 }
 
+final class DspOutputRouteEvidenceNative extends Struct {
+  @Uint32() external int host_form_factor;
+  @Uint32() external int transport;
+  @Uint32() external int usage;
+  @Int32() external int output_is_sink;
+  @Int32() external int has_media_capability;
+  @Uint64() external int route_identity;
+}
+
+final class DspOutputRouteProfileNative extends Struct {
+  @Uint32() external int kind;
+  @Float() external double classification_confidence;
+  @Float() external double max_bass_enhancement_db;
+  @Float() external double max_total_adaptive_boost_db;
+  @Float() external double bass_protection_start_hz;
+  @Uint64() external int route_identity;
+}
+
+
+final class DspBassCharacterModelNative extends Struct {
+  @Uint32() external int model_schema_version;
+  @Uint32() external int feature_schema_version;
+  @Uint32() external int feature_count;
+  @Uint32() external int class_count;
+  @Array(5) external Array<Uint32> class_ids;
+  @Array(95) external Array<Float> weights;
+  @Array(5) external Array<Float> biases;
+  @Float() external double temperature;
+  @Float() external double global_minimum_probability;
+  @Array(5) external Array<Float> class_minimum_probability;
+}
+
+final class DspBassCharacterModelDecisionNative extends Struct {
+  @Int32() external int valid;
+  @Int32() external int accepted;
+  @Uint32() external int character;
+  @Float() external double confidence;
+}
+
 final class DspEqBandNative extends Struct {
   @Float() external double freq_hz;
   @Float() external double gain_db;
@@ -148,6 +187,60 @@ final class DspAdaptiveEqPlanNative extends Struct {
   @Int32() external int valid;
 }
 
+final class DspAutonomousIntelligenceRequestNative extends Struct {
+  external DspOutputRouteProfileNative device;
+  external DspDeviceAcousticCalibrationNative calibration;
+  external DspListenerPreferenceProfileNative listener_preferences;
+  @Uint64() external int route_identity;
+  @Uint32() external int eq_mode;
+  @Array(3) external Array<Float> custom_priority;
+  @Array(4) external Array<Float> requested_headroom_db;
+  @Array(4) external Array<Float> headroom_weight;
+  @Float() external double available_headroom_db;
+  @Float() external double required_peak_reduction_db;
+  @Float() external double safety_margin_db;
+  @Float() external double virtual_bass_requested_amount;
+  @Float() external double output_low_frequency_capability;
+  @Int32() external int adaptive_eq_enabled;
+  @Int32() external int virtual_bass_enabled;
+  @Int32() external int enable_auto_bass;
+  @Int32() external int enable_auto_preamp;
+  @Int32() external int enable_auto_gain;
+  @Int32() external int model_bass_character_valid;
+  @Int32() external int model_bass_character_accepted;
+  @Uint32() external int model_bass_character;
+  @Float() external double model_bass_character_confidence;
+  @Uint64() external int track_generation;
+  @Uint64() external int model_assessment_generation;
+}
+
+final class DspAutonomousIntelligenceDecisionNative extends Struct {
+  @Int32() external int valid;
+  @Uint32() external int status;
+  @Uint64() external int route_identity;
+  @Uint64() external int track_generation;
+  external DspAdaptiveEqPlanNative adaptive_eq;
+  @Int32() external int bass_valid;
+  @Float() external double bass_target_boost_db;
+  @Float() external double bass_confidence;
+  @Uint32() external int bass_reasons;
+  @Uint32() external int bass_strategy;
+  @Array(4) external Array<Float> granted_headroom_db;
+  @Float() external double total_available_headroom_db;
+  @Float() external double reserved_peak_reduction_db;
+  @Float() external double reserved_safety_margin_db;
+  @Float() external double remaining_headroom_db;
+  @Int32() external int virtual_bass_enabled;
+  @Float() external double virtual_bass_amount;
+  @Float() external double virtual_bass_confidence;
+  @Uint32() external int virtual_bass_reason;
+  @Float() external double virtual_bass_reserved_headroom_db;
+  @Int32() external int adaptive_eq_enabled;
+  @Int32() external int enable_auto_bass;
+  @Int32() external int enable_auto_preamp;
+  @Int32() external int enable_auto_gain;
+}
+
 class DspEngineBindings {
   DspEngineBindings(DynamicLibrary lib) : _lib = lib;
   final DynamicLibrary _lib;
@@ -164,6 +257,62 @@ class DspEngineBindings {
 
   late final Pointer<Utf8> Function() dsp_version =
       _lib.lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>('dsp_version');
+  late final int Function(Pointer<DspOutputRouteEvidenceNative>,
+      Pointer<DspOutputRouteProfileNative>) dsp_classify_output_route =
+      _lib.lookupFunction<
+          Int32 Function(Pointer<DspOutputRouteEvidenceNative>,
+              Pointer<DspOutputRouteProfileNative>),
+          int Function(Pointer<DspOutputRouteEvidenceNative>,
+              Pointer<DspOutputRouteProfileNative>)>('dsp_classify_output_route');
+
+  late final int Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>,
+      Pointer<Uint32>, Pointer<Float>) dsp_track_scan_extract_content_features =
+      _lib.lookupFunction<
+          Int32 Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>,
+              Pointer<Uint32>, Pointer<Float>),
+          int Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>,
+              Pointer<Uint32>, Pointer<Float>)>(
+          'dsp_track_scan_extract_content_features');
+  late final int Function(Pointer<DspBassCharacterModelNative>, Pointer<Float>,
+      Pointer<DspBassCharacterModelDecisionNative>) dsp_bass_character_model_predict =
+      _lib.lookupFunction<
+          Int32 Function(Pointer<DspBassCharacterModelNative>, Pointer<Float>,
+              Pointer<DspBassCharacterModelDecisionNative>),
+          int Function(Pointer<DspBassCharacterModelNative>, Pointer<Float>,
+              Pointer<DspBassCharacterModelDecisionNative>)>(
+          'dsp_bass_character_model_predict');
+  late final int Function(Pointer<DspTrackScanSessionNative>,
+      Pointer<DspAutonomousIntelligenceRequestNative>,
+      Pointer<DspAutonomousIntelligenceDecisionNative>) dsp_autonomous_intelligence_decide =
+      _lib.lookupFunction<
+          Int32 Function(Pointer<DspTrackScanSessionNative>,
+              Pointer<DspAutonomousIntelligenceRequestNative>,
+              Pointer<DspAutonomousIntelligenceDecisionNative>),
+          int Function(Pointer<DspTrackScanSessionNative>,
+              Pointer<DspAutonomousIntelligenceRequestNative>,
+              Pointer<DspAutonomousIntelligenceDecisionNative>)>(
+          'dsp_autonomous_intelligence_decide');
+  late final int Function(Pointer<Void>,
+      Pointer<DspAutonomousIntelligenceDecisionNative>, int)
+      dsp_apply_autonomous_intelligence_decision_for_generation =
+      _lib.lookupFunction<
+          Int32 Function(Pointer<Void>,
+              Pointer<DspAutonomousIntelligenceDecisionNative>, Uint64),
+          int Function(Pointer<Void>,
+              Pointer<DspAutonomousIntelligenceDecisionNative>, int)>(
+          'dsp_apply_autonomous_intelligence_decision_for_generation');
+  late final int Function(Pointer<Void>,
+      Pointer<DspAutonomousIntelligenceDecisionNative>)
+      dsp_apply_autonomous_intelligence_decision = _lib.lookupFunction<
+          Int32 Function(Pointer<Void>,
+              Pointer<DspAutonomousIntelligenceDecisionNative>),
+          int Function(Pointer<Void>,
+              Pointer<DspAutonomousIntelligenceDecisionNative>)>(
+          'dsp_apply_autonomous_intelligence_decision');
+  late final int Function(Pointer<Void>) dsp_reset_autonomous_intelligence_controls =
+      _lib.lookupFunction<Int32 Function(Pointer<Void>),
+          int Function(Pointer<Void>)>(
+          'dsp_reset_autonomous_intelligence_controls');
   late final Pointer<Void> Function(Pointer<DspConfigNative>) dsp_create =
       _lib.lookupFunction<Pointer<Void> Function(Pointer<DspConfigNative>),
           Pointer<Void> Function(Pointer<DspConfigNative>)>('dsp_create');
@@ -187,6 +336,11 @@ class DspEngineBindings {
   late final int Function(Pointer<Void>, Pointer<Float>, int) dsp_adaptive_eq_set_gains =
       _lib.lookupFunction<Int32 Function(Pointer<Void>, Pointer<Float>, Int32),
           int Function(Pointer<Void>, Pointer<Float>, int)>('dsp_adaptive_eq_set_gains');
+  late final int Function(Pointer<Void>, Pointer<DspAdaptiveEqPlanNative>)
+      dsp_adaptive_eq_apply_plan = _lib.lookupFunction<
+          Int32 Function(Pointer<Void>, Pointer<DspAdaptiveEqPlanNative>),
+          int Function(Pointer<Void>, Pointer<DspAdaptiveEqPlanNative>)>(
+          'dsp_adaptive_eq_apply_plan');
   late final int Function(Pointer<Void>, int) dsp_adaptive_eq_enable =
       _lib.lookupFunction<Int32 Function(Pointer<Void>, Int32),
           int Function(Pointer<Void>, int)>('dsp_adaptive_eq_enable');
@@ -324,6 +478,14 @@ class DspEngineBindings {
           int Function(Pointer<DspTrackScanSessionNative>,
               Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>)>(
           'dsp_track_scan_build_adaptive_eq_plan');
+  late final int Function(Pointer<Void>, Pointer<DspTrackScanSessionNative>,
+      Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>)
+      dsp_track_scan_build_and_apply_adaptive_eq_plan = _lib.lookupFunction<
+          Int32 Function(Pointer<Void>, Pointer<DspTrackScanSessionNative>,
+              Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>),
+          int Function(Pointer<Void>, Pointer<DspTrackScanSessionNative>,
+              Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>)>(
+          'dsp_track_scan_build_and_apply_adaptive_eq_plan');
   late final int Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>)
       dsp_track_scan_get_snapshot = _lib.lookupFunction<
           Int32 Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>),

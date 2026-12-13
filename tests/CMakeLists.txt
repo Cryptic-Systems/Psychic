@@ -329,3 +329,118 @@ if(WIN32 AND TARGET dsp_engine)
             $<TARGET_FILE_DIR:adaptive_eq_transition_tests>)
 endif()
 add_test(NAME adaptive_eq_transition_tests COMMAND adaptive_eq_transition_tests)
+
+# Deterministic host-side autonomous bass target selection.
+add_executable(autonomous_bass_policy_tests autonomous_bass_policy_tests.cpp)
+target_include_directories(autonomous_bass_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(autonomous_bass_policy_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(autonomous_bass_policy_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME autonomous_bass_policy_tests COMMAND autonomous_bass_policy_tests)
+
+# Host-side fixed-memory section-like transition cue detector.
+add_executable(track_section_transition_detector_tests track_section_transition_detector_tests.cpp)
+target_include_directories(track_section_transition_detector_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(track_section_transition_detector_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(track_section_transition_detector_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME track_section_transition_detector_tests COMMAND track_section_transition_detector_tests)
+
+# Versioned offline content features for deterministic model training/inference.
+add_executable(track_content_features_tests track_content_features_tests.cpp)
+target_include_directories(track_content_features_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(track_content_features_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(track_content_features_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME track_content_features_tests COMMAND track_content_features_tests)
+
+# Evidence-limited whole-track bass spectral/dynamic character classification.
+add_executable(bass_character_intelligence_tests bass_character_intelligence_tests.cpp)
+target_include_directories(bass_character_intelligence_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(bass_character_intelligence_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(bass_character_intelligence_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME bass_character_intelligence_tests COMMAND bass_character_intelligence_tests)
+
+
+# Host-side harmonic virtual-bass policy and speaker-path DSP regression tests.
+add_executable(harmonic_virtual_bass_tests harmonic_virtual_bass_tests.cpp)
+target_include_directories(harmonic_virtual_bass_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(harmonic_virtual_bass_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(harmonic_virtual_bass_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME harmonic_virtual_bass_tests COMMAND harmonic_virtual_bass_tests)
+
+
+# Public C ABI for platform-supplied output route evidence.
+add_executable(output_route_c_api_tests output_route_c_api_tests.cpp)
+target_include_directories(output_route_c_api_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(output_route_c_api_tests PRIVATE dsp_engine)
+if(MSVC)
+    target_compile_options(output_route_c_api_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(output_route_c_api_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET output_route_c_api_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:output_route_c_api_tests>)
+endif()
+add_test(NAME output_route_c_api_tests COMMAND output_route_c_api_tests)
+
+# Stage 9: host-side autonomous intelligence aggregation.
+add_executable(autonomous_intelligence_coordinator_tests autonomous_intelligence_coordinator_tests.cpp)
+target_include_directories(autonomous_intelligence_coordinator_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(autonomous_intelligence_coordinator_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(autonomous_intelligence_coordinator_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME autonomous_intelligence_coordinator_tests COMMAND autonomous_intelligence_coordinator_tests)
+
+# Public C ABI for unified autonomous intelligence decision and application.
+add_executable(autonomous_intelligence_c_api_tests autonomous_intelligence_c_api_tests.cpp)
+target_include_directories(autonomous_intelligence_c_api_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(autonomous_intelligence_c_api_tests PRIVATE dsp_engine)
+if(MSVC)
+    target_compile_options(autonomous_intelligence_c_api_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(autonomous_intelligence_c_api_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET autonomous_intelligence_c_api_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:autonomous_intelligence_c_api_tests>)
+endif()
+add_test(NAME autonomous_intelligence_c_api_tests COMMAND autonomous_intelligence_c_api_tests)
+
+# Calibrated, abstaining bass-character model inference C ABI.
+add_executable(bass_character_model_c_api_tests bass_character_model_c_api_tests.cpp)
+target_include_directories(bass_character_model_c_api_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(bass_character_model_c_api_tests PRIVATE dsp_engine)
+if(MSVC)
+    target_compile_options(bass_character_model_c_api_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(bass_character_model_c_api_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+if(WIN32 AND TARGET dsp_engine)
+    add_custom_command(TARGET bass_character_model_c_api_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:dsp_engine>
+            $<TARGET_FILE_DIR:bass_character_model_c_api_tests>
+        COMMENT "Copy dsp_engine.dll beside bass model API tests"
+    )
+endif()
+add_test(NAME bass_character_model_c_api_tests COMMAND bass_character_model_c_api_tests)

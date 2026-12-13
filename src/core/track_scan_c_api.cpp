@@ -224,4 +224,33 @@ DspError dsp_track_scan_build_adaptive_eq_plan(
     return DSP_OK;
 }
 
+DspError dsp_track_scan_build_and_apply_adaptive_eq_plan(
+    DspEngine* eng,
+    const DspTrackScanSession* session,
+    const DspAdaptiveEqRequest* request,
+    DspAdaptiveEqPlan* applied_plan) {
+    if (!eng || !session || !request || !applied_plan)
+        return DSP_ERR_INVALID_ARG;
+
+    DspAdaptiveEqPlan candidate{};
+    const DspError build_result =
+        dsp_track_scan_build_adaptive_eq_plan(session, request, &candidate);
+    if (build_result != DSP_OK) return build_result;
+    if (!candidate.valid || candidate.band_count != DSP_EQ_MAX_BANDS)
+        return DSP_ERR_INVALID_ARG;
+
+    DspError apply_result = DSP_OK;
+    if (request->enabled) {
+        apply_result = dsp_adaptive_eq_apply_plan(eng, &candidate);
+    } else {
+        apply_result = dsp_adaptive_eq_set_gains(
+            eng, candidate.gain_db, static_cast<int>(candidate.band_count));
+        if (apply_result == DSP_OK)
+            apply_result = dsp_adaptive_eq_enable(eng, 0);
+    }
+    if (apply_result != DSP_OK) return apply_result;
+    *applied_plan = candidate;
+    return DSP_OK;
+}
+
 } // extern "C"

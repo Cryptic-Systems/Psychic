@@ -25,6 +25,22 @@ a product name. The host remains responsible for supplying trustworthy route
 metadata. Route-change monitoring and platform-specific classification belong
 in host/backend integration work, not in this portable policy header.
 
+## Evidence-based route classification
+
+The portable policy now exposes a route-evidence classifier that consumes
+host form factor, transport type, sink/media capability, and explicit route
+usage. Built-in outputs are classified using the host form factor; a phone's
+built-in route therefore cannot become a laptop speaker. Wired, Bluetooth,
+and USB transports map to conservative output categories. Bluetooth by itself
+never implies car audio: car classification requires explicit host-provided
+car-route evidence. Invalid non-sink or non-media endpoints resolve to unknown.
+
+The classifier deliberately does not parse display names. Names are useful for
+display and diagnostics, but are not reliable proof of transport, device class,
+or acoustic capability. Platform hosts must supply route evidence from their
+audio-device APIs. If those APIs cannot distinguish a car route reliably, the
+host must report Bluetooth headphones/unknown rather than guessing car audio.
+
 ## Conservative policy templates
 
 Each category has initial enhancement ceilings and a bass-protection start
@@ -54,3 +70,27 @@ automatic classification confidence, manual override precedence, calibrated
 profile acceptance, and rejection of malformed/inadequate calibration data.
 All profile resolution is fixed-size, deterministic, allocation-free, and
 suitable for host-side use. It is not called from the audio callback.
+
+## Stage 8 — public host route-evidence bridge
+
+Psychic now exposes the portable route-evidence classifier through the stable
+C ABI as dsp_classify_output_route. The input is explicit host form factor,
+transport, route usage, sink/media capability, and an opaque route identity.
+The result returns the resolved device category, confidence, conservative
+enhancement ceilings, bass-protection frequency, and the same route identity.
+
+The Flutter FFI package exposes matching evidence/profile types and a
+control-thread classifyOutputRoute method. Numeric enum ordinals are fixed in
+the C header and mirrored by Dart enum order. Device display names are not
+accepted as classifier inputs. Unknown, non-media, and communications-only
+routes resolve conservatively; Bluetooth does not imply car audio. Car audio
+requires explicit platform route-usage evidence.
+
+The Psychic repository contains no Android Kotlin/Java application adapter.
+Therefore this bridge does not itself fix Android route detection. Resonate's
+Android host must gather the platform's host form factor, output transport,
+media capability, and explicit car usage (where available), then pass them
+through this API. If car usage cannot be proven, pass ordinary Bluetooth or
+unknown. It must update route identity and reclassify on every route change.
+Until that adapter is integrated and tested on physical devices, do not claim
+the phone/car misclassification is fixed end-to-end.

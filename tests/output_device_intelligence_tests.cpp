@@ -6,6 +6,34 @@
 using namespace dsp;
 
 int main() {
+    // Route classification must use transport and host form factor, not a
+    // Bluetooth device's display name. Car classification requires explicit
+    // route usage evidence.
+    OutputRouteEvidence route{};
+    route.host = HostFormFactor::Phone;
+    route.transport = RouteTransport::BuiltIn;
+    auto built_in_phone = OutputDeviceIntelligence::classify_route(route);
+    assert(built_in_phone.kind == OutputDeviceKind::PhoneSpeaker);
+    assert(built_in_phone.classification_confidence >= 0.95f);
+
+    route.transport = RouteTransport::Bluetooth;
+    auto bluetooth = OutputDeviceIntelligence::classify_route(route);
+    assert(bluetooth.kind == OutputDeviceKind::BluetoothHeadphones);
+
+    route.usage = RouteUsage::ExplicitCarAudio;
+    auto explicit_car = OutputDeviceIntelligence::classify_route(route);
+    assert(explicit_car.kind == OutputDeviceKind::CarAudio);
+
+    route.usage = RouteUsage::Media;
+    route.transport = RouteTransport::BuiltIn;
+    route.host = HostFormFactor::Phone;
+    auto phone_never_laptop = OutputDeviceIntelligence::classify_route(route);
+    assert(phone_never_laptop.kind != OutputDeviceKind::LaptopSpeaker);
+
+    route.output_is_sink = false;
+    auto invalid_route = OutputDeviceIntelligence::classify_route(route);
+    assert(invalid_route.kind == OutputDeviceKind::Unknown);
+
     OutputDeviceRequest request{};
     auto unknown = OutputDeviceIntelligence::resolve(request);
     assert(unknown.kind == OutputDeviceKind::Unknown);

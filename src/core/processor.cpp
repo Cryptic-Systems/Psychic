@@ -936,6 +936,11 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
     /* Auto-bass servo (budget-capped). */
     if (eng->auto_bass_enabled) {
         float desired = eng->auto_bass_target_db;
+        const float predictive_desired = eng->adaptive_controller.apply_predictive_bass_guard(
+            desired, track_state, eng->sample_rate, frames);
+        if (predictive_desired + 1.0e-4f < desired)
+            bass_reasons |= dsp::kDecisionContentAware;
+        desired = predictive_desired;
         bass_reasons |= dsp::kDecisionActive;
         if (eng->hint_has_max_safe && desired > eng->hint_max_safe_bass_db) {
             desired = eng->hint_max_safe_bass_db;
@@ -993,7 +998,9 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
             eng->auto_vb_applied, desired_vb, eng->sample_rate, frames,
             0.45f, 0.25f);
         eng->virtual_bass = eng->auto_vb_applied;
-        eng->speaker.configure(eng->sample_rate, eng->speaker_enabled, eng->virtual_bass);
+        // Only the intensity changes here. Rebuilding biquad coefficients on
+        // every block resets filter history and can click during playback.
+        eng->speaker.set_amount(eng->virtual_bass);
     }
 
     if (eng->speaker_enabled) {
@@ -1039,26 +1046,26 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
      * This prevents auto-gain from chasing the adaptive EQ's own tonal changes.
      * The post-EQ peak meter and limiter still observe the resulting signal.
      */
+if (eng->adaptive_eq.needs_processing()) {
 #ifdef DSP_USE_DOUBLE
-    if (eng->adaptive_eq.is_enabled()) {
         for (int c = 0; c < ch; ++c) eng->eq_ptrs[c] = eng->temp[c];
         eng->adaptive_eq.process(eng->eq_ptrs, frames);
-    }
 #else
-    if (eng->adaptive_eq.is_enabled()) {
-        static thread_local double adaptive_dbuf[kMaxChannels][kMaxBlock];
-        double* adaptive_ptrs[kMaxChannels];
-        for (int c = 0; c < ch; ++c) {
-            for (int i = 0; i < frames; ++i)
-                adaptive_dbuf[c][i] = static_cast<double>(eng->temp[c][i]);
-            adaptive_ptrs[c] = adaptive_dbuf[c];
+        {
+            static thread_local double adaptive_dbuf[kMaxChannels][kMaxBlock];
+            double* adaptive_ptrs[kMaxChannels];
+            for (int c = 0; c < ch; ++c) {
+                for (int i = 0; i < frames; ++i)
+                    adaptive_dbuf[c][i] = static_cast<double>(eng->temp[c][i]);
+                adaptive_ptrs[c] = adaptive_dbuf[c];
+            }
+            eng->adaptive_eq.process(adaptive_ptrs, frames);
+            for (int c = 0; c < ch; ++c)
+                for (int i = 0; i < frames; ++i)
+                    eng->temp[c][i] = static_cast<sample_t>(adaptive_dbuf[c][i]);
         }
-        eng->adaptive_eq.process(adaptive_ptrs, frames);
-        for (int c = 0; c < ch; ++c)
-            for (int i = 0; i < frames; ++i)
-                eng->temp[c][i] = static_cast<sample_t>(adaptive_dbuf[c][i]);
-    }
 #endif
+    }
 
     /* Output-side RMS telemetry, after adaptive bass, preamp and adaptive EQ. */
     {
@@ -1212,7 +1219,7 @@ static void process_block(DspEngine* eng, sample_t* interleaved, int frames) {
 
 extern "C" {
 
-const char* dsp_version(void) { return "0.6.1"; }
+const char* dsp_version(void) { return "0.9.0"; }
 
 DspEngine* dsp_create(const DspConfig* cfg) {
     if (!cfg || cfg->channels < 1 || cfg->channels > kMaxChannels ||
@@ -1489,6 +1496,25 @@ DspError dsp_adaptive_eq_enable(DspEngine* eng, int enable) {
 
 int dsp_adaptive_eq_is_enabled(const DspEngine* eng) {
     return eng && eng->adaptive_eq.is_enabled() ? 1 : 0;
+}
+
+DspError dsp_adaptive_eq_apply_plan(DspEngine* eng,
+                                    const DspAdaptiveEqPlan* plan) {
+    if (!eng || !plan || plan->valid != 1 ||
+        plan->band_count != DSP_EQ_MAX_BANDS)
+        return DSP_ERR_INVALID_ARG;
+    float gains[DSP_EQ_MAX_BANDS]{};
+    for (int i = 0; i < DSP_EQ_MAX_BANDS; ++i) {
+        const float gain = plan->gain_db[i];
+        if (!dsp::AdaptiveEqRuntime::finite_float(gain) ||
+            gain < -12.f || gain > 12.f)
+            return DSP_ERR_INVALID_ARG;
+        gains[i] = gain;
+    }
+    const DspError set_result =
+        dsp_adaptive_eq_set_gains(eng, gains, DSP_EQ_MAX_BANDS);
+    if (set_result != DSP_OK) return set_result;
+    return dsp_adaptive_eq_enable(eng, 1);
 }
 
 DspError dsp_dvc_set_gain_db(DspEngine* eng, float gain_db) {

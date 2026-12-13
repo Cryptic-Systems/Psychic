@@ -91,6 +91,15 @@ public:
         return enabled_.load(std::memory_order_acquire);
     }
 
+    // Audio-thread-only state query: retain processing through fades, then
+    // skip staging work entirely once the adaptive path is fully dry.
+    bool needs_processing() const noexcept {
+        return enabled_.load(std::memory_order_acquire) ||
+               wet_mix_ > 0.0 || wet_target_ > 0.0 ||
+               wet_remaining_frames_ > 0 ||
+               transition_remaining_frames_ > 0;
+    }
+
     static bool finite_float(float value) noexcept {
         uint32_t bits = 0;
         std::memcpy(&bits, &value, sizeof(bits));
@@ -130,6 +139,11 @@ public:
         if (!channels || frames <= 0) return;
         consume_published_plan();
         update_wet_target();
+        // Keep entering process() while disabling so the wet fade can finish;
+        // skip all filter work once fully dry and no plan transition remains.
+        if (wet_mix_ == 0.0 && wet_target_ == 0.0 &&
+            wet_remaining_frames_ == 0 && transition_remaining_frames_ == 0)
+            return;
 
         // Advance transitions once per frame, not once per channel. All
         // channels therefore share an identical fade trajectory.

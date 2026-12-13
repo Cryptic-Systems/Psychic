@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -82,16 +83,30 @@ struct SpeakerPath {
     Biquad lp_bass[8];
     float amount = 0.55f;
     bool enabled = false;
+    bool configured = false;
     float sample_rate = 48000.f;
 
+    // Reconfigure coefficients only when the sample rate or route-mode state
+    // changes. Intensity updates must never reset recursive filter history.
     void configure(float sr, bool on, float vb) {
-        sample_rate = sr > 0.f ? sr : 48000.f;
+        const float next_rate = sr > 0.f ? sr : 48000.f;
+        const bool rebuild = !configured ||
+            std::fabs(next_rate - sample_rate) > 0.5f || on != enabled;
+        sample_rate = next_rate;
         enabled = on;
-        amount = vb < 0.f ? 0.f : (vb > 1.f ? 1.f : vb);
-        for (int c = 0; c < 8; ++c) {
-            hp[c] = Biquad::highpass(180.f, sample_rate, 0.7071f);
-            lp_bass[c] = Biquad::lowpass(90.f, sample_rate, 0.7071f);
+        set_amount(vb);
+        if (rebuild) {
+            for (int c = 0; c < 8; ++c) {
+                hp[c] = Biquad::highpass(180.f, sample_rate, 0.7071f);
+                lp_bass[c] = Biquad::lowpass(90.f, sample_rate, 0.7071f);
+            }
+            configured = true;
         }
+    }
+
+    void set_amount(float vb) noexcept {
+        if (!std::isfinite(vb)) vb = 0.f;
+        amount = vb < 0.f ? 0.f : (vb > 1.f ? 1.f : vb);
     }
 
     void reset() {
@@ -108,13 +123,17 @@ struct SpeakerPath {
         const float mix = amount;
         for (int i = 0; i < frames; ++i) {
             for (int c = 0; c < ch; ++c) {
-                float x = static_cast<float>(chans[c][i]);
-                float bass = lp_bass[c].process(x);
-                float harm = bass * (1.5f - 0.5f * bass * bass);
-                if (harm > 1.f) harm = 1.f;
-                if (harm < -1.f) harm = -1.f;
+                const float x = static_cast<float>(chans[c][i]);
+                const float bass = lp_bass[c].process(x);
+                // Smoothly bound the low-band drive before the cubic
+                // nonlinearity. Unlike the old hard-clamped polynomial this
+                // cannot introduce a discontinuity when samples exceed 0 dBFS.
+                const float drive = bass /
+                    std::sqrt(1.f + bass * bass);
+                const float drive2 = drive * drive;
+                const float harmonic = std::tanh(4.f * drive2 * drive);
                 float y = hp[c].process(x);
-                y += mix * 0.35f * harm;
+                y += mix * 0.25f * harmonic;
                 chans[c][i] = static_cast<Sample>(y);
             }
         }

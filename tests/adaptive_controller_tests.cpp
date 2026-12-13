@@ -206,6 +206,34 @@ int main() {
         std::fabs(block_track.bass_rms_db - multi_block_track.bass_rms_db) > 1.0e-3f)
         return 26;
 
+    // Predictive bass guard trims only positive shelf enhancement on a
+    // confidently rising section, then releases smoothly in steady/falling
+    // material. It cannot add gain or deepen an existing negative shelf.
+    dsp::AdaptiveController predictive;
+    dsp::AdaptiveTrackState predictive_rise{};
+    predictive_rise.section_transition=dsp::kSectionRising;
+    predictive_rise.section_transition_confidence=.9f;
+    predictive_rise.anticipatory_gain_hint_db=-1.f;
+    float guarded=4.f;
+    for(int i=0;i<240;++i)
+        guarded=predictive.apply_predictive_bass_guard(
+            4.f,predictive_rise,48000.f,480);
+    if(!(guarded<4.f && guarded>=2.75f)) return 69;
+    dsp::AdaptiveTrackState steady{};
+    float released=guarded;
+    for(int i=0;i<1200;++i)
+        released=predictive.apply_predictive_bass_guard(
+            4.f,steady,48000.f,480);
+    if(!(released>guarded && released<=4.f)) return 70;
+    const float negative=predictive.apply_predictive_bass_guard(
+        -2.f,predictive_rise,48000.f,480);
+    if(negative!=-2.f) return 71;
+    dsp::AdaptiveController no_confidence;
+    predictive_rise.section_transition_confidence=.2f;
+    const float unchanged=no_confidence.apply_predictive_bass_guard(
+        3.f,predictive_rise,48000.f,480);
+    if(unchanged!=3.f) return 72;
+
     // Gain cuts require sustained control-level excess. Quiet material gets
     // no cut budget; a newly loud section is protected while its transition
     // is developing; a stable loud passage earns the configured cut budget.

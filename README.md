@@ -2,7 +2,7 @@
 
 **Psychic** is an adaptive **64-bit** audio DSP engine for Flutter music players and native apps — the processing brain behind hosts like Resonate.
 
-**Version 0.6.1** — Intelligent headroom, auto-bass, auto-DVC, and full adaptive stack.
+**Version 0.7.0** — Intelligent headroom, auto-bass, auto-DVC, and full adaptive stack.
 
 > Product name: **Psychic** · C ABI prefix: `dsp_*` (stable for existing integrations)
 

@@ -133,7 +133,41 @@ typedef struct {
 } DspDeviceAcousticCalibration;
 
 /** Opaque host/background-only whole-track scan session. */
+
 typedef struct DspTrackScanSession DspTrackScanSession;
+
+/* Offline model payload supplied by the host after parsing a schema-v2 artifact.
+ * Load/validate and predict on a host/control thread, never in dsp_process. */
+#define DSP_BASS_MODEL_SCHEMA_VERSION 2u
+#define DSP_BASS_FEATURE_SCHEMA_VERSION 1u
+#define DSP_BASS_MODEL_FEATURE_COUNT 19u
+#define DSP_BASS_MODEL_MAX_CLASSES 5u
+typedef enum {
+    DSP_BASS_CHARACTER_INDETERMINATE = 0,
+    DSP_BASS_CHARACTER_DEEP_SUB_DOMINANT = 1,
+    DSP_BASS_CHARACTER_UPPER_BASS_DOMINANT = 2,
+    DSP_BASS_CHARACTER_TRANSIENT_WEIGHTED = 3,
+    DSP_BASS_CHARACTER_BROAD_OR_BALANCED = 4
+} DspBassCharacterModelClass;
+typedef struct {
+    uint32_t model_schema_version;
+    uint32_t feature_schema_version;
+    uint32_t feature_count;
+    uint32_t class_count;
+    uint32_t class_ids[DSP_BASS_MODEL_MAX_CLASSES];
+    float weights[DSP_BASS_MODEL_MAX_CLASSES][DSP_BASS_MODEL_FEATURE_COUNT];
+    float biases[DSP_BASS_MODEL_MAX_CLASSES];
+    float temperature;
+    float global_minimum_probability;
+    float class_minimum_probability[DSP_BASS_MODEL_MAX_CLASSES];
+} DspBassCharacterModel;
+typedef struct {
+    int valid;
+    int accepted;
+    uint32_t character;
+    float confidence;
+} DspBassCharacterModelDecision;
+
 
 typedef enum {
     DSP_TRACK_SCAN_IDLE = 0,
@@ -289,6 +323,29 @@ typedef struct {
     /** Short-term RMS (dBFS), ~window set by auto-gain / default ~400 ms. */
     float short_term_rms_db;
 } DspLevelMeter;
+
+
+/**
+ * Predict bass character from a host-loaded schema-v2 model and Psychic's
+ * normalized schema-v1 feature vector. Uses calibrated temperature and
+ * per-class/global abstention thresholds. A valid but unaccepted prediction
+ * has accepted=0; hosts must retain the deterministic heuristic fallback.
+ * Host/control-thread only; never call from the real-time audio callback.
+ */
+/**
+ * Extract Psychic's versioned 19-value content vector and deterministic
+ * heuristic bass-character result from a completed scan. Control-thread only.
+ */
+DSP_API DspError dsp_track_scan_extract_content_features(
+    const DspTrackScanSession* session,
+    float features[DSP_BASS_MODEL_FEATURE_COUNT],
+    uint32_t* heuristic_character,
+    float* heuristic_confidence);
+
+DSP_API DspError dsp_bass_character_model_predict(
+    const DspBassCharacterModel* model,
+    const float features[DSP_BASS_MODEL_FEATURE_COUNT],
+    DspBassCharacterModelDecision* out);
 
 DSP_API const char* dsp_version(void);
 DSP_API DspEngine* dsp_create(const DspConfig* cfg);
@@ -536,6 +593,55 @@ typedef enum {
     DSP_OUTPUT_DEVICE_CUSTOM = 10
 } DspOutputDeviceKind;
 
+/** Host platform evidence enums. Values are stable C/Dart ABI ordinals. */
+typedef enum {
+    DSP_HOST_FORM_FACTOR_UNKNOWN = 0,
+    DSP_HOST_FORM_FACTOR_PHONE = 1,
+    DSP_HOST_FORM_FACTOR_TABLET = 2,
+    DSP_HOST_FORM_FACTOR_LAPTOP = 3,
+    DSP_HOST_FORM_FACTOR_DESKTOP = 4
+} DspHostFormFactor;
+
+typedef enum {
+    DSP_ROUTE_TRANSPORT_UNKNOWN = 0,
+    DSP_ROUTE_TRANSPORT_BUILT_IN = 1,
+    DSP_ROUTE_TRANSPORT_WIRED = 2,
+    DSP_ROUTE_TRANSPORT_BLUETOOTH = 3,
+    DSP_ROUTE_TRANSPORT_USB = 4,
+    DSP_ROUTE_TRANSPORT_NETWORK = 5
+} DspRouteTransport;
+
+typedef enum {
+    DSP_ROUTE_USAGE_MEDIA = 0,
+    DSP_ROUTE_USAGE_COMMUNICATIONS = 1,
+    DSP_ROUTE_USAGE_EXPLICIT_CAR_AUDIO = 2
+} DspRouteUsage;
+
+/** Metadata supplied by the platform host; device display names are not evidence. */
+typedef struct {
+    uint32_t host_form_factor;
+    uint32_t transport;
+    uint32_t usage;
+    int output_is_sink;
+    int has_media_capability;
+    uint64_t route_identity;
+} DspOutputRouteEvidence;
+
+/** Resolved conservative policy profile; ceilings are not measured SPL limits. */
+typedef struct {
+    uint32_t kind;
+    float classification_confidence;
+    float max_bass_enhancement_db;
+    float max_total_adaptive_boost_db;
+    float bass_protection_start_hz;
+    uint64_t route_identity;
+} DspOutputRouteProfile;
+
+/** Pure host/control-thread route classifier; never call from the audio callback. */
+DSP_API DspError dsp_classify_output_route(
+    const DspOutputRouteEvidence* evidence,
+    DspOutputRouteProfile* out);
+
 typedef enum {
     DSP_ADAPTIVE_EQ_BALANCED = 0,
     DSP_ADAPTIVE_EQ_MAXIMUM_BASS = 1,
@@ -575,7 +681,7 @@ typedef struct {
     int enabled;
 } DspAdaptiveEqRequest;
 
-/** Advisory 31-band result. It is not applied to the engine automatically. */
+/** 31-band planner result. Use the combined scan-and-apply API for autonomous operation. */
 typedef struct {
     float center_hz[DSP_EQ_MAX_BANDS];
     float gain_db[DSP_EQ_MAX_BANDS];
@@ -586,6 +692,111 @@ typedef struct {
     uint32_t status;
     int valid;
 } DspAdaptiveEqPlan;
+
+/**
+ * Inputs for the unified host-side autonomous intelligence decision.
+ * All headroom requests/weights use consumer order: adaptive EQ, bass,
+ * auto-preamp, auto-gain. This is a control-thread API.
+ */
+typedef struct {
+    DspOutputRouteProfile device;
+    DspDeviceAcousticCalibration calibration;
+    DspListenerPreferenceProfile listener_preferences;
+    uint64_t route_identity;
+    uint32_t eq_mode;
+    float custom_priority[3];
+    float requested_headroom_db[4];
+    float headroom_weight[4];
+    float available_headroom_db;
+    float required_peak_reduction_db;
+    float safety_margin_db;
+    float virtual_bass_requested_amount;
+    float output_low_frequency_capability;
+    int adaptive_eq_enabled;
+    int virtual_bass_enabled;
+    int enable_auto_bass;
+    int enable_auto_preamp;
+    int enable_auto_gain;
+    /* Optional model evidence; accepted predictions still require >=0.60 confidence. */
+    int model_bass_character_valid;
+    int model_bass_character_accepted;
+    uint32_t model_bass_character;
+    float model_bass_character_confidence;
+    uint64_t track_generation;
+    uint64_t model_assessment_generation;
+} DspAutonomousIntelligenceRequest;
+
+/** One coherent decision; grants are in the same four-consumer order above. */
+typedef struct {
+    int valid;
+    uint32_t status;
+    uint64_t route_identity;
+    uint64_t track_generation;
+    DspAdaptiveEqPlan adaptive_eq;
+    int bass_valid;
+    float bass_target_boost_db;
+    float bass_confidence;
+    uint32_t bass_reasons;
+    uint32_t bass_strategy;
+    float granted_headroom_db[4];
+    float total_available_headroom_db;
+    float reserved_peak_reduction_db;
+    float reserved_safety_margin_db;
+    float remaining_headroom_db;
+    int virtual_bass_enabled;
+    float virtual_bass_amount;
+    float virtual_bass_confidence;
+    uint32_t virtual_bass_reason;
+    float virtual_bass_reserved_headroom_db;
+    int adaptive_eq_enabled;
+    int enable_auto_bass;
+    int enable_auto_preamp;
+    int enable_auto_gain;
+} DspAutonomousIntelligenceDecision;
+
+/**
+ * Build a unified decision from a completed scan and route-bound host inputs.
+ * No engine state is mutated. Run on a host/control thread only.
+ */
+DSP_API DspError dsp_autonomous_intelligence_decide(
+    const DspTrackScanSession* session,
+    const DspAutonomousIntelligenceRequest* request,
+    DspAutonomousIntelligenceDecision* out);
+
+/**
+ * Publish a previously validated decision to the live engine's existing
+ * control mailboxes/automation controls. Manual EQ is never modified.
+ * Call on a host/control thread, not from the audio callback.
+ */
+DSP_API DspError dsp_apply_autonomous_intelligence_decision(
+    DspEngine* engine,
+    const DspAutonomousIntelligenceDecision* decision);
+
+/**
+ * Clear Psychic-owned autonomous controls during track/route replacement.
+ * Manual EQ, user preamp, limiter configuration, and DVC are not modified.
+ * Host/control-thread only; never call from the audio callback.
+ */
+
+/**
+ * Apply only if the caller's current deck generation still matches the
+ * decision generation. Hosts should use this at publication time to reject
+ * results made stale by track replacement, even on an unchanged route.
+ */
+DSP_API DspError dsp_apply_autonomous_intelligence_decision_for_generation(
+    DspEngine* engine,
+    const DspAutonomousIntelligenceDecision* decision,
+    uint64_t current_track_generation);
+
+DSP_API DspError dsp_reset_autonomous_intelligence_controls(DspEngine* engine);
+
+/**
+ * Apply a validated 31-band adaptive EQ plan to the independent adaptive bank.
+ * This is a control-thread operation. Invalid plans are rejected before any
+ * engine state changes; the manual EQ bank is never modified.
+ */
+DSP_API DspError dsp_adaptive_eq_apply_plan(DspEngine* eng,
+                                            const DspAdaptiveEqPlan* plan);
 
 /**
  * Host/background-only incremental whole-track scan. The host owns decoding,
@@ -610,15 +821,26 @@ DSP_API DspError dsp_track_scan_get_snapshot(
     const DspTrackScanSession* session, DspTrackScanSnapshot* out);
 
 /**
- * Build an advisory 31-band plan from a completed scan. This is a host/control
- * thread operation: it never changes manual EQ, adaptive EQ, or engine state.
- * The host must explicitly review and apply the returned gains using
- * dsp_adaptive_eq_set_gains / dsp_adaptive_eq_enable. A scan must be completed.
+ * Build a 31-band plan from a completed scan. This is a host/control-thread
+ * operation and does not mutate engine state. A scan must be completed.
  */
 DSP_API DspError dsp_track_scan_build_adaptive_eq_plan(
     const DspTrackScanSession* session,
     const DspAdaptiveEqRequest* request,
     DspAdaptiveEqPlan* out);
+
+/**
+ * Autonomous host/control-thread operation: build a plan from a completed
+ * track scan and apply it to the independent adaptive EQ bank in one call.
+ * When request->enabled is zero, the adaptive bank is cleared and disabled.
+ * Manual EQ is never changed. The host should call this only after a complete
+ * scan and should invalidate/cancel obsolete scans when track identity changes.
+ */
+DSP_API DspError dsp_track_scan_build_and_apply_adaptive_eq_plan(
+    DspEngine* eng,
+    const DspTrackScanSession* session,
+    const DspAdaptiveEqRequest* request,
+    DspAdaptiveEqPlan* applied_plan);
 
 /* ---------- Extended intelligence (v0.6) ---------- */
 

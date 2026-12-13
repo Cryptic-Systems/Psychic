@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
@@ -151,6 +152,101 @@ class BassCharacterScanAssessment {
     required this.features,
     required this.trackGeneration,
   });
+}
+
+/// Privacy-safe, host-persisted observation matching the learning-progress
+/// JSONL contract. The host supplies opaque IDs and version identifiers; this
+/// class never reads file paths, track names, listening history, or PCM.
+class LearningProgressObservation {
+  final String recordId;
+  final String trackId;
+  final DateTime observedAt;
+  final String modelVersion;
+  final String datasetVersion;
+  final Map<String, dynamic> predictions;
+
+  const LearningProgressObservation({
+    required this.recordId,
+    required this.trackId,
+    required this.observedAt,
+    required this.modelVersion,
+    required this.datasetVersion,
+    required this.predictions,
+  });
+
+  factory LearningProgressObservation.fromBassAssessment({
+    required BassCharacterScanAssessment assessment,
+    required String recordId,
+    required String opaqueTrackId,
+    required DateTime observedAt,
+    required String modelVersion,
+    required String datasetVersion,
+  }) {
+    for (final entry in <String, String>{
+      'recordId': recordId,
+      'opaqueTrackId': opaqueTrackId,
+      'modelVersion': modelVersion,
+      'datasetVersion': datasetVersion,
+    }.entries) {
+      if (entry.value.trim().isEmpty) {
+        throw ArgumentError.value(entry.value, entry.key, 'Must not be empty');
+      }
+    }
+    if (assessment.effectiveCharacter == BassCharacterModelClass.indeterminate ||
+        !assessment.effectiveConfidence.isFinite ||
+        assessment.effectiveConfidence <= 0 ||
+        assessment.effectiveConfidence > 1) {
+      return LearningProgressObservation(
+        recordId: recordId,
+        trackId: opaqueTrackId,
+        observedAt: observedAt.toUtc(),
+        modelVersion: modelVersion,
+        datasetVersion: datasetVersion,
+        predictions: const <String, dynamic>{},
+      );
+    }
+    return LearningProgressObservation(
+      recordId: recordId,
+      trackId: opaqueTrackId,
+      observedAt: observedAt.toUtc(),
+      modelVersion: modelVersion,
+      datasetVersion: datasetVersion,
+      predictions: <String, dynamic>{
+        'bass_character': <String, dynamic>{
+          'label': _bassCharacterLabel(assessment.effectiveCharacter),
+          'confidence': assessment.effectiveConfidence,
+          'source': 'autonomous_dsp',
+          'tier': 'silver',
+        },
+      },
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'record_id': recordId,
+        'track_id': trackId,
+        'observed_at': observedAt.toUtc().toIso8601String(),
+        'model_version': modelVersion,
+        'dataset_version': datasetVersion,
+        'predictions': predictions,
+      };
+
+  String toJsonLine() => jsonEncode(toJson());
+}
+
+String _bassCharacterLabel(BassCharacterModelClass value) {
+  switch (value) {
+    case BassCharacterModelClass.deepSubDominant:
+      return 'deep_sub_dominant';
+    case BassCharacterModelClass.upperBassDominant:
+      return 'upper_bass_dominant';
+    case BassCharacterModelClass.transientWeighted:
+      return 'transient_weighted';
+    case BassCharacterModelClass.broadOrBalanced:
+      return 'broad_or_balanced';
+    case BassCharacterModelClass.indeterminate:
+      return 'indeterminate';
+  }
 }
 
 /// High-level wrapper around the Psychic C ABI.

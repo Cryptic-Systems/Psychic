@@ -485,3 +485,43 @@ local export. Do not send raw audio, listening history, filenames, file paths,
 or personal identifiers. Silver predictions may be candidates for
 confidence-weighted training but never evaluation ground truth. Keep
 validation/test evaluation gold-only.
+
+## Stage 16 — blinded gold-label acquisition
+
+`tools/model_training/build_gold_review_queue.py` creates a human-review queue
+from the existing licensed silver export. It excludes records that already
+have gold bass labels, preserves the pre-existing train/validation/test split,
+and emits the original source page as a listening link. The default queue is
+blinded: metadata-derived silver labels and confidence are hidden to reduce
+reviewer anchoring. `--include-silver-hints` is an explicit triage-only
+override and must not be used as a gold label.
+
+Every queue row starts with `gold_label: null`, `reviewer_id: null`, and
+`reviewed_at: null`. A reviewer must listen and choose a label independently;
+the queue builder never promotes silver to gold or modifies the source export
+or existing annotation checkpoint. Review results must be merged through a
+separate audited annotation step with reviewer identity and timestamp.
+
+Example:
+
+```sh
+python tools/model_training/build_gold_review_queue.py fma_silver_export_v1.jsonl \
+  --output build/review/gold_review_queue.jsonl \
+  --report build/review/gold_review_queue_report.json
+python -m unittest tests.test_build_gold_review_queue -v
+```
+
+The queue preserves split membership so newly reviewed examples remain in
+their original artist-group partition. Use train-split gold labels for fitting;
+validation gold labels for calibration/model selection; and test gold labels
+only for final held-out evaluation. Never move tracks between splits to make
+the counts look balanced. Track per-class gold support separately for each
+split and keep silver labels out of evaluation.
+
+The first goal is to increase independent gold support across all four bass
+classes, not to maximize the number of silver records. Aim for at least 25
+gold examples per class in the training split before considering a controlled
+training candidate, plus meaningful gold validation and test support for every
+class. This is a data-readiness target, not a claim that 25 examples guarantee
+quality. The existing experimental model remains a baseline and is not
+deployable.

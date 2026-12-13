@@ -362,3 +362,33 @@ For the current small pilot, artist-level split groups are used to reduce
 artist leakage. This may leave some splits empty or class coverage sparse;
 the readiness report must be inspected rather than weakening split integrity.
 The exporter does not train, deploy, or change Psychic runtime behavior.
+
+
+## FMA metadata pilot — 2026-12-13
+
+The first metadata-assisted pilot export is stored in the private dataset
+repository at `pilot/exports/fma_silver_export_v1.jsonl`, with its report at
+`pilot/exports/fma_silver_report_v1.json`. The source metadata snapshot is
+`pilot/metadata/fma_metadata_v1.jsonl`. All 33 feature-checkpoint tracks
+matched source metadata and passed the CC0-1.0 / CC-BY-4.0 allowlist.
+
+The pilot contains 15 existing human bass annotations (gold) and one
+unambiguous metadata-derived bass label (silver). The remaining records retain
+their separate semantic targets without a bass-character label. The pilot's
+artist-group split is 18 train, 4 validation and 11 test records. Gold bass
+labels by split are sparse: train has 7 examples across only three classes,
+validation has 4 examples, and test has 4 examples. The training split does
+not contain every class, and the total count is far below the controlled
+workflow's 25-per-class target. **Do not train or deploy a bass model from this
+pilot.** Keep collecting licensed feature records and human gold labels.
+
+The metadata semantic targets are useful for building and validating the
+separate genre, mood and instrumentation data path, but they are metadata
+supervision—not audio-ground-truth labels. Any later semantic model must be
+evaluated against independent human-reviewed labels before making claims about
+what Psychic hears in audio.
+
+The Hugging Face Jobs execution attempt was blocked by the account's
+compute/billing requirement (HTTP 402). The export was therefore produced
+through the connected dataset workflow and uploaded successfully; no paid
+training job was started and no model weights were generated.

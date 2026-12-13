@@ -409,8 +409,12 @@ bass head is explicitly marked blocked and no bass coefficients are emitted.
 
 Genre, mood and instrumentation are three independent one-vs-rest logistic
 head collections. They train only on their own train-split metadata targets.
-The current FMA metadata does not contain human-reviewed semantic holdouts,
-so the artifact explicitly reports no semantic validation/test metrics.
+Because metadata omissions are not reliable negatives, the semantic heads use
+a positive-unlabeled objective: explicit metadata positives receive their
+confidence weight, while unlabeled examples receive only a small configurable
+negative penalty (default 0.05). The artifact records this assumption and its
+weight. The current FMA metadata does not contain human-reviewed semantic
+holdouts, so the artifact explicitly reports no semantic validation/test metrics.
 These heads are experimental metadata predictors, not claims about what the
 audio itself contains or how a listener would perceive it.
 

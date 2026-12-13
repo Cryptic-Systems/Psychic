@@ -78,7 +78,7 @@ class LearningProgressExportTests(unittest.TestCase):
         row["evaluation"]["gold_only"] = False
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "observations.jsonl"
-            path.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "gold_only"):
                 read_jsonl(path)
 

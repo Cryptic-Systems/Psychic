@@ -77,6 +77,13 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
             self.assertIn("energetic", artifact["semantic_tasks"]["mood"]["heads"])
             self.assertIn("synth", artifact["semantic_tasks"]["instrumentation"]["heads"])
             self.assertIn("not_reported", artifact["semantic_tasks"]["genre"]["evaluation"])
+            self.assertEqual(
+                artifact["training_config"]["semantic_supervision"],
+                "positive_unlabeled_with_low_weight_unlabeled_penalty",
+            )
+            self.assertEqual(
+                artifact["training_config"]["semantic_unlabeled_negative_weight"], 0.05
+            )
             self.assertTrue(output.exists())
 
     def test_bass_training_is_blocked_when_class_support_is_too_small(self):

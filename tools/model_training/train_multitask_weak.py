@@ -113,27 +113,31 @@ def fit_softmax(rows: list[dict], labels: list[str], epochs: int, lr: float,
 
 
 def fit_binary(rows: list[dict], task: str, label: str, epochs: int,
-               lr: float, l2: float) -> dict:
+               lr: float, l2: float, unlabeled_negative_weight: float) -> dict:
+    # Metadata omissions are not reliable negatives. Use a deliberately small
+    # positive-unlabeled penalty and record it in the artifact.
     weights = [0.0] * FEATURE_COUNT
     bias = 0.0
-    total_weight = sum(float(r["targets"][task].get("confidence", 0))
-                       for r in rows if label in r["targets"][task].get("labels", []))
-    total_weight += sum(float(r["targets"][task].get("confidence", 0))
-                        for r in rows if label not in r["targets"][task].get("labels", []))
-    total_weight = max(total_weight, 1e-12)
-    positives = 0
+    task_confidence = max(
+        (max(0.0, min(1.0, float((r["targets"].get(task) or {}).get("confidence", 0))))
+         for r in rows), default=0.0)
+    sample_weights = []
+    for row in rows:
+        target = row["targets"].get(task) or {}
+        positive = label in target.get("labels", [])
+        confidence = max(0.0, min(1.0, float(target.get("confidence", 0))))
+        sample_weights.append(confidence if positive else unlabeled_negative_weight * task_confidence)
+    total_weight = max(sum(sample_weights), 1e-12)
     for _ in range(epochs):
         grad = [0.0] * FEATURE_COUNT
         bias_grad = 0.0
-        for row in rows:
+        for row, sample_weight in zip(rows, sample_weights):
             target = row["targets"].get(task) or {}
             y = 1.0 if label in target.get("labels", []) else 0.0
-            confidence = max(0.0, min(1.0, float(target.get("confidence", 0))))
-            if confidence == 0:
+            if sample_weight == 0:
                 continue
-            positives += int(y == 1.0) if _ == 0 else 0
             p = sigmoid(bias + sum(a*b for a,b in zip(row["features"], weights)))
-            error = (p-y) * confidence
+            error = (p-y) * sample_weight
             bias_grad += error
             for j, x in enumerate(row["features"]):
                 grad[j] += error*x
@@ -182,7 +186,8 @@ def bass_gold_metrics(rows: list[dict], labels: list[str],
 def train(path: Path, output: Path, min_bass_per_class: int = 25,
           min_semantic_positives: int = 5, epochs: int = 300,
           learning_rate: float = 0.1, l2: float = 0.001,
-          silver_weight: float = 0.5) -> dict:
+          silver_weight: float = 0.5,
+          unlabeled_negative_weight: float = 0.05) -> dict:
     rows = load_rows(path)
     train_rows = [r for r in rows if r["split"] == "train"]
     val_rows = [r for r in rows if r["split"] == "validation"]
@@ -219,7 +224,7 @@ def train(path: Path, output: Path, min_bass_per_class: int = 25,
             if count < min_semantic_positives:
                 continue
             heads[label] = fit_binary(task_rows, task, label, epochs,
-                                      learning_rate, l2)
+                                      learning_rate, l2, unlabeled_negative_weight)
         semantic_artifacts[task] = {
             "status": "trained_experimental" if heads else "blocked_insufficient_positive_support",
             "heads": heads,
@@ -234,6 +239,8 @@ def train(path: Path, output: Path, min_bass_per_class: int = 25,
         "dataset_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "training_config": {"epochs": epochs, "learning_rate": learning_rate,
                             "l2": l2, "silver_weight": silver_weight,
+                            "semantic_unlabeled_negative_weight": unlabeled_negative_weight,
+                            "semantic_supervision": "positive_unlabeled_with_low_weight_unlabeled_penalty",
                             "min_bass_per_class": min_bass_per_class,
                             "min_semantic_positives": min_semantic_positives},
         "bass_character": {
@@ -265,6 +272,7 @@ def main() -> int:
     parser.add_argument("--learning-rate", type=float, default=0.1)
     parser.add_argument("--l2", type=float, default=0.001)
     parser.add_argument("--silver-weight", type=float, default=0.5)
+    parser.add_argument("--unlabeled-negative-weight", type=float, default=0.05)
     args = parser.parse_args()
     if args.min_bass_per_class < 1 or args.min_semantic_positives < 1:
         parser.error("minimum support values must be positive")
@@ -276,10 +284,13 @@ def main() -> int:
         parser.error("--l2 must be finite and in [0, 1]")
     if not math.isfinite(args.silver_weight) or not 0 <= args.silver_weight <= 1:
         parser.error("--silver-weight must be finite and in [0, 1]")
+    if not math.isfinite(args.unlabeled_negative_weight) or not 0 <= args.unlabeled_negative_weight <= 1:
+        parser.error("--unlabeled-negative-weight must be finite and in [0, 1]")
     try:
         result = train(args.dataset, args.output, args.min_bass_per_class,
                        args.min_semantic_positives, args.epochs,
-                       args.learning_rate, args.l2, args.silver_weight)
+                       args.learning_rate, args.l2, args.silver_weight,
+                       args.unlabeled_negative_weight)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

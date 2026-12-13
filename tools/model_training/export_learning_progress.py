@@ -45,6 +45,11 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
                 raise ValueError(f"line {line_no}: prediction {task} confidence must be in [0, 1]")
             prediction.setdefault("source", "autonomous_dsp")
             prediction["tier"] = "silver"
+        evaluation = row.get("evaluation")
+        if evaluation is not None and (
+            not isinstance(evaluation, dict) or evaluation.get("gold_only") is not True
+        ):
+            raise ValueError(f"line {line_no}: evaluation must explicitly declare gold_only=true")
         gold = row.get("gold_labels", [])
         if not isinstance(gold, list):
             raise ValueError(f"line {line_no}: gold_labels must be a list")
@@ -96,10 +101,16 @@ def build_bundle(rows: list[dict[str, Any]], source_bytes: bytes,
         prior = prediction_index(previous)
         for key in sorted(set(prior) & set(current)):
             before, after = prior[key], current[key]
-            if before["label"] != after["label"]:
+            label_changed = before["label"] != after["label"]
+            confidence_changed = before["confidence"] != after["confidence"]
+            if label_changed or confidence_changed:
                 changes.append({
                     "track_id": key[0], "task": key[1],
+                    "change_type": ("label_and_confidence_changed" if label_changed and confidence_changed
+                                    else "label_changed" if label_changed else "confidence_changed"),
                     "previous_label": before["label"], "current_label": after["label"],
+                    "previous_confidence": before["confidence"],
+                    "current_confidence": after["confidence"],
                     "previous_model_version": before["model_version"],
                     "current_model_version": after["model_version"],
                 })

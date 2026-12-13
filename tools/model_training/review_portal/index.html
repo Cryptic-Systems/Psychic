@@ -31,7 +31,8 @@
     <option value="upper_bass_dominant">Upper-bass dominant</option>
     <option value="transient_weighted">Transient-weighted</option>
     <option value="broad_or_balanced">Broad or balanced</option>
-    <option value="indeterminate">Indeterminate / insufficient evidence</option>
+    <option value="indeterminate">Indeterminate / insufficient evidence (gold label)</option>
+    <option value="abstain">Abstain — unable to assess</option>
   </select>
   <label for="confidence">4. Confidence: <span id="confidenceValue">0.80</span></label>
   <input id="confidence" type="range" min="0" max="1" step="0.05" value="0.8">
@@ -94,15 +95,16 @@
     const item = queue[index], label = $("label").value, reviewer = $("reviewer").value.trim();
     if (label && !reviewer) { alert("Enter an opaque reviewer ID before saving a label."); return false; }
     if (label && !labels.includes(label)) return false;
-    const abstain = label === "indeterminate";
-    const completed = !!label;
+    const completed = !!label && label !== "abstain";
+    const abstained = label === "abstain";
+    if (abstained && !reviewer) { alert("Enter an opaque reviewer ID before recording an abstention."); return false; }
     reviews.set(item.record_id, {
       ...item,
       gold_label: completed ? label : null,
-      reviewer_id: completed ? reviewer : null,
-      reviewed_at: completed ? new Date().toISOString() : null,
+      reviewer_id: completed || abstained ? reviewer : null,
+      reviewed_at: completed || abstained ? new Date().toISOString() : null,
       confidence: completed ? Number($("confidence").value) : null,
-      rationale: completed ? $("rationale").value.trim() : ""
+      rationale: completed || abstained ? $("rationale").value.trim() : ""
     });
     return true;
   }

@@ -60,6 +60,27 @@ class LearningProgressExportTests(unittest.TestCase):
         self.assertEqual(changes[0]["previous_label"], "deep_sub_dominant")
         self.assertEqual(changes[0]["current_label"], "upper_bass_dominant")
         self.assertEqual(changes[0]["current_model_version"], "dsp-v2")
+        self.assertEqual(changes[0]["change_type"], "label_and_confidence_changed")
+
+    def test_detects_confidence_only_changes(self):
+        previous = [observation(label="deep_sub_dominant", model="dsp-v1")]
+        current = [observation(label="deep_sub_dominant", model="dsp-v2")]
+        current[0]["predictions"]["bass_character"]["confidence"] = 0.91
+        bundle = build_bundle(current, b"current", previous)
+        changes = bundle["prediction_changes_vs_previous_export"]
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(changes[0]["change_type"], "confidence_changed")
+        self.assertEqual(changes[0]["previous_confidence"], 0.82)
+        self.assertEqual(changes[0]["current_confidence"], 0.91)
+
+    def test_rejects_non_gold_only_evaluation_metrics(self):
+        row = observation()
+        row["evaluation"]["gold_only"] = False
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "observations.jsonl"
+            path.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "gold_only"):
+                read_jsonl(path)
 
     def test_rejects_gold_without_explicit_human_review(self):
         row = observation()

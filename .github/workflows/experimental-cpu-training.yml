@@ -103,11 +103,14 @@ jobs:
           PY
 
       - name: Store model and report in private Hugging Face dataset repository
-        if: ${{ secrets.HF_WRITE_TOKEN != '' }}
         env:
           HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
+          if [ -z "$HF_WRITE_TOKEN" ]; then
+            echo "::warning::HF_WRITE_TOKEN is not configured. Training can run and metrics will be visible in this log, but model weights will not be retained. Add a write-scoped token for the private dataset repository to retain them."
+            exit 0
+          fi
           python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
           python - <<'PY'
           import os
@@ -128,8 +131,3 @@ jobs:
                   )
                   print(f"Stored privately: {prefix}/{path.name}")
           PY
-
-      - name: Explain private artifact storage requirement
-        if: ${{ secrets.HF_WRITE_TOKEN == '' }}
-        run: |
-          echo "::warning::HF_WRITE_TOKEN is not configured. Training can run and metrics will be visible in this log, but model weights will not be retained. Add a write-scoped token for the private dataset repository to retain them."

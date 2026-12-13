@@ -430,5 +430,7 @@ The artifact is marked `not_deployable_experimental_artifact`. It is not
 compatible with the native bass-character inference schema and must not be
 loaded by Psychic or Resonate. A later promotion requires a larger balanced
 gold dataset, independent human-reviewed semantic labels, calibration and
-held-out evaluation. The script's default class-support gates are deliberately
-not relaxed for the current small pilot.
+held-out evaluation. The exploratory trainer deliberately does not wait for a large per-class
+minimum: it can fit an early experimental model from confident silver plus
+gold labels as soon as two classes are represented. The separate gold-only
+baseline and deployment gates remain unchanged.

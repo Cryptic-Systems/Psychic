@@ -183,19 +183,26 @@ def bass_gold_metrics(rows: list[dict], labels: list[str],
             "confusion_matrix_labels": labels}
 
 
-def train(path: Path, output: Path, min_bass_per_class: int = 25,
+def train(path: Path, output: Path, min_bass_per_class: int = 1,
           min_semantic_positives: int = 5, epochs: int = 300,
           learning_rate: float = 0.1, l2: float = 0.001,
           silver_weight: float = 0.5,
-          unlabeled_negative_weight: float = 0.05) -> dict:
+          unlabeled_negative_weight: float = 0.05,
+          min_silver_confidence: float = 0.60) -> dict:
     rows = load_rows(path)
     train_rows = [r for r in rows if r["split"] == "train"]
     val_rows = [r for r in rows if r["split"] == "validation"]
     test_rows = [r for r in rows if r["split"] == "test"]
-    bass_train = [r for r in train_rows
-                  if isinstance(r.get("targets", {}).get("bass_character"), dict)
-                  and r["targets"]["bass_character"].get("tier") in {"gold", "silver"}
-                  and r["targets"]["bass_character"].get("label") != "indeterminate"]
+    bass_candidates = [r for r in train_rows
+                       if isinstance(r.get("targets", {}).get("bass_character"), dict)
+                       and r["targets"]["bass_character"].get("tier") in {"gold", "silver"}
+                       and r["targets"]["bass_character"].get("label") != "indeterminate"]
+    bass_train = [r for r in bass_candidates
+                  if r["targets"]["bass_character"].get("tier") == "gold"
+                  or float(r["targets"]["bass_character"].get("confidence", 0)) >= min_silver_confidence]
+    excluded_low_confidence_silver = sum(
+        r["targets"]["bass_character"].get("tier") == "silver" for r in bass_candidates
+    ) - sum(r["targets"]["bass_character"].get("tier") == "silver" for r in bass_train)
     bass_counts = Counter(r["targets"]["bass_character"]["label"] for r in bass_train)
     bass_labels = sorted(bass_counts)
     missing = {label: count for label, count in bass_counts.items()
@@ -242,13 +249,16 @@ def train(path: Path, output: Path, min_bass_per_class: int = 25,
                             "semantic_unlabeled_negative_weight": unlabeled_negative_weight,
                             "semantic_supervision": "positive_unlabeled_with_low_weight_unlabeled_penalty",
                             "min_bass_per_class": min_bass_per_class,
+                            "min_silver_confidence": min_silver_confidence,
                             "min_semantic_positives": min_semantic_positives},
         "bass_character": {
             "status": bass_status,
             "training_examples_by_class": dict(sorted(bass_counts.items())),
+            "silver_examples_excluded_below_confidence": excluded_low_confidence_silver,
             "classes_below_minimum": dict(sorted(missing.items())),
             "artifact": bass_artifact,
             "evaluation_policy": "validation and test metrics use gold-tier rows only; silver rows are train-only",
+            "training_policy": "train gold plus silver at or above min_silver_confidence; one example per class is permitted for exploratory learning; never deploy without independent gold evaluation",
         },
         "semantic_tasks": semantic_artifacts,
         "semantic_training_positive_counts": semantic_counts,
@@ -266,13 +276,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--min-bass-per-class", type=int, default=25)
+    parser.add_argument("--min-bass-per-class", type=int, default=1)
     parser.add_argument("--min-semantic-positives", type=int, default=5)
     parser.add_argument("--epochs", type=int, default=300)
     parser.add_argument("--learning-rate", type=float, default=0.1)
     parser.add_argument("--l2", type=float, default=0.001)
     parser.add_argument("--silver-weight", type=float, default=0.5)
     parser.add_argument("--unlabeled-negative-weight", type=float, default=0.05)
+    parser.add_argument("--min-silver-confidence", type=float, default=0.60)
     args = parser.parse_args()
     if args.min_bass_per_class < 1 or args.min_semantic_positives < 1:
         parser.error("minimum support values must be positive")
@@ -286,11 +297,13 @@ def main() -> int:
         parser.error("--silver-weight must be finite and in [0, 1]")
     if not math.isfinite(args.unlabeled_negative_weight) or not 0 <= args.unlabeled_negative_weight <= 1:
         parser.error("--unlabeled-negative-weight must be finite and in [0, 1]")
+    if not math.isfinite(args.min_silver_confidence) or not 0 <= args.min_silver_confidence <= 1:
+        parser.error("--min-silver-confidence must be finite and in [0, 1]")
     try:
         result = train(args.dataset, args.output, args.min_bass_per_class,
                        args.min_semantic_positives, args.epochs,
                        args.learning_rate, args.l2, args.silver_weight,
-                       args.unlabeled_negative_weight)
+                       args.unlabeled_negative_weight, args.min_silver_confidence)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

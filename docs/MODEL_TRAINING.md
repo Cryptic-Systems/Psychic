@@ -525,3 +525,36 @@ training candidate, plus meaningful gold validation and test support for every
 class. This is a data-readiness target, not a claim that 25 examples guarantee
 quality. The existing experimental model remains a baseline and is not
 deployable.
+
+
+## Stage 17 — audited gold-review ingestion
+
+\`tools/model_training/merge_gold_reviews.py\` merges completed review-queue
+rows into a copy of the licensed source export. It is deliberately separate
+from the queue builder and from model training.
+
+A non-null gold label is accepted only when it is one of the four supported
+bass-character labels and includes a non-empty reviewer ID plus a timezone-
+aware ISO-8601 review timestamp. A reviewed abstention is retained as an
+abstention; a pending row remains unchanged. The importer verifies the
+deterministic review ID, source record identity, license, and original split.
+It rejects duplicate reviews, unknown records, unsupported labels, modified
+license/split metadata, and attempts to overwrite existing gold.
+
+Accepted labels receive \`tier: gold\`, \`source: human_review\`, and confidence
+1.0 with reviewer attribution. Silver labels are not promoted. Existing gold
+rows and all split assignments are preserved. The report summarizes accepted,
+abstained, and pending reviews and new gold counts by class and split.
+
+Example:
+
+\`\`\`sh
+python tools/model_training/merge_gold_reviews.py fma_silver_export_v1.jsonl \\
+  gold_review_queue_completed.jsonl \\
+  --output build/data/fma_gold_reviewed_v1.jsonl \\
+  --report build/data/fma_gold_reviewed_report_v1.json
+python -m unittest tests.test_merge_gold_reviews -v
+\`\`\`
+
+This tool does not listen to tracks, infer labels, or train a model. Human
+review remains the only route from silver/unlabelled data to gold.

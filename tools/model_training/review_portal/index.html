@@ -22,8 +22,9 @@
 <section id="review" class="panel" hidden>
   <div class="row"><div><strong id="trackTitle">Track</strong><div id="trackArtist" class="muted"></div></div><div class="status" id="progress"></div></div>
   <p><a id="sourceLink" target="_blank" rel="noopener noreferrer">Open original listening page</a></p>
+  <p class="muted"><a id="sourceAltLink" target="_blank" rel="noopener noreferrer" hidden>Try alternate FMA page address</a> · <a id="sourceSearchLink" target="_blank" rel="noopener noreferrer" hidden>Search FMA for this track and artist</a></p>
   <p class="muted" id="sourceMeta"></p>
-  <div class="warning"><strong>Listen before labeling.</strong> Do not use genre, artist identity, title, or model predictions to choose a class. If the recording is ambiguous or unsuitable, choose indeterminate.</div>
+  <div class="warning"><strong>Listen before labeling.</strong> Do not use genre, artist identity, title, or model predictions to choose a class. If the recording is ambiguous or unsuitable, choose indeterminate. Also verify the license shown on the FMA track page: if it differs from the queue license or is not CC BY 4.0 / CC0, leave the record pending and report the mismatch instead of labeling it.</div>
   <label for="label">3. Bass-character label</label>
   <select id="label">
     <option value="">Leave pending</option>
@@ -64,8 +65,23 @@
     $("trackArtist").textContent = safeText(item.artist);
     $("progress").textContent = (index+1) + " / " + queue.length + " · " + reviews.size + " reviewed";
     const url = safeText(item.listen_url);
-    $("sourceLink").href = /^https:\/\//i.test(url) ? url : "#";
-    $("sourceLink").textContent = /^https:\/\//i.test(url) ? "Open original listening page ↗" : "No source link supplied";
+    const validUrl = /^https:\/\//i.test(url);
+    $("sourceLink").href = validUrl ? url : "#";
+    $("sourceLink").textContent = validUrl ? "Open original listening page ↗" : "No source link supplied";
+    let alternate = "";
+    try {
+      const parsed = new URL(url);
+      if (parsed.hostname === "freemusicarchive.org" && parsed.pathname.startsWith("/music/")) {
+        parsed.pathname = "/index.php" + parsed.pathname;
+        alternate = parsed.href;
+      }
+    } catch {}
+    $("sourceAltLink").hidden = !alternate || alternate === url;
+    $("sourceAltLink").href = alternate || "#";
+    const searchTerms = [safeText(item.title), safeText(item.artist)].filter(Boolean).join(" ");
+    const searchUrl = "https://freemusicarchive.org/search/?quicksearch=" + encodeURIComponent(searchTerms);
+    $("sourceSearchLink").hidden = !searchTerms;
+    $("sourceSearchLink").href = searchUrl;
     $("sourceMeta").textContent = "License: " + safeText(item.license) + " · Split: " + safeText(item.split);
     const saved = reviews.get(item.record_id);
     $("label").value = saved ? (saved.gold_label || "") : "";

@@ -28,6 +28,12 @@ the queue JSONL file from the private dataset repository after downloading it.
 The portal reads that file locally and exports a completed JSONL file locally.
 It does not fetch the queue, send labels, upload audio, or call a backend.
 
+If an original FMA listening URL returns a not-found page, use the portal's
+alternate `/index.php/music/...` link or its FMA title-and-artist search link.
+Verify the license displayed on the current track page before labeling; if it
+does not match the queue's approved CC BY 4.0 / CC0 declaration, leave the
+record pending and flag it for dataset-license review.
+
 Keep the dataset repository private. Do not place queue files, review exports,
 tokens, audio, or reviewer identity details in the public Psychic repository.
 Use an opaque reviewer ID. Upload completed review JSONL only to the private

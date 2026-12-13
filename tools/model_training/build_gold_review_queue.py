@@ -19,6 +19,7 @@ BASS_LABELS = (
     "upper_bass_dominant",
     "transient_weighted",
     "broad_or_balanced",
+    "indeterminate",
 )
 
 

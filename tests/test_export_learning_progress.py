@@ -48,8 +48,8 @@ class LearningProgressExportTests(unittest.TestCase):
             "bass_character:deep_sub_dominant": 1
         })
         self.assertTrue(bundle["policy"]["silver_is_not_evaluation_ground_truth"])
-        self.assertEqual(row["predictions"]["bass_character"]["tier"], "silver")
-        self.assertEqual(row["gold_labels"][0]["tier"], "gold")
+        self.assertEqual(rows[0]["predictions"]["bass_character"]["tier"], "silver")
+        self.assertEqual(rows[0]["gold_labels"][0]["tier"], "gold")
 
     def test_compares_prediction_changes_between_exports(self):
         previous = [observation(label="deep_sub_dominant", model="dsp-v1")]

@@ -24,6 +24,7 @@ ROWS_API = "https://datasets-server.huggingface.co/rows"
 LICENSE_RE = re.compile(
     r"https?://creativecommons\.org/licenses/([^/]+)/([0-9.]+)/?", re.I
 )
+CC0_RE = re.compile(r"https?://creativecommons\.org/publicdomain/zero/1\.0/?", re.I)
 BASS_RULES = {
     "deep_sub_dominant": (
         r"\bdeep[ -]sub(?:-bass)?\b", r"\bsub[ -]bass\b",
@@ -59,7 +60,7 @@ def approved_license(attribution: str) -> str | None:
 
 
 def explicit_bass_hint(row: dict) -> str | None:
-    text = re.sub(r"[\\u2010-\\u2015\\u2212]", "-", " ".join([
+    text = re.sub(r"[\u2010-\u2015\u2212]", "-", " ".join([
         str(row.get("description") or ""),
         *(str(x) for x in (row.get("tags") or [])),
         *(str(x) for x in (row.get("genre_tags") or [])),

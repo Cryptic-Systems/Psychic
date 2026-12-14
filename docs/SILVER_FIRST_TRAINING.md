@@ -27,18 +27,23 @@ committed to Git.
 
 ## Label policy
 
-- Bass-character silver labels are emitted only when one unambiguous, explicit
-  bass-character phrase matches the existing rules in
-  metadata_weak_supervision.py. Genre, mood, instrument names,
-  titles, artist names, and general soundtrack tags do not become bass labels.
-- Silver confidence is capped at 0.70 and the training loss applies a further
-  0.35 silver weight. Existing human-confirmed gold labels remain unchanged
-  and retain full weight.
+- Metadata-derived bass silver labels are emitted only when one unambiguous,
+  explicit bass-character phrase matches the existing rules in
+  metadata_weak_supervision.py. Genre, mood, instrument names, titles,
+  artist names, and general soundtrack tags do not become bass labels.
+- Separately, the existing Psychic DSP heuristic may supply a train-only
+  silver target when its confidence is at least 0.75 and no gold or metadata
+  bass target exists. This is labeled autonomous_dsp_heuristic: it is
+  low-weight distillation of the current deterministic heuristic, not
+  independent evidence or a human label. It is never added to validation/test.
+- Metadata silver uses a 0.35 loss weight; DSP-heuristic silver uses 0.15.
+  Both remain below human-confirmed gold, which retains full weight.
 - Genre, mood, and instrumentation are separate metadata-derived multi-label
   targets. They are exploratory semantic heads, not human-verified audio
   ground truth.
-- Rows without explicit bass evidence can still contribute to the separate
-  semantic heads; they do not receive an invented bass label.
+- Rows without explicit bass evidence or a sufficiently confident train-only
+  DSP heuristic can still contribute to the separate semantic heads; they do
+  not receive an invented bass label.
 - The model's validation and test bass metrics use gold rows only. Silver rows
   are training-only and never count as gold evaluation.
 

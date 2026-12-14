@@ -101,59 +101,14 @@ jobs:
             --annotations build/silver-first/data/fma_annotations_v1.json \
             --output build/silver-first/data/fma_flamingo_silver_v1.jsonl \
             --report build/silver-first/data/fma_flamingo_silver_report_v1.json
-      - name: Merge new silver rows without changing existing gold reviews
+      - name: Merge new silver rows and quarantine unresolved licenses
         run: |
-          python - <<'PY'
-          import json
-          from collections import Counter
-          from pathlib import Path
-          root = Path("build/silver-first/data")
-          base = [json.loads(x) for x in (root / "fma_base_corpus.jsonl").read_text().splitlines() if x.strip()]
-          added = [json.loads(x) for x in (root / "fma_flamingo_silver_v1.jsonl").read_text().splitlines() if x.strip()]
-          by_id = {row["record_id"]: row for row in base}
-          if len(by_id) != len(base):
-              raise SystemExit("Existing gold-reviewed corpus contains duplicate record IDs")
-          for row in added:
-              if row["record_id"] in by_id:
-                  raise SystemExit(f"New acquisition unexpectedly duplicates {row['record_id']}")
-              by_id[row["record_id"]] = row
-          rows = list(by_id.values())
-          group_splits = {}
-          for row in rows:
-              group = row["split_group_id"]
-              prior = group_splits.setdefault(group, row["split"])
-              if prior != row["split"]:
-                  raise SystemExit(f"Artist/split leakage for {group}: {prior} vs {row['split']}")
-          (root / "fma_silver_first_corpus_v2.jsonl").write_text(
-              "".join(json.dumps(row, sort_keys=True, allow_nan=False) + "\n" for row in rows),
-              encoding="utf-8",
-          )
-          bass = Counter()
-          splits = Counter(row["split"] for row in rows)
-          for row in rows:
-              target = row.get("targets", {}).get("bass_character")
-              if isinstance(target, dict):
-                  bass[f"{row['split']}:{target['tier']}:{target['label']}"] += 1
-          report = {
-              "base_corpus_rows": len(base),
-              "base_gold_rows": sum(
-                  1 for row in base
-                  if isinstance(row.get("targets", {}).get("bass_character"), dict)
-                  and row["targets"]["bass_character"].get("tier") == "gold"
-              ),
-              "new_metadata_rows": len(added),
-              "combined_rows": len(rows),
-              "split_counts": dict(sorted(splits.items())),
-              "bass_counts": dict(sorted(bass.items())),
-              "existing_gold_rows_preserved": True,
-              "new_bass_labels_are_silver_only": True,
-              "artist_split_leakage": False,
-          }
-          (root / "silver-first-corpus-report.json").write_text(
-              json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-          )
-          print(json.dumps(report, indent=2))
-          PY
+          python tools/model_training/merge_silver_first_corpus.py \
+            build/silver-first/data/fma_base_corpus.jsonl \
+            build/silver-first/data/fma_flamingo_silver_v1.jsonl \
+            --output build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            --report build/silver-first/data/silver-first-corpus-report.json
+
       - name: Train confidence-weighted silver-first model
         env:
           TRAINING_EPOCHS: ${{ inputs.epochs || '300' }}

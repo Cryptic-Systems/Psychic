@@ -69,6 +69,7 @@ LICENSE_RE = re.compile(r"https?://creativecommons\.org/licenses/([^/]+)/([0-9.]
 def stable_split(group: str) -> str:
     value = int.from_bytes(hashlib.sha256(group.encode()).digest()[:8], "big") % 100
     return "train" if value < 70 else "validation" if value < 85 else "test"
+CC0_RE = re.compile(r"https?://creativecommons\.org/publicdomain/zero/1\.0/?", re.I)
 
 
 def approved_license(attribution: str) -> str | None:
@@ -90,7 +91,7 @@ def text_fields(row: dict) -> tuple[str, str, list[str], list[str]]:
 
 
 def infer_bass(text: str) -> tuple[str | None, float, list[str]]:
-    text = re.sub(r"[\\u2010-\\u2015\\u2212]", "-", text)
+    text = re.sub(r"[\u2010-\u2015\u2212]", "-", text)
     hits = []
     for label, patterns in BASS_RULES.items():
         matched = [pattern for pattern in patterns if re.search(pattern, text, re.I)]

@@ -45,8 +45,9 @@ class RemoteRangeReader(io.RawIOBase):
             raise ValueError("requested byte range is outside the remote file")
         response = self.session.get(
             self.url,
-            headers={"User-Agent": USER_AGENT, "Range": f"bytes={start}-{end}"},
+            headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity", "Range": f"bytes={start}-{end}"},
             allow_redirects=True,
+            stream=True,
             timeout=(10, self.timeout),
         )
         try:
@@ -57,8 +58,9 @@ class RemoteRangeReader(io.RawIOBase):
             expected = f"bytes {start}-{end}/"
             if not response.headers.get("Content-Range", "").startswith(expected):
                 raise RuntimeError("remote ZIP returned an unexpected Content-Range")
-            data = response.content
-            if len(data) != end - start + 1:
+            expected_length = end - start + 1
+            data = response.raw.read(expected_length + 1)
+            if len(data) != expected_length:
                 raise RuntimeError("remote ZIP returned an incomplete byte range")
             self.range_requests += 1
             self.bytes_read += len(data)
@@ -69,8 +71,9 @@ class RemoteRangeReader(io.RawIOBase):
     def _discover_size(self) -> int:
         response = self.session.get(
             self.url,
-            headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"},
+            headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity", "Range": "bytes=0-0"},
             allow_redirects=True,
+            stream=True,
             timeout=(10, self.timeout),
         )
         try:
@@ -78,8 +81,8 @@ class RemoteRangeReader(io.RawIOBase):
                 raise RuntimeError("remote ZIP redirected outside the approved switch.ch host family")
             if response.status_code != 206:
                 raise RuntimeError(f"remote ZIP does not support byte ranges (HTTP {response.status_code})")
-            match = re.fullmatch(r"bytes 0-0/(\\d+)", response.headers.get("Content-Range", ""))
-            if not match or len(response.content) != 1:
+            match = re.fullmatch(r"bytes 0-0/(\d+)", response.headers.get("Content-Range", ""))
+            if not match or len(response.raw.read(2)) != 1:
                 raise RuntimeError("remote ZIP did not provide a valid size in Content-Range")
             self.range_requests += 1
             self.bytes_read += 1
@@ -155,7 +158,7 @@ def inspect_archive(candidate_path: Path, output_path: Path, archive_url: str = 
             members = archive.namelist()
         matches = {}
         for member in members:
-            match = re.search(r"(?:^|/)([0-9]{3})/([0-9]{6})\\.mp3$", member)
+            match = re.search(r"(?:^|/)([0-9]{3})/([0-9]{6})\.mp3$", member)
             if match and match.group(2) in wanted:
                 matches[match.group(2)] = member
         report = {
@@ -184,7 +187,7 @@ def inspect_archive(candidate_path: Path, output_path: Path, archive_url: str = 
     finally:
         reader.close()
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+    output_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 
 

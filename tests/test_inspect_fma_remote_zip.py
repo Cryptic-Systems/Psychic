@@ -15,13 +15,15 @@ class RemoteRangeReaderTests(unittest.TestCase):
         initial.url = "https://os.unil.cloud.switch.ch/fma/fma_large.zip"
         initial.status_code = 206
         initial.headers = {"Content-Range": "bytes 0-0/4"}
-        initial.content = b"a"
+        initial.raw = Mock()
+        initial.raw.read.return_value = b"a"
 
         ranged = Mock()
         ranged.url = initial.url
         ranged.status_code = 206
         ranged.headers = {"Content-Range": "bytes 0-1/4"}
-        ranged.content = b"ab"
+        ranged.raw = Mock()
+        ranged.raw.read.return_value = b"ab"
         session.get.side_effect = [initial, ranged]
 
         reader = RemoteRangeReader("https://os.unil.cloud.switch.ch/fma/fma_large.zip")
@@ -40,7 +42,8 @@ class RemoteRangeReaderTests(unittest.TestCase):
         response.url = "https://example.com/file.zip"
         response.status_code = 206
         response.headers = {"Content-Range": "bytes 0-0/4"}
-        response.content = b"a"
+        response.raw = Mock()
+        response.raw.read.return_value = b"a"
         session.get.return_value = response
 
         with self.assertRaisesRegex(RuntimeError, "outside the approved"):

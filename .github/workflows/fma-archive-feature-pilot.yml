@@ -1,0 +1,109 @@
+name: Psychic FMA Archive Feature Pilot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/fma-archive-feature-pilot.yml"
+      - "tools/model_training/extract_fma_archive_features.py"
+      - "tools/model_training/inspect_fma_remote_zip.py"
+      - "tests/test_extract_fma_archive_features.py"
+  workflow_dispatch:
+    inputs:
+      max_tracks:
+        description: "Small licensed FMA batch (1-24 tracks)"
+        required: true
+        default: "8"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    name: Extract a small, licensed FMA archive batch
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install audio tools and Python clients
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg cmake g++
+          python -m pip install --disable-pip-version-check "requests>=2.31,<3" "huggingface_hub>=0.27,<2"
+      - name: Test licence filtering and range reader
+        run: |
+          python -m py_compile tools/model_training/inspect_fma_remote_zip.py tools/model_training/extract_fma_archive_features.py
+          python -m unittest discover -s tests -p 'test_inspect_fma_remote_zip.py' -v
+          python -m unittest discover -s tests -p 'test_extract_fma_archive_features.py' -v
+      - name: Download private allowlisted candidate inventory and prior feature checkpoint
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN read secret"; exit 1; }
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import HfApi, hf_hub_download
+          repo = "innotrepid/psychic-bass-character-training"
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          files = [
+              ("pilot/fma_catalogue_audit/latest/allowlisted-candidates.json", "build/fma/allowlisted-candidates.json"),
+              ("pilot/checkpoints/fma_archive_features_v1.json", "build/fma/fma_archive_features_v1.json"),
+          ]
+          for remote, local in files:
+              if api.file_exists(repo_id=repo, filename=remote, repo_type="dataset"):
+                  source = hf_hub_download(repo_id=repo, repo_type="dataset", filename=remote, token=os.environ["HF_TOKEN"])
+                  Path(local).parent.mkdir(parents=True, exist_ok=True)
+                  Path(local).write_bytes(Path(source).read_bytes())
+                  print(f"Downloaded {remote}")
+          PY
+      - name: Build Psychic native 19-feature extractor
+        run: |
+          cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DDSP_BUILD_TESTS=OFF -DDSP_BUILD_EXAMPLES=OFF
+          cmake --build build/native --target psychic_extract_track_features --parallel 2
+          test -x build/native/tools/model_training/psychic_extract_track_features
+      - name: Extract selected FMA archive members
+        run: |
+          python tools/model_training/extract_fma_archive_features.py \
+            --candidates build/fma/allowlisted-candidates.json \
+            --output build/fma/fma_archive_features_v1.json \
+            --existing-features build/fma/fma_archive_features_v1.json \
+            --extractor build/native/tools/model_training/psychic_extract_track_features \
+            --max-tracks "${{ inputs.max_tracks || '8' }}"
+      - name: Publish private feature checkpoint
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          test -n "$HF_WRITE_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN write secret"; exit 1; }
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi, CommitOperationAdd
+          api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          repo = "innotrepid/psychic-bass-character-training"
+          run = os.environ["RUN_NUMBER"]
+          operations = [
+              CommitOperationAdd(path_in_repo="pilot/checkpoints/fma_archive_features_v1.json",
+                                 path_or_fileobj="build/fma/fma_archive_features_v1.json"),
+              CommitOperationAdd(path_in_repo=f"pilot/fma_archive_feature_runs/github-{run}/features.json",
+                                 path_or_fileobj="build/fma/fma_archive_features_v1.json"),
+          ]
+          commit = api.create_commit(repo_id=repo, repo_type="dataset", operations=operations,
+                                     commit_message=f"Save verified FMA archive feature pilot {run}")
+          print(f"Published private feature checkpoint: {commit.commit_url}")
+          PY
+      - name: Add feature pilot report to workflow summary
+        if: always()
+        run: |
+          if [ -f build/fma/fma_archive_features_v1.json ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("build/fma/fma_archive_features_v1.json").read_text())
+          print(json.dumps({"run": payload.get("run"), "failures": payload.get("failures", [])}, indent=2))
+          PY
+          fi

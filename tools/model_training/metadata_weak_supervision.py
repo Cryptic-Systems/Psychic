@@ -72,7 +72,11 @@ def stable_split(group: str) -> str:
 CC0_RE = re.compile(r"https?://creativecommons\.org/publicdomain/zero/1\.0/?", re.I)
 
 
-def approved_license(attribution: str) -> str | None:
+def approved_license(attribution: str, declared_license: str | None = None) -> str | None:
+    # Archive-derived records carry the exact per-track licence from the
+    # audited FMA catalogue. Accept only the two project-approved identifiers.
+    if declared_license in {"CC0-1.0", "CC-BY-4.0"}:
+        return declared_license
     if CC0_RE.search(attribution or ""):
         return "CC0-1.0"
     for license_id, version in LICENSE_RE.findall(attribution or ""):
@@ -155,7 +159,7 @@ def build(metadata_path: Path, features_path: Path, annotations_path: Path,
         if not feature:
             rejected["no_matching_psychic_features"] += 1
             continue
-        license_id = approved_license(str(row.get("attribution", "")))
+        license_id = approved_license(str(row.get("attribution", "")), row.get("license"))
         if not license_id:
             rejected["license_not_allowlisted_or_missing"] += 1
             continue

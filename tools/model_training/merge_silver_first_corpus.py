@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from collections import Counter
 from pathlib import Path
 
@@ -87,7 +88,10 @@ def apply_heuristic_silver(rows: list[dict], features_path: Path,
     for row in rows:
         if row.get("split") != "train":
             continue
-        targets = row.setdefault("targets", {})
+        targets = row.get("targets")
+        if not isinstance(targets, dict):
+            targets = {}
+            row["targets"] = targets
         if isinstance(targets.get("bass_character"), dict):
             continue
         heuristic = (features.get(track_id(row)) or {}).get("heuristic") or {}
@@ -99,7 +103,7 @@ def apply_heuristic_silver(rows: list[dict], features_path: Path,
             confidence = float(confidence)
         except (TypeError, ValueError):
             continue
-        if confidence < threshold or confidence > 1.0:
+        if not math.isfinite(confidence) or confidence < threshold or confidence > 1.0:
             continue
         targets["bass_character"] = {
             "label": label,

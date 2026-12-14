@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.model_training.extract_fma_archive_features import load_candidates
+from tools.model_training.extract_fma_archive_features import load_candidates, spread_candidates
 
 
 class FMAArchiveCandidateTests(unittest.TestCase):
@@ -30,6 +30,18 @@ class FMAArchiveCandidateTests(unittest.TestCase):
         self.assertEqual([row["track_id"] for row in rows], ["020086", "020087"])
         self.assertEqual(rows[0]["member"], "fma_large/020/020086.mp3")
         self.assertEqual(rows[1]["member"], "fma_large/020/020087.mp3")
+
+    def test_spread_selection_samples_across_inventory(self):
+        rows = [{"track_id": str(i)} for i in range(100)]
+        selected = spread_candidates(rows, 10)
+        indexes = [int(row["track_id"]) for row in selected]
+        self.assertEqual(len(indexes), 10)
+        self.assertEqual(len(set(indexes)), 10)
+        self.assertGreater(indexes[-1] - indexes[0], 80)
+
+    def test_spread_selection_keeps_small_inventory_intact(self):
+        rows = [{"track_id": str(i)} for i in range(3)]
+        self.assertEqual(spread_candidates(rows, 10), rows)
 
     def test_rejects_non_fma_source_even_if_license_is_allowed(self):
         payload = {"candidates": [

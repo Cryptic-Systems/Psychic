@@ -57,6 +57,15 @@ def load_candidates(path: Path) -> list[dict]:
     return selected
 
 
+def spread_candidates(candidates: list[dict], count: int) -> list[dict]:
+    """Choose a deterministic, evenly spaced sample across the licensed inventory."""
+    if count >= len(candidates):
+        return candidates
+    size = len(candidates)
+    indexes = [min(size - 1, int((i + 0.5) * size / count)) for i in range(count)]
+    return [candidates[index] for index in indexes]
+
+
 def extract_features(candidates_path: Path, output_path: Path, extractor: Path,
                      max_tracks: int = 8, archive_url: str = DEFAULT_ARCHIVE,
                      existing_path: Path | None = None) -> dict:
@@ -69,7 +78,9 @@ def extract_features(candidates_path: Path, output_path: Path, extractor: Path,
     if existing_path and existing_path.is_file():
         previous = json.loads(existing_path.read_text(encoding="utf-8"))
         existing = {str(row.get("track_id")) for row in previous.get("records", [])}
-    candidates = [row for row in candidates if row["track_id"] not in existing][:max_tracks]
+    candidates = spread_candidates(
+        [row for row in candidates if row["track_id"] not in existing], max_tracks
+    )
     if not candidates:
         raise ValueError("no new individually licensed FMA candidates selected")
 

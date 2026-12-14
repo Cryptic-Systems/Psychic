@@ -13,7 +13,7 @@ on:
       max_tracks:
         description: "Small licensed FMA batch (1-24 tracks)"
         required: true
-        default: "8"
+        default: "16"
         type: string
 
 permissions:
@@ -68,7 +68,7 @@ jobs:
           test -x build/native/tools/model_training/psychic_extract_track_features
       - name: Extract selected FMA archive members
         run: |
-          PYTHONPATH="$GITHUB_WORKSPACE" python tools/model_training/extract_fma_archive_features.py --candidates build/fma/allowlisted-candidates.json --output build/fma/fma_archive_features_v1.json --existing-features build/fma/fma_archive_features_v1.json --extractor build/native/tools/model_training/psychic_extract_track_features --max-tracks "${{ inputs.max_tracks || '8' }}"
+          PYTHONPATH="$GITHUB_WORKSPACE" python tools/model_training/extract_fma_archive_features.py --candidates build/fma/allowlisted-candidates.json --output build/fma/fma_archive_features_v1.json --existing-features build/fma/fma_archive_features_v1.json --extractor build/native/tools/model_training/psychic_extract_track_features --max-tracks "${{ inputs.max_tracks || '16' }}"
       - name: Publish private feature checkpoint
         env:
           HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}

@@ -107,7 +107,9 @@ jobs:
             build/silver-first/data/fma_base_corpus.jsonl \
             build/silver-first/data/fma_flamingo_silver_v1.jsonl \
             --output build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
-            --report build/silver-first/data/silver-first-corpus-report.json
+            --report build/silver-first/data/silver-first-corpus-report.json \
+            --features build/silver-first/data/fma_features_v2.json \
+            --heuristic-silver-threshold 0.75
 
       - name: Train confidence-weighted silver-first model
         env:
@@ -119,7 +121,8 @@ jobs:
             --epochs "$TRAINING_EPOCHS" \
             --min-bass-per-class 1 \
             --min-silver-confidence 0.50 \
-            --silver-weight 0.35
+            --silver-weight 0.35 \
+            --heuristic-silver-weight 0.15
           python - <<'PY'
           import json
           from pathlib import Path

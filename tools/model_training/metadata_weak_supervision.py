@@ -72,6 +72,8 @@ def stable_split(group: str) -> str:
 
 
 def approved_license(attribution: str) -> str | None:
+    if CC0_RE.search(attribution or ""):
+        return "CC0-1.0"
     for license_id, version in LICENSE_RE.findall(attribution or ""):
         key = f"{license_id.lower()}-{version}"
         if key in {"cc0-1.0", "by-4.0"}:
@@ -88,6 +90,7 @@ def text_fields(row: dict) -> tuple[str, str, list[str], list[str]]:
 
 
 def infer_bass(text: str) -> tuple[str | None, float, list[str]]:
+    text = re.sub(r"[\\u2010-\\u2015\\u2212]", "-", text)
     hits = []
     for label, patterns in BASS_RULES.items():
         matched = [pattern for pattern in patterns if re.search(pattern, text, re.I)]

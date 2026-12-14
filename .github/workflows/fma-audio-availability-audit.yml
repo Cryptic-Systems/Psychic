@@ -63,15 +63,12 @@ jobs:
           PY
       - name: Diagnose official FMA archive host and sample track paths
         run: python tools/model_training/probe_fma_host.py --output fma-host-diagnostics.json
-      - name: Probe official FMA audio paths with tiny range requests
+      - name: Inspect official FMA ZIP central directory using byte ranges
         run: |
-          python tools/model_training/audit_fma_audio_availability.py \
+          python tools/model_training/inspect_fma_remote_zip.py \
             --candidates fma-allowlisted-candidates.json \
-            --output fma-audio-availability.json \
-            --report fma-audio-availability-report.json \
-            --limit "${{ inputs.candidate_limit || '1014' }}" \
-            --workers "${{ inputs.workers || '4' }}"
-      - name: Publish private availability results
+            --output fma-zip-index-report.json
+      - name: Publish private FMA ZIP index report
         env:
           HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
           RUN_NUMBER: ${{ github.run_number }}

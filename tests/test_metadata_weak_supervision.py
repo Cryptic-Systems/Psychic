@@ -14,6 +14,10 @@ class MetadataWeakSupervisionTests(unittest.TestCase):
             approved_license("License: https://creativecommons.org/licenses/by/4.0/"),
             "CC-BY-4.0",
         )
+        self.assertEqual(
+            approved_license("License: https://creativecommons.org/publicdomain/zero/1.0/"),
+            "CC0-1.0",
+        )
         self.assertIsNone(
             approved_license("License: https://creativecommons.org/licenses/by-nc/4.0/")
         )
@@ -24,6 +28,7 @@ class MetadataWeakSupervisionTests(unittest.TestCase):
     def test_bass_label_requires_unambiguous_explicit_evidence(self):
         label, confidence, evidence = infer_bass("deep sub-bass drones and dark ambience")
         self.assertEqual(label, "deep_sub_dominant")
+        self.assertEqual(infer_bass("deep sub‑bass drones")[0], "deep_sub_dominant")
         self.assertGreater(confidence, 0.5)
         self.assertTrue(evidence)
         self.assertIsNone(infer_bass("Electronic, cinematic, energetic")[0])

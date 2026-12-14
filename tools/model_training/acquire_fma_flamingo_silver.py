@@ -320,7 +320,7 @@ def main() -> int:
         "failures": failures,
         "audio_uploaded": False,
         "excluded_artists_pending_license_reconciliation": sorted(EXCLUDED_ARTISTS),
-        "label_policy": "explicit metadata rules only; bass silver capped at 0.70; no audio-guessed labels",
+        "label_policy": "feature acquisition only; validated metadata and train-only DSP heuristic silver are applied in later stages",
     }
     atomic_json(args.output_features.parent / "acquisition-report.json", report)
     print(json.dumps(report, indent=2), flush=True)

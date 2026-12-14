@@ -1,0 +1,101 @@
+name: Psychic FMA Audio Availability Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/model_training/audit_fma_audio_availability.py"
+      - "tests/test_audit_fma_audio_availability.py"
+      - ".github/workflows/fma-audio-availability-audit.yml"
+  workflow_dispatch:
+    inputs:
+      candidate_limit:
+        description: "Maximum CC0/CC-BY candidates to probe"
+        required: true
+        default: "1014"
+        type: string
+      workers:
+        description: "Concurrent lightweight range probes (1-8)"
+        required: true
+        default: "4"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe licensed FMA audio paths without downloading recordings
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install HTTP client
+        run: python -m pip install --disable-pip-version-check "requests>=2.31,<3"
+      - name: Run offline probe tests
+        run: |
+          python -m py_compile tools/model_training/audit_fma_audio_availability.py
+          python -m unittest discover -s tests -p 'test_audit_fma_audio_availability.py' -v
+      - name: Download private, individually licensed candidate inventory
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN read secret"; exit 1; }
+          python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+          source = hf_hub_download(
+              repo_id="innotrepid/psychic-bass-character-training",
+              repo_type="dataset",
+              filename="pilot/fma_catalogue_audit/latest/allowlisted-candidates.json",
+              token=os.environ["HF_TOKEN"],
+          )
+          Path("fma-allowlisted-candidates.json").write_bytes(Path(source).read_bytes())
+          print("Downloaded private candidate inventory")
+          PY
+      - name: Probe official FMA audio paths with tiny range requests
+        run: |
+          python tools/model_training/audit_fma_audio_availability.py \
+            --candidates fma-allowlisted-candidates.json \
+            --output fma-audio-availability.json \
+            --report fma-audio-availability-report.json \
+            --limit "${{ inputs.candidate_limit || '1014' }}" \
+            --workers "${{ inputs.workers || '4' }}"
+      - name: Publish private availability results
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          test -n "$HF_WRITE_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN write secret"; exit 1; }
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          repo = "innotrepid/psychic-bass-character-training"
+          prefix = f"pilot/fma_catalogue_audit/audio_availability/github-{os.environ['RUN_NUMBER']}"
+          for local, remote in [
+              ("fma-audio-availability.json", f"{prefix}/results.json"),
+              ("fma-audio-availability-report.json", f"{prefix}/report.json"),
+              ("fma-audio-availability.json", "pilot/fma_catalogue_audit/latest/audio-availability.json"),
+              ("fma-audio-availability-report.json", "pilot/fma_catalogue_audit/latest/audio-availability-report.json"),
+          ]:
+              api.upload_file(
+                  path_or_fileobj=local,
+                  path_in_repo=remote,
+                  repo_id=repo,
+                  repo_type="dataset",
+                  commit_message=f"Publish FMA audio availability audit run {os.environ['RUN_NUMBER']}",
+              )
+              print(f"Published private audit result: {remote}")
+          PY
+      - name: Add concise report to workflow summary
+        if: always()
+        run: |
+          if [ -f fma-audio-availability-report.json ]; then
+            cat fma-audio-availability-report.json >> "$GITHUB_STEP_SUMMARY"
+          fi

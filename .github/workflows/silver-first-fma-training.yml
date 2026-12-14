@@ -50,13 +50,20 @@ jobs:
           import os
           from pathlib import Path
           from huggingface_hub import hf_hub_download
-          files = {
-              "pilot/checkpoints/fma_features_v1.json": "build/silver-first/data/fma_features_v1.json",
-              "pilot/metadata/fma_metadata_v1.jsonl": "build/silver-first/data/fma_metadata_all.jsonl",
-              "pilot/checkpoints/fma_annotations_v1.json": "build/silver-first/data/fma_annotations_v1.json",
-              "pilot/exports/fma_gold_reviewed_v1.jsonl": "build/silver-first/data/fma_gold_reviewed_v1.jsonl",
-          }
-          for remote, local in files.items():
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          files = [
+              ("pilot/checkpoints/fma_features_v2.json", "pilot/checkpoints/fma_features_v1.json", "build/silver-first/data/fma_features_v1.json"),
+              ("pilot/metadata/fma_metadata_v2.jsonl", "pilot/metadata/fma_metadata_v1.jsonl", "build/silver-first/data/fma_metadata_all.jsonl"),
+              ("pilot/exports/fma_silver_first_corpus_v2.jsonl", "pilot/exports/fma_gold_reviewed_v1.jsonl", "build/silver-first/data/fma_base_corpus.jsonl"),
+              ("pilot/checkpoints/fma_annotations_v1.json", None, "build/silver-first/data/fma_annotations_v1.json"),
+          ]
+          for preferred, fallback, local in files:
+              remote = preferred if api.file_exists(
+                  preferred, repo_id="innotrepid/psychic-bass-character-training",
+                  repo_type="dataset"
+              ) else fallback
+              if remote is None:
+                  raise SystemExit(f"Required private dataset file missing: {preferred}")
               downloaded = hf_hub_download(
                   repo_id="innotrepid/psychic-bass-character-training",
                   repo_type="dataset", filename=remote, token=os.environ["HF_TOKEN"],
@@ -94,7 +101,7 @@ jobs:
           from collections import Counter
           from pathlib import Path
           root = Path("build/silver-first/data")
-          base = [json.loads(x) for x in (root / "fma_gold_reviewed_v1.jsonl").read_text().splitlines() if x.strip()]
+          base = [json.loads(x) for x in (root / "fma_base_corpus.jsonl").read_text().splitlines() if x.strip()]
           added = [json.loads(x) for x in (root / "fma_flamingo_silver_v1.jsonl").read_text().splitlines() if x.strip()]
           by_id = {row["record_id"]: row for row in base}
           if len(by_id) != len(base):
@@ -121,7 +128,12 @@ jobs:
               if isinstance(target, dict):
                   bass[f"{row['split']}:{target['tier']}:{target['label']}"] += 1
           report = {
-              "base_gold_reviewed_rows": len(base),
+              "base_corpus_rows": len(base),
+              "base_gold_rows": sum(
+                  1 for row in base
+                  if isinstance(row.get("targets", {}).get("bass_character"), dict)
+                  and row["targets"]["bass_character"].get("tier") == "gold"
+              ),
               "new_metadata_rows": len(added),
               "combined_rows": len(rows),
               "split_counts": dict(sorted(splits.items())),
@@ -188,6 +200,7 @@ jobs:
           from pathlib import Path
           from huggingface_hub import HfApi
           api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          from huggingface_hub import CommitOperationAdd
           root = Path("build/silver-first")
           prefix = f"pilot/silver_first_runs/github-{os.environ['RUN_NUMBER']}"
           files = {
@@ -202,17 +215,19 @@ jobs:
               "model/psychic_multitask_silver_first_v2.json": f"{prefix}/psychic_multitask_silver_first_v2.json",
               "model/training-summary.json": f"{prefix}/training-summary.json",
           }
+          operations = []
           for local, remote in files.items():
               path = root / local
               if not path.is_file():
                   raise SystemExit(f"Expected output missing: {path}")
-              api.upload_file(
-                  path_or_fileobj=str(path), path_in_repo=remote,
-                  repo_id="innotrepid/psychic-bass-character-training",
-                  repo_type="dataset",
-                  commit_message=f"Save silver-first corpus and training run {os.environ['RUN_NUMBER']}",
-              )
-              print(f"Stored privately: {remote}")
+              operations.append(CommitOperationAdd(path_in_repo=remote, path_or_fileobj=str(path)))
+          commit = api.create_commit(
+              repo_id="innotrepid/psychic-bass-character-training",
+              repo_type="dataset",
+              operations=operations,
+              commit_message=f"Save silver-first corpus and training run {os.environ['RUN_NUMBER']}",
+          )
+          print(f"Atomically stored {len(operations)} private artifacts: {commit.commit_url}")
           PY
       - name: Retain concise run report
         if: always()

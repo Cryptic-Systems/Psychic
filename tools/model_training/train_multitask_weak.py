@@ -77,17 +77,30 @@ def softmax(values: list[float]) -> list[float]:
 
 
 def fit_softmax(rows: list[dict], labels: list[str], epochs: int, lr: float,
-                l2: float, silver_weight: float) -> tuple[list[list[float]], list[float], dict]:
+                l2: float, silver_weight: float,
+                heuristic_silver_weight: float = 0.15) -> tuple[list[list[float]], list[float], dict]:
     weights = [[0.0] * FEATURE_COUNT for _ in labels]
     biases = [0.0] * len(labels)
     index = {label: i for i, label in enumerate(labels)}
     counts = Counter()
+    source_detail_counts = Counter()
     total_weight = 0.0
+
+    def sample_factor(target: dict) -> float:
+        if target["tier"] != "silver":
+            return 1.0
+        if target.get("source") == "autonomous_dsp_heuristic":
+            return heuristic_silver_weight
+        return silver_weight
+
     for row in rows:
         target = row["targets"]["bass_character"]
         counts[target["tier"] + ":" + target["label"]] += 1
-        total_weight += max(0.0, min(1.0, float(target["confidence"]))) * (
-            silver_weight if target["tier"] == "silver" else 1.0)
+        source_detail_counts[
+            target["tier"] + ":" + str(target.get("source") or "unspecified")
+            + ":" + target["label"]
+        ] += 1
+        total_weight += max(0.0, min(1.0, float(target["confidence"]))) * sample_factor(target)
     if total_weight <= 0:
         raise ValueError("bass training has no positive-confidence examples")
     for _ in range(epochs):
@@ -97,7 +110,7 @@ def fit_softmax(rows: list[dict], labels: list[str], epochs: int, lr: float,
             target = row["targets"]["bass_character"]
             y = index[target["label"]]
             conf = max(0.0, min(1.0, float(target["confidence"])))
-            sample_weight = conf * (silver_weight if target["tier"] == "silver" else 1.0)
+            sample_weight = conf * sample_factor(target)
             probs = softmax([biases[c] + sum(a*b for a,b in zip(row["features"], weights[c]))
                              for c in range(len(labels))])
             for c in range(len(labels)):
@@ -109,7 +122,11 @@ def fit_softmax(rows: list[dict], labels: list[str], epochs: int, lr: float,
             biases[c] -= lr * bias_grad[c] / total_weight
             for j in range(FEATURE_COUNT):
                 weights[c][j] -= lr * (grad[c][j] / total_weight + l2 * weights[c][j])
-    return weights, biases, {"weighted_examples": total_weight, "source_counts": dict(sorted(counts.items()))}
+    return weights, biases, {
+        "weighted_examples": total_weight,
+        "source_counts": dict(sorted(counts.items())),
+        "source_detail_counts": dict(sorted(source_detail_counts.items())),
+    }
 
 
 def fit_binary(rows: list[dict], task: str, label: str, epochs: int,
@@ -187,6 +204,7 @@ def train(path: Path, output: Path, min_bass_per_class: int = 1,
           min_semantic_positives: int = 5, epochs: int = 300,
           learning_rate: float = 0.1, l2: float = 0.001,
           silver_weight: float = 0.5,
+          heuristic_silver_weight: float = 0.15,
           unlabeled_negative_weight: float = 0.05,
           min_silver_confidence: float = 0.50) -> dict:
     rows = load_rows(path)
@@ -211,7 +229,8 @@ def train(path: Path, output: Path, min_bass_per_class: int = 1,
     bass_status = "blocked_insufficient_class_support"
     if len(bass_labels) >= 2 and not missing:
         w, b, fit_info = fit_softmax(bass_train, bass_labels, epochs,
-                                     learning_rate, l2, silver_weight)
+                                     learning_rate, l2, silver_weight,
+                                     heuristic_silver_weight)
         bass_artifact = {"labels": bass_labels, "weights": w, "biases": b,
                          "fit": fit_info,
                          "validation_gold_metrics": bass_gold_metrics(val_rows, bass_labels, w, b),
@@ -246,6 +265,7 @@ def train(path: Path, output: Path, min_bass_per_class: int = 1,
         "dataset_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "training_config": {"epochs": epochs, "learning_rate": learning_rate,
                             "l2": l2, "silver_weight": silver_weight,
+                            "heuristic_silver_weight": heuristic_silver_weight,
                             "semantic_unlabeled_negative_weight": unlabeled_negative_weight,
                             "semantic_supervision": "positive_unlabeled_with_low_weight_unlabeled_penalty",
                             "min_bass_per_class": min_bass_per_class,
@@ -282,6 +302,7 @@ def main() -> int:
     parser.add_argument("--learning-rate", type=float, default=0.1)
     parser.add_argument("--l2", type=float, default=0.001)
     parser.add_argument("--silver-weight", type=float, default=0.5)
+    parser.add_argument("--heuristic-silver-weight", type=float, default=0.15)
     parser.add_argument("--unlabeled-negative-weight", type=float, default=0.05)
     parser.add_argument("--min-silver-confidence", type=float, default=0.50)
     args = parser.parse_args()
@@ -295,6 +316,8 @@ def main() -> int:
         parser.error("--l2 must be finite and in [0, 1]")
     if not math.isfinite(args.silver_weight) or not 0 <= args.silver_weight <= 1:
         parser.error("--silver-weight must be finite and in [0, 1]")
+    if not math.isfinite(args.heuristic_silver_weight) or not 0 <= args.heuristic_silver_weight <= 1:
+        parser.error("--heuristic-silver-weight must be finite and in [0, 1]")
     if not math.isfinite(args.unlabeled_negative_weight) or not 0 <= args.unlabeled_negative_weight <= 1:
         parser.error("--unlabeled-negative-weight must be finite and in [0, 1]")
     if not math.isfinite(args.min_silver_confidence) or not 0 <= args.min_silver_confidence <= 1:
@@ -303,7 +326,8 @@ def main() -> int:
         result = train(args.dataset, args.output, args.min_bass_per_class,
                        args.min_semantic_positives, args.epochs,
                        args.learning_rate, args.l2, args.silver_weight,
-                       args.unlabeled_negative_weight, args.min_silver_confidence)
+                       args.heuristic_silver_weight, args.unlabeled_negative_weight,
+                       args.min_silver_confidence)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

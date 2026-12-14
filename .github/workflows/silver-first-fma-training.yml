@@ -1,0 +1,224 @@
+name: Psychic Silver-First FMA Corpus Training
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_tracks:
+        description: "Maximum additional individually licensed tracks to process"
+        required: true
+        default: "24"
+        type: string
+      epochs:
+        description: "CPU training epochs"
+        required: true
+        default: "300"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  acquire-and-train:
+    name: Acquire licensed audio, extract Psychic features, train silver-first model
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out Psychic
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install native audio tools and Python clients
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg cmake g++
+          python -m pip install --disable-pip-version-check "requests>=2.31,<3" "huggingface_hub>=0.27,<2"
+      - name: Verify Hugging Face secrets
+        env:
+          HF_TOKEN: \${{ secrets.HF_TOKEN }}
+          HF_WRITE_TOKEN: \${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN read secret"; exit 1; }
+          test -n "$HF_WRITE_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN write secret"; exit 1; }
+      - name: Download private Psychic checkpoints and gold-reviewed corpus
+        env:
+          HF_TOKEN: \${{ secrets.HF_TOKEN }}
+        run: |
+          mkdir -p build/silver-first/data build/silver-first/audio
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+          files = {
+              "pilot/checkpoints/fma_features_v1.json": "build/silver-first/data/fma_features_v1.json",
+              "pilot/metadata/fma_metadata_v1.jsonl": "build/silver-first/data/fma_metadata_all.jsonl",
+              "pilot/checkpoints/fma_annotations_v1.json": "build/silver-first/data/fma_annotations_v1.json",
+              "pilot/exports/fma_gold_reviewed_v1.jsonl": "build/silver-first/data/fma_gold_reviewed_v1.jsonl",
+          }
+          for remote, local in files.items():
+              downloaded = hf_hub_download(
+                  repo_id="innotrepid/psychic-bass-character-training",
+                  repo_type="dataset", filename=remote, token=os.environ["HF_TOKEN"],
+              )
+              Path(local).write_bytes(Path(downloaded).read_bytes())
+              print(f"Downloaded {remote}")
+          PY
+      - name: Build Psychic's native 19-feature extractor
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDSP_BUILD_TESTS=OFF -DDSP_BUILD_EXAMPLES=OFF
+          cmake --build build --target psychic_extract_track_features --parallel 2
+          test -x build/tools/model_training/psychic_extract_track_features
+      - name: Acquire and extract additional FMA recordings
+        run: |
+          python tools/model_training/acquire_fma_flamingo_silver.py \
+            --features-checkpoint build/silver-first/data/fma_features_v1.json \
+            --metadata-existing build/silver-first/data/fma_metadata_all.jsonl \
+            --output-features build/silver-first/data/fma_features_v2.json \
+            --output-metadata build/silver-first/data/fma_metadata_new.jsonl \
+            --audio-dir build/silver-first/audio \
+            --extractor build/tools/model_training/psychic_extract_track_features \
+            --max-tracks "\${{ inputs.max_tracks }}"
+      - name: Export explicit metadata silver labels
+        run: |
+          python tools/model_training/metadata_weak_supervision.py \
+            build/silver-first/data/fma_metadata_new.jsonl \
+            --features build/silver-first/data/fma_features_v2.json \
+            --annotations build/silver-first/data/fma_annotations_v1.json \
+            --output build/silver-first/data/fma_flamingo_silver_v1.jsonl \
+            --report build/silver-first/data/fma_flamingo_silver_report_v1.json
+      - name: Merge new silver rows without changing existing gold reviews
+        run: |
+          python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          root = Path("build/silver-first/data")
+          base = [json.loads(x) for x in (root / "fma_gold_reviewed_v1.jsonl").read_text().splitlines() if x.strip()]
+          added = [json.loads(x) for x in (root / "fma_flamingo_silver_v1.jsonl").read_text().splitlines() if x.strip()]
+          by_id = {row["record_id"]: row for row in base}
+          if len(by_id) != len(base):
+              raise SystemExit("Existing gold-reviewed corpus contains duplicate record IDs")
+          for row in added:
+              if row["record_id"] in by_id:
+                  raise SystemExit(f"New acquisition unexpectedly duplicates {row['record_id']}")
+              by_id[row["record_id"]] = row
+          rows = list(by_id.values())
+          group_splits = {}
+          for row in rows:
+              group = row["split_group_id"]
+              prior = group_splits.setdefault(group, row["split"])
+              if prior != row["split"]:
+                  raise SystemExit(f"Artist/split leakage for {group}: {prior} vs {row['split']}")
+          (root / "fma_silver_first_corpus_v2.jsonl").write_text(
+              "".join(json.dumps(row, sort_keys=True, allow_nan=False) + "\n" for row in rows),
+              encoding="utf-8",
+          )
+          bass = Counter()
+          splits = Counter(row["split"] for row in rows)
+          for row in rows:
+              target = row.get("targets", {}).get("bass_character")
+              if isinstance(target, dict):
+                  bass[f"{row['split']}:{target['tier']}:{target['label']}"] += 1
+          report = {
+              "base_gold_reviewed_rows": len(base),
+              "new_metadata_rows": len(added),
+              "combined_rows": len(rows),
+              "split_counts": dict(sorted(splits.items())),
+              "bass_counts": dict(sorted(bass.items())),
+              "existing_gold_rows_preserved": True,
+              "new_bass_labels_are_silver_only": True,
+              "artist_split_leakage": False,
+          }
+          (root / "silver-first-corpus-report.json").write_text(
+              json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(report, indent=2))
+          PY
+      - name: Train confidence-weighted silver-first model
+        env:
+          TRAINING_EPOCHS: \${{ inputs.epochs }}
+        run: |
+          python tools/model_training/train_multitask_weak.py \
+            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            --output build/silver-first/model/psychic_multitask_silver_first_v2.json \
+            --epochs "$TRAINING_EPOCHS" \
+            --min-bass-per-class 1 \
+            --min-silver-confidence 0.50 \
+            --silver-weight 0.35
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("build/silver-first")
+          artifact = json.loads((root / "model/psychic_multitask_silver_first_v2.json").read_text())
+          report = json.loads((root / "data/silver-first-corpus-report.json").read_text())
+          summary = {
+              "deployment": artifact["deployment"],
+              "dataset_sha256": artifact["dataset_sha256"],
+              "corpus": report,
+              "bass_status": artifact["bass_character"]["status"],
+              "bass_training_examples_by_class": artifact["bass_character"]["training_examples_by_class"],
+              "silver_examples_excluded_below_confidence": artifact["bass_character"]["silver_examples_excluded_below_confidence"],
+              "validation_gold_metrics": (
+                  artifact["bass_character"]["artifact"]["validation_gold_metrics"]
+                  if artifact["bass_character"]["artifact"] else None
+              ),
+              "test_gold_metrics": (
+                  artifact["bass_character"]["artifact"]["test_gold_metrics"]
+                  if artifact["bass_character"]["artifact"] else None
+              ),
+              "semantic_status": {
+                  name: task["status"] for name, task in artifact["semantic_tasks"].items()
+              },
+              "silver_weight": artifact["training_config"]["silver_weight"],
+              "note": "Experimental only. Silver labels are weak supervision, never ground truth or gold evaluation.",
+          }
+          (root / "model/training-summary.json").write_text(
+              json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(summary, indent=2))
+          PY
+      - name: Save features, metadata, silver corpus and model privately
+        env:
+          HF_WRITE_TOKEN: \${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: \${{ github.run_number }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          root = Path("build/silver-first")
+          prefix = f"pilot/silver_first_runs/github-{os.environ['RUN_NUMBER']}"
+          files = {
+              "data/fma_features_v2.json": "pilot/checkpoints/fma_features_v2.json",
+              "data/fma_metadata_all.jsonl": "pilot/metadata/fma_metadata_v2.jsonl",
+              "data/fma_metadata_new.jsonl": f"{prefix}/fma_metadata_new.jsonl",
+              "data/fma_flamingo_silver_v1.jsonl": "pilot/exports/fma_flamingo_silver_v1.jsonl",
+              "data/fma_flamingo_silver_report_v1.json": "pilot/exports/fma_flamingo_silver_report_v1.json",
+              "data/fma_silver_first_corpus_v2.jsonl": "pilot/exports/fma_silver_first_corpus_v2.jsonl",
+              "data/silver-first-corpus-report.json": "pilot/exports/silver-first-corpus-report.json",
+              "data/acquisition-report.json": f"{prefix}/acquisition-report.json",
+              "model/psychic_multitask_silver_first_v2.json": f"{prefix}/psychic_multitask_silver_first_v2.json",
+              "model/training-summary.json": f"{prefix}/training-summary.json",
+          }
+          for local, remote in files.items():
+              path = root / local
+              if not path.is_file():
+                  raise SystemExit(f"Expected output missing: {path}")
+              api.upload_file(
+                  path_or_fileobj=str(path), path_in_repo=remote,
+                  repo_id="innotrepid/psychic-bass-character-training",
+                  repo_type="dataset",
+                  commit_message=f"Save silver-first corpus and training run {os.environ['RUN_NUMBER']}",
+              )
+              print(f"Stored privately: {remote}")
+          PY
+      - name: Retain concise run report
+        if: always()
+        run: |
+          if [ -f build/silver-first/model/training-summary.json ]; then
+            cat build/silver-first/model/training-summary.json >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f build/silver-first/data/acquisition-report.json ]; then
+            cat build/silver-first/data/acquisition-report.json >> "$GITHUB_STEP_SUMMARY"
+          fi

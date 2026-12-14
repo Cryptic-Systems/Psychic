@@ -21,6 +21,7 @@ import requests
 
 DATASET = "atoof/fma-music-descriptions"
 ROWS_API = "https://datasets-server.huggingface.co/rows"
+EXCLUDED_ARTISTS = {"maarten schellekens"}
 LICENSE_RE = re.compile(
     r"https?://creativecommons\.org/licenses/([^/]+)/([0-9.]+)/?", re.I
 )
@@ -114,7 +115,8 @@ def scan_candidates(session: requests.Session, existing_ids: set[str],
         page = rows_page(session, offset, min(10, total_rows - offset))
         for row in page:
             track_id = str(row.get("track_id") or "").strip()
-            if not track_id or track_id in seen:
+            artist = str(row.get("artist") or "").strip()
+            if not track_id or track_id in seen or artist.casefold() in EXCLUDED_ARTISTS:
                 continue
             license_id = approved_license(str(row.get("attribution") or ""))
             if not license_id:
@@ -130,7 +132,7 @@ def scan_candidates(session: requests.Session, existing_ids: set[str],
                 "audio_url": audio[0]["src"],
                 "attribution": str(row.get("attribution") or ""),
                 "original_page": str(row.get("original_page") or ""),
-                "artist": str(row.get("artist") or ""),
+                "artist": artist,
                 "title": str(row.get("title") or ""),
                 "description": str(row.get("description") or ""),
                 "tags": row.get("tags") if isinstance(row.get("tags"), list) else [],
@@ -317,6 +319,7 @@ def main() -> int:
         "feature_records_total": len(records),
         "failures": failures,
         "audio_uploaded": False,
+        "excluded_artists_pending_license_reconciliation": sorted(EXCLUDED_ARTISTS),
         "label_policy": "explicit metadata rules only; bass silver capped at 0.70; no audio-guessed labels",
     }
     atomic_json(args.output_features.parent / "acquisition-report.json", report)

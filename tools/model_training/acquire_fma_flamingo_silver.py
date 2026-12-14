@@ -47,6 +47,8 @@ BASS_RULES = {
 
 
 def approved_license(attribution: str) -> str | None:
+    if CC0_RE.search(attribution or ""):
+        return "CC0-1.0"
     for identifier, version in LICENSE_RE.findall(attribution or ""):
         key = f"{identifier.lower()}-{version}"
         if key == "by-4.0":
@@ -57,11 +59,11 @@ def approved_license(attribution: str) -> str | None:
 
 
 def explicit_bass_hint(row: dict) -> str | None:
-    text = " ".join([
+    text = re.sub(r"[\\u2010-\\u2015\\u2212]", "-", " ".join([
         str(row.get("description") or ""),
         *(str(x) for x in (row.get("tags") or [])),
         *(str(x) for x in (row.get("genre_tags") or [])),
-    ])
+    ]))
     hits = [
         label for label, patterns in BASS_RULES.items()
         if any(re.search(pattern, text, re.I) for pattern in patterns)

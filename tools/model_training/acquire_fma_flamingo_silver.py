@@ -17,7 +17,6 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-import requests
 
 DATASET = "atoof/fma-music-descriptions"
 ROWS_API = "https://datasets-server.huggingface.co/rows"
@@ -286,6 +285,10 @@ def main() -> int:
         parser.error("--max-tracks must be in [1, 50]")
     if not args.extractor.is_file():
         parser.error(f"native extractor not found: {args.extractor}")
+
+    # Keep requests optional at import time so pure candidate-scanning tests
+    # can run in the lightweight dataset-contract CI environment.
+    import requests
 
     checkpoint = json.loads(args.features_checkpoint.read_text(encoding="utf-8"))
     if checkpoint.get("dataset") != DATASET or checkpoint.get("schema_version") != 1:

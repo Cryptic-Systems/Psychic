@@ -63,7 +63,7 @@ def iter_tracks(stream: Iterable[str]) -> Iterable[dict[str, str]]:
     names = _header_names(header)
     columns = {
         "track_id": _column(names, "track_id"),
-        "license": _column(names, "track_license_url"),
+        "license": _column(names, "license_url"),
         "artist": _column(names, "artist_name", required=False),
         "title": _column(names, "track_title", required=False),
         "track_url": _column(names, "track_url", required=False),

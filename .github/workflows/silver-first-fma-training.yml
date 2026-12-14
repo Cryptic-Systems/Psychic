@@ -67,7 +67,7 @@ jobs:
           ]
           for preferred, fallback, local in files:
               remote = preferred if api.file_exists(
-                  preferred, repo_id="innotrepid/psychic-bass-character-training",
+                  repo_id="innotrepid/psychic-bass-character-training", filename=preferred,
                   repo_type="dataset"
               ) else fallback
               if remote is None:

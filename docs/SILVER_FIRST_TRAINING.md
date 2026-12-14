@@ -53,7 +53,13 @@ the four recent human reviews and all prior gold labels are preserved exactly.
 New metadata-derived rows are appended under new opaque FMA track IDs.
 
 The merge step rejects duplicate record IDs and any artist group assigned to
-multiple splits. The corpus, metadata, feature checkpoint, report, and model
+multiple splits. It quarantines the entire Maarten Schellekens catalog because
+the current FMA audit found five CC-BY-NC conflicts and two tracks without
+confirmed individual licenses; this also keeps the artist's other unverified
+catalog rows out of gold evaluation. Those original annotations remain in the
+source archive and can be restored after individual licenses are reconciled.
+The acquisition step also excludes new tracks by that artist. The corpus,
+metadata, feature checkpoint, report, and model
 are uploaded to the private Hugging Face dataset repository. Only the source
 code and workflow are public.
 

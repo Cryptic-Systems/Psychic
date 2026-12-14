@@ -31,6 +31,15 @@ def normalize_license(value: str) -> str | None:
     }.get(normalized)
 
 
+
+def _column(names: list[str], token: str, required: bool = True) -> int | None:
+    matches = [i for i, name in enumerate(names) if token in name]
+    if not matches:
+        if required:
+            raise ValueError(f"FMA tracks.csv is missing required column: {token}")
+        return None
+    return max(matches, key=lambda i: len(names[i]))
+
 def iter_tracks(stream: Iterable[str]) -> Iterable[dict[str, str]]:
     """Read the official FMA two-level CSV header; track IDs are the index."""
     reader = csv.reader(stream)

@@ -1,9 +1,10 @@
+import tempfile
 import csv
 import json
 import zipfile
 from pathlib import Path
 
-import pytest
+import unittest
 
 from tools.model_training.audit_fma_license_catalogue import (
     audit_archive,
@@ -11,13 +12,14 @@ from tools.model_training.audit_fma_license_catalogue import (
 )
 
 
-def test_normalize_license_is_strict():
-    assert normalize_license("https://creativecommons.org/licenses/by/4.0/") == "CC-BY-4.0"
-    assert normalize_license("http://creativecommons.org/publicdomain/zero/1.0/") == "CC0-1.0"
-    assert normalize_license("https://creativecommons.org/licenses/by-nc/4.0/") is None
-    assert normalize_license("https://creativecommons.org/licenses/by-sa/4.0/") is None
-    assert normalize_license("") is None
-    assert normalize_license("CC-BY-4.0") is None
+class TestFmaLicenseCatalogue(unittest.TestCase):
+    def test_normalize_license_is_strict(self):
+        self.assertEqual(normalize_license("https://creativecommons.org/licenses/by/4.0/"), "CC-BY-4.0")
+    assert normalize_license("http://creativecommons.org/publicdomain/zero/1.0/"), "CC0-1.0")
+    assert normalize_license("https://creativecommons.org/licenses/by-nc/4.0/"), None)
+    assert normalize_license("https://creativecommons.org/licenses/by-sa/4.0/"), None)
+    assert normalize_license(""), None)
+    assert normalize_license("CC-BY-4.0"), None)
 
 
 def _make_archive(path: Path):
@@ -35,7 +37,9 @@ def _make_archive(path: Path):
         bundle.write(csv_path, "fma_metadata/tracks.csv")
 
 
-def test_audit_exports_only_allowlisted_individual_licences(tmp_path):
+    def test_audit_exports_only_allowlisted_individual_licences(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp_path = Path(directory)
     archive = tmp_path / "metadata.zip"
     report_path = tmp_path / "report.json"
     candidates_path = tmp_path / "candidates.json"
@@ -43,19 +47,21 @@ def test_audit_exports_only_allowlisted_individual_licences(tmp_path):
 
     report = audit_archive(archive, report_path, candidates_path, verify_checksum=False)
 
-    assert report["rows_scanned"] == 4
-    assert report["unique_track_ids"] == 4
-    assert report["allowlisted_candidate_count"] == 2
-    assert report["not_allowlisted_or_missing_license"] == 2
-    assert report["audio_downloaded"] is False
-    payload = json.loads(candidates_path.read_text())
-    assert [item["track_id"] for item in payload["candidates"]] == ["1", "2"]
-    assert {item["license"] for item in payload["candidates"]} == {"CC-BY-4.0", "CC0-1.0"}
-    assert all(item["audio_download_status"] == "unresolved_not_downloaded" for item in payload["candidates"])
+            self.assertEqual(report["rows_scanned"], 4)
+            self.assertEqual(report["unique_track_ids"], 4)
+            self.assertEqual(report["allowlisted_candidate_count"], 2)
+            self.assertEqual(report["not_allowlisted_or_missing_license"], 2)
+            self.assertFalse(report["audio_downloaded"])
+            payload = json.loads(candidates_path.read_text())
+            self.assertEqual([item["track_id"] for item in payload["candidates"]], ["1", "2"])
+            self.assertEqual({item["license"] for item in payload["candidates"]}, {"CC-BY-4.0", "CC0-1.0"})
+            self.assertTrue(all(item["audio_download_status"] == "unresolved_not_downloaded" for item in payload["candidates"]))
 
 
-def test_checksum_mismatch_fails_closed(tmp_path):
+    def test_checksum_mismatch_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp_path = Path(directory)
     archive = tmp_path / "metadata.zip"
     _make_archive(archive)
-    with pytest.raises(ValueError, match="SHA-1 mismatch"):
-        audit_archive(archive, tmp_path / "report.json", tmp_path / "candidates.json")
+            with self.assertRaisesRegex(ValueError, "SHA-1 mismatch"):
+                audit_archive(archive, tmp_path / "report.json", tmp_path / "candidates.json")

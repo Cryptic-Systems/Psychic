@@ -36,14 +36,14 @@ jobs:
           python -m pip install --disable-pip-version-check "requests>=2.31,<3" "huggingface_hub>=0.27,<2"
       - name: Verify Hugging Face secrets
         env:
-          HF_TOKEN: \${{ secrets.HF_TOKEN }}
-          HF_WRITE_TOKEN: \${{ secrets.HF_WRITE_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
         run: |
           test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN read secret"; exit 1; }
           test -n "$HF_WRITE_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN write secret"; exit 1; }
       - name: Download private Psychic checkpoints and gold-reviewed corpus
         env:
-          HF_TOKEN: \${{ secrets.HF_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           mkdir -p build/silver-first/data build/silver-first/audio
           python - <<'PY'
@@ -78,7 +78,7 @@ jobs:
             --output-metadata build/silver-first/data/fma_metadata_new.jsonl \
             --audio-dir build/silver-first/audio \
             --extractor build/tools/model_training/psychic_extract_track_features \
-            --max-tracks "\${{ inputs.max_tracks }}"
+            --max-tracks "${{ inputs.max_tracks }}"
       - name: Export explicit metadata silver labels
         run: |
           python tools/model_training/metadata_weak_supervision.py \
@@ -137,7 +137,7 @@ jobs:
           PY
       - name: Train confidence-weighted silver-first model
         env:
-          TRAINING_EPOCHS: \${{ inputs.epochs }}
+          TRAINING_EPOCHS: ${{ inputs.epochs }}
         run: |
           python tools/model_training/train_multitask_weak.py \
             build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
@@ -180,8 +180,8 @@ jobs:
           PY
       - name: Save features, metadata, silver corpus and model privately
         env:
-          HF_WRITE_TOKEN: \${{ secrets.HF_WRITE_TOKEN }}
-          RUN_NUMBER: \${{ github.run_number }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           python - <<'PY'
           import os

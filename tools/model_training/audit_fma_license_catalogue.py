@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Iterable
 
 METADATA_SHA1 = "f0df49ffe5f2a6008d7dc83c6915b31835dfe733"
-LICENSE_RE = re.compile(r"https?://creativecommons\.org/licenses/([^/?#]+)/([0-9.]+)", re.I)
+LICENSE_RE = re.compile(r"https?://creativecommons\.org/licenses/([^/?#]+)/([0-9.]+)/?", re.I)
 CC0_RE = re.compile(r"https?://creativecommons\.org/publicdomain/zero/1\.0/?", re.I)
 ALLOWED = {"CC-BY-4.0", "CC0-1.0"}
 

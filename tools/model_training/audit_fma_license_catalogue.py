@@ -23,47 +23,32 @@ ALLOWED = {"CC-BY-4.0", "CC0-1.0"}
 
 
 def normalize_license(value: str) -> str | None:
-    value = (value or "").strip()
-    if CC0_RE.fullmatch(value):
-        return "CC0-1.0"
-    match = LICENSE_RE.fullmatch(value)
-    if not match:
-        return None
-    name, version = match.groups()
-    key = f"{name.lower()}-{version}"
-    return {"by-4.0": "CC-BY-4.0", "cc0-1.0": "CC0-1.0"}.get(key)
-
-
-def _header_names(rows: list[list[str]]) -> list[str]:
-    width = max(map(len, rows))
-    names = []
-    for index in range(width):
-        parts = []
-        for row in rows:
-            cell = row[index].strip() if index < len(row) else ""
-            if cell and not cell.lower().startswith("unnamed:"):
-                parts.append(cell)
-        names.append(" ".join(parts).strip().lower().replace(" ", "_"))
-    return names
-
-
-def _column(names: list[str], token: str, required: bool = True) -> int | None:
-    matches = [i for i, name in enumerate(names) if token in name]
-    if not matches:
-        if required:
-            raise ValueError(f"FMA tracks.csv is missing required column: {token}")
-        return None
-    # Prefer the most specific column name; the FMA index is track_id.
-    return max(matches, key=lambda i: len(names[i]))
+    """Accept only exact FMA licence titles for the two approved licences."""
+    normalized = " ".join((value or "").strip().lower().split())
+    return {
+        "attribution 4.0 international": "CC-BY-4.0",
+        "cc0 1.0 universal": "CC0-1.0",
+    }.get(normalized)
 
 
 def iter_tracks(stream: Iterable[str]) -> Iterable[dict[str, str]]:
+    """Read the official FMA two-level CSV header; track IDs are the index."""
     reader = csv.reader(stream)
-    header = [next(reader, []) for _ in range(3)]
-    names = _header_names(header)
+    top = next(reader, [])
+    sub = next(reader, [])
+    if not top or not sub:
+        raise ValueError("FMA tracks.csv is missing its two-level header")
+    names = []
+    for index in range(max(len(top), len(sub))):
+        group = top[index].strip().lower() if index < len(top) else ""
+        field = sub[index].strip().lower() if index < len(sub) else ""
+        names.append("_".join(part for part in (group, field) if part))
+    # The official FMA table stores track_id as the unnamed first/index column.
+    if not names or names[0] not in {"", "unnamed:_0"}:
+        raise ValueError("Unexpected FMA tracks.csv index column; refusing to guess track IDs")
     columns = {
-        "track_id": _column(names, "track_id"),
-        "license": _column(names, "license_url"),
+        "track_id": 0,
+        "license": _column(names, "track_license"),
         "artist": _column(names, "artist_name", required=False),
         "title": _column(names, "track_title", required=False),
         "track_url": _column(names, "track_url", required=False),
@@ -75,7 +60,6 @@ def iter_tracks(stream: Iterable[str]) -> Iterable[dict[str, str]]:
             index = columns[key]
             return values[index].strip() if index is not None and index < len(values) else ""
         yield {key: get(key) for key in columns}
-
 
 def audit_archive(archive: Path, output: Path, candidates_output: Path,
                   verify_checksum: bool = True, limit: int = 2000) -> dict:
@@ -113,7 +97,7 @@ def audit_archive(archive: Path, output: Path, candidates_output: Path,
                     "title": row["title"],
                     "track_url": row["track_url"],
                     "license": license_id,
-                    "license_url": row["license"],
+                    "license_source": "FMA track.license title",
                     "source_dataset": "FMA",
                     "audio_download_status": "unresolved_not_downloaded",
                 })

@@ -62,7 +62,7 @@ jobs:
           files = [
               ("pilot/checkpoints/fma_features_v2.json", "pilot/checkpoints/fma_features_v1.json", "build/silver-first/data/fma_features_v1.json"),
               ("pilot/metadata/fma_metadata_v2.jsonl", "pilot/metadata/fma_metadata_v1.jsonl", "build/silver-first/data/fma_metadata_all.jsonl"),
-              ("pilot/exports/fma_silver_first_corpus_v2.jsonl", "pilot/exports/fma_gold_reviewed_v1.jsonl", "build/silver-first/data/fma_base_corpus.jsonl"),
+              ("pilot/exports/fma_silver_first_corpus_v2.jsonl", "pilot/exports/fma_silver_export_v1.jsonl", "build/silver-first/data/fma_base_corpus.jsonl"),
               ("pilot/checkpoints/fma_annotations_v1.json", None, "build/silver-first/data/fma_annotations_v1.json"),
           ]
           for preferred, fallback, local in files:

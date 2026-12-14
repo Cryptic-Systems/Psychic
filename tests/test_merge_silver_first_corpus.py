@@ -51,6 +51,7 @@ class SilverFirstMergeTests(unittest.TestCase):
             base = [
                 make_row("252698", "Universfield", "train"),
                 make_row("3", "Artist C", "validation"),
+                make_row("4", "Artist D", "train"),
             ]
             (root / "base.jsonl").write_text(
                 "".join(json.dumps(x) + "\n" for x in base)
@@ -62,6 +63,8 @@ class SilverFirstMergeTests(unittest.TestCase):
                         "label": "upper_bass_dominant", "confidence": 0.788}},
                     {"track_id": "3", "heuristic": {
                         "label": "deep_sub_dominant", "confidence": 0.99}},
+                    {"track_id": "4", "heuristic": {
+                        "label": "deep_sub_dominant", "confidence": 0.74}},
                 ]
             }
             (root / "features.json").write_text(json.dumps(features))
@@ -77,6 +80,7 @@ class SilverFirstMergeTests(unittest.TestCase):
             self.assertEqual(target["source"], "autonomous_dsp_heuristic")
             self.assertEqual(target["label"], "upper_bass_dominant")
             self.assertIsNone(by_id["3"]["targets"]["bass_character"])
+            self.assertIsNone(by_id["4"]["targets"]["bass_character"])
             self.assertEqual(report["heuristic_silver_labels_added"], 1)
 
     def test_rejects_unapproved_license(self):

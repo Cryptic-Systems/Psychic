@@ -155,6 +155,7 @@ def scan_candidates(session: requests.Session, existing_ids: set[str],
             }
             hint = explicit_bass_hint(row)
             if hint:
+                counters["bass_explicit_candidate_count"] += 1
                 by_label[hint].append(candidate)
             else:
                 semantic_only.append(candidate)
@@ -187,7 +188,7 @@ def scan_candidates(session: requests.Session, existing_ids: set[str],
     ordered.extend(artist_round_robin(semantic_only))
     diagnostics.update(dict(sorted(counters.items())))
     diagnostics["candidate_count"] = len(ordered)
-    diagnostics["bass_explicit_candidate_count"] = sum(map(len, label_buckets.values()))
+    diagnostics["bass_explicit_candidate_count"] = counters["bass_explicit_candidate_count"]
     diagnostics["semantic_only_candidate_count"] = len(semantic_only)
     return ordered
 

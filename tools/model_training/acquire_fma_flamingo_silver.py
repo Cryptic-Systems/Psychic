@@ -17,7 +17,6 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-import requests
 
 DATASET = "atoof/fma-music-descriptions"
 ROWS_API = "https://datasets-server.huggingface.co/rows"
@@ -106,7 +105,10 @@ def rows_page(session: requests.Session, offset: int, length: int) -> list[dict]
 
 
 def scan_candidates(session: requests.Session, existing_ids: set[str],
-                    total_rows: int = 594) -> list[dict]:
+                    total_rows: int = 594,
+                    diagnostics: dict | None = None) -> list[dict]:
+    diagnostics = diagnostics if diagnostics is not None else {}
+    counters = defaultdict(int)
     by_label: dict[str, list[dict]] = defaultdict(list)
     semantic_only: list[dict] = []
     seen: set[str] = set(existing_ids)
@@ -114,18 +116,29 @@ def scan_candidates(session: requests.Session, existing_ids: set[str],
     while offset < total_rows:
         page = rows_page(session, offset, min(10, total_rows - offset))
         for row in page:
+            counters["rows_seen"] += 1
             track_id = str(row.get("track_id") or "").strip()
             artist = str(row.get("artist") or "").strip()
-            if not track_id or track_id in seen or artist.casefold() in EXCLUDED_ARTISTS:
+            if not track_id:
+                counters["missing_track_id"] += 1
+                continue
+            if track_id in seen:
+                counters["already_in_feature_checkpoint"] += 1
+                continue
+            if artist.casefold() in EXCLUDED_ARTISTS:
+                counters["excluded_artist_pending_license_reconciliation"] += 1
                 continue
             license_id = approved_license(str(row.get("attribution") or ""))
             if not license_id:
+                counters["license_not_allowlisted_or_missing"] += 1
                 continue
             audio = row.get("audio") or []
             if isinstance(audio, dict):
                 audio = [audio]
             if not audio or not isinstance(audio[0], dict) or not audio[0].get("src"):
+                counters["missing_audio_url"] += 1
                 continue
+            counters["eligible_with_audio_and_allowlisted_license"] += 1
             seen.add(track_id)
             candidate = {
                 "track_id": track_id,
@@ -141,6 +154,7 @@ def scan_candidates(session: requests.Session, existing_ids: set[str],
             }
             hint = explicit_bass_hint(row)
             if hint:
+                counters["bass_explicit_candidate_count"] += 1
                 by_label[hint].append(candidate)
             else:
                 semantic_only.append(candidate)
@@ -171,6 +185,10 @@ def scan_candidates(session: requests.Session, existing_ids: set[str],
             if label_buckets[label]:
                 ordered.append(label_buckets[label].pop(0))
     ordered.extend(artist_round_robin(semantic_only))
+    diagnostics.update(dict(sorted(counters.items())))
+    diagnostics["candidate_count"] = len(ordered)
+    diagnostics["bass_explicit_candidate_count"] = counters["bass_explicit_candidate_count"]
+    diagnostics["semantic_only_candidate_count"] = len(semantic_only)
     return ordered
 
 
@@ -268,6 +286,10 @@ def main() -> int:
     if not args.extractor.is_file():
         parser.error(f"native extractor not found: {args.extractor}")
 
+    # Keep requests optional at import time so pure candidate-scanning tests
+    # can run in the lightweight dataset-contract CI environment.
+    import requests
+
     checkpoint = json.loads(args.features_checkpoint.read_text(encoding="utf-8"))
     if checkpoint.get("dataset") != DATASET or checkpoint.get("schema_version") != 1:
         raise ValueError("feature checkpoint dataset/schema mismatch")
@@ -275,7 +297,8 @@ def main() -> int:
     args.audio_dir.mkdir(parents=True, exist_ok=True)
     session = requests.Session()
     session.headers.update({"User-Agent": "Psychic-Silver-Corpus/1.0"})
-    candidates = scan_candidates(session, set(records))
+    acquisition_diagnostics = {}
+    candidates = scan_candidates(session, set(records), diagnostics=acquisition_diagnostics)
     selected = candidates[:args.max_tracks]
     if not selected:
         # A dry acquisition is not a training failure: preserve the verified
@@ -286,7 +309,8 @@ def main() -> int:
         args.output_metadata.write_text("", encoding="utf-8")
         report = {
             "source_dataset": DATASET,
-            "source_rows_scanned": 594,
+            "source_rows_scanned": acquisition_diagnostics.get("rows_seen", 0),
+            "candidate_diagnostics": acquisition_diagnostics,
             "selected_limit": args.max_tracks,
             "tracks_extracted_this_run": 0,
             "feature_records_total": len(records),
@@ -333,7 +357,8 @@ def main() -> int:
     )
     report = {
         "source_dataset": DATASET,
-        "source_rows_scanned": 594,
+        "source_rows_scanned": acquisition_diagnostics.get("rows_seen", 0),
+        "candidate_diagnostics": acquisition_diagnostics,
         "selected_limit": args.max_tracks,
         "tracks_extracted_this_run": len(successful_metadata),
         "feature_records_total": len(records),

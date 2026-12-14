@@ -1,4 +1,4 @@
-name: Psychic FMA Audio Availability Audit
+name: Psychic FMA ZIP Index Audit
 
 on:
   push:
@@ -12,24 +12,13 @@ on:
       - "tests/test_audit_fma_audio_availability.py"
       - ".github/workflows/fma-audio-availability-audit.yml"
   workflow_dispatch:
-    inputs:
-      candidate_limit:
-        description: "Maximum CC0/CC-BY candidates to probe"
-        required: true
-        default: "1014"
-        type: string
-      workers:
-        description: "Concurrent lightweight range probes (1-8)"
-        required: true
-        default: "4"
-        type: string
 
 permissions:
   contents: read
 
 jobs:
   probe:
-    name: Probe licensed FMA audio paths without downloading recordings
+    name: Inspect licensed candidate members without downloading audio
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:

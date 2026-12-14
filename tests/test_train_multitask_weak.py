@@ -119,6 +119,51 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
             self.assertEqual(bass["silver_examples_excluded_below_confidence"], 1)
             self.assertEqual(bass["artifact"]["fit"]["source_counts"]["silver:deep_sub_dominant"], 1)
 
+
+    def test_dsp_heuristic_silver_gets_lower_weight_than_metadata_silver(self):
+        rows = [
+            make_row("gold-deep", "train",
+                     {"label": "deep_sub_dominant", "tier": "gold", "confidence": 1.0},
+                     "Electronic", "energetic", ["synth"]),
+            make_row("gold-upper", "train",
+                     {"label": "upper_bass_dominant", "tier": "gold", "confidence": 1.0},
+                     "Rock", "calm", ["guitar"]),
+            make_row("silver-metadata", "train",
+                     {"label": "deep_sub_dominant", "tier": "silver", "confidence": 0.8,
+                      "source": "explicit_metadata_rule"},
+                     "Electronic", "energetic", ["synth"]),
+            make_row("silver-dsp", "train",
+                     {"label": "upper_bass_dominant", "tier": "silver", "confidence": 0.8,
+                      "source": "autonomous_dsp_heuristic"},
+                     "Rock", "calm", ["guitar"]),
+        ]
+        for split in ("validation", "test"):
+            for label in ("deep_sub_dominant", "upper_bass_dominant"):
+                rows.append(make_row(
+                    f"{split}-{label}", split,
+                    {"label": label, "tier": "gold", "confidence": 1.0},
+                    "Electronic", "energetic", ["synth"],
+                ))
+        with tempfile.TemporaryDirectory() as directory:
+            dataset = Path(directory) / "silver.jsonl"
+            output = Path(directory) / "artifact.json"
+            dataset.write_text("\\n".join(json.dumps(row) for row in rows) + "\\n",
+                               encoding="utf-8")
+            artifact = train(
+                dataset, output, min_semantic_positives=100, epochs=5,
+                silver_weight=0.35, heuristic_silver_weight=0.15,
+            )
+            fit = artifact["bass_character"]["artifact"]["fit"]
+            self.assertAlmostEqual(fit["weighted_examples"], 2.4)
+            self.assertEqual(
+                fit["source_detail_counts"]["silver:explicit_metadata_rule:deep_sub_dominant"], 1
+            )
+            self.assertEqual(
+                fit["source_detail_counts"]["silver:autonomous_dsp_heuristic:upper_bass_dominant"], 1
+            )
+            self.assertEqual(artifact["training_config"]["silver_weight"], 0.35)
+            self.assertEqual(artifact["training_config"]["heuristic_silver_weight"], 0.15)
+
     def test_bass_training_is_blocked_when_class_support_is_too_small(self):
         rows = [
             make_row(

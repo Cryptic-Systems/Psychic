@@ -148,6 +148,7 @@ jobs:
                   name: task["status"] for name, task in artifact["semantic_tasks"].items()
               },
               "silver_weight": artifact["training_config"]["silver_weight"],
+              "heuristic_silver_weight": artifact["training_config"]["heuristic_silver_weight"],
               "note": "Experimental only. Silver labels are weak supervision, never ground truth or gold evaluation.",
           }
           (root / "model/training-summary.json").write_text(

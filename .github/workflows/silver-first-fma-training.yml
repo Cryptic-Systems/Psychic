@@ -9,6 +9,8 @@ on:
       - "tools/model_training/metadata_weak_supervision.py"
       - "tools/model_training/train_multitask_weak.py"
       - "tools/model_training/merge_silver_first_corpus.py"
+      - "tools/model_training/bridge_fma_archive_features.py"
+      - "tests/test_bridge_fma_archive_features.py"
   workflow_dispatch:
     inputs:
       max_tracks:
@@ -64,6 +66,8 @@ jobs:
               ("pilot/metadata/fma_metadata_v2.jsonl", "pilot/metadata/fma_metadata_v1.jsonl", "build/silver-first/data/fma_metadata_all.jsonl"),
               ("pilot/exports/fma_silver_first_corpus_v2.jsonl", "pilot/exports/fma_silver_export_v1.jsonl", "build/silver-first/data/fma_base_corpus.jsonl"),
               ("pilot/checkpoints/fma_annotations_v1.json", None, "build/silver-first/data/fma_annotations_v1.json"),
+              ("pilot/checkpoints/fma_archive_features_v1.json", None, "build/silver-first/data/fma_archive_features_v1.json"),
+              ("pilot/fma_catalogue_audit/latest/allowlisted-candidates.json", None, "build/silver-first/data/fma_archive_candidates.json"),
           ]
           for preferred, fallback, local in files:
               remote = preferred if api.file_exists(
@@ -94,6 +98,17 @@ jobs:
             --audio-dir build/silver-first/audio \
             --extractor build/tools/model_training/psychic_extract_track_features \
             --max-tracks "${{ inputs.max_tracks || '24' }}"
+      - name: Bridge the separately extracted FMA archive checkpoint
+        run: |
+          python -m unittest discover -s tests -p 'test_bridge_fma_archive_features.py' -v
+          python tools/model_training/bridge_fma_archive_features.py \
+            --base-features build/silver-first/data/fma_features_v2.json \
+            --archive-features build/silver-first/data/fma_archive_features_v1.json \
+            --candidates build/silver-first/data/fma_archive_candidates.json \
+            --output-features build/silver-first/data/fma_features_v2.json \
+            --output-metadata build/silver-first/data/fma_archive_metadata.jsonl \
+            --report build/silver-first/data/fma_archive_bridge_report.json
+          cat build/silver-first/data/fma_archive_metadata.jsonl >> build/silver-first/data/fma_metadata_new.jsonl
       - name: Export explicit metadata silver labels
         run: |
           python tools/model_training/metadata_weak_supervision.py \
@@ -179,6 +194,7 @@ jobs:
               "data/fma_silver_first_corpus_v2.jsonl": "pilot/exports/fma_silver_first_corpus_v2.jsonl",
               "data/silver-first-corpus-report.json": "pilot/exports/silver-first-corpus-report.json",
               "data/acquisition-report.json": f"{prefix}/acquisition-report.json",
+              "data/fma_archive_bridge_report.json": f"{prefix}/fma_archive_bridge_report.json",
               "model/psychic_multitask_silver_first_v2.json": f"{prefix}/psychic_multitask_silver_first_v2.json",
               "model/training-summary.json": f"{prefix}/training-summary.json",
           }

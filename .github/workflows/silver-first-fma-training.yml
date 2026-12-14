@@ -1,6 +1,13 @@
 name: Psychic Silver-First FMA Corpus Training
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/silver-first-fma-training.yml"
+      - "tools/model_training/acquire_fma_flamingo_silver.py"
+      - "tools/model_training/metadata_weak_supervision.py"
+      - "tools/model_training/train_multitask_weak.py"
   workflow_dispatch:
     inputs:
       max_tracks:

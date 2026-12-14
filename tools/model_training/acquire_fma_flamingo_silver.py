@@ -159,9 +159,12 @@ def scan_candidates(session: requests.Session, existing_ids: set[str],
                     result.append(buckets[artist].pop(0))
         return result
 
+    label_buckets = {label: artist_round_robin(by_label[label]) for label in BASS_RULES}
     ordered = []
-    for label in BASS_RULES:
-        ordered.extend(artist_round_robin(by_label[label]))
+    while any(label_buckets.values()):
+        for label in BASS_RULES:
+            if label_buckets[label]:
+                ordered.append(label_buckets[label].pop(0))
     ordered.extend(artist_round_robin(semantic_only))
     return ordered
 
@@ -295,7 +298,13 @@ def main() -> int:
     append_metadata(args.metadata_existing, successful_metadata)
     args.output_metadata.parent.mkdir(parents=True, exist_ok=True)
     args.output_metadata.write_text(
-        args.metadata_existing.read_text(encoding="utf-8"), encoding="utf-8"
+        "".join(json.dumps({
+            key: row[key] for key in (
+                "track_id", "title", "artist", "description", "tags",
+                "genre_tags", "attribution", "original_page"
+            )
+        }, ensure_ascii=False) + "\\n" for row in successful_metadata),
+        encoding="utf-8",
     )
     report = {
         "source_dataset": DATASET,

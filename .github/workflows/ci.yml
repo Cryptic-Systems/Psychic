@@ -169,5 +169,5 @@ jobs:
           python-version: '3.12'
       - name: Validate dataset tooling syntax and tests
         run: |
-          python -m py_compile tools/model_training/acquire_fma_flamingo_silver.py
+          python -m py_compile tools/model_training/acquire_fma_flamingo_silver.py tools/model_training/merge_silver_first_corpus.py
           python -m unittest discover -s tests -p 'test_*.py' -v

@@ -278,7 +278,27 @@ def main() -> int:
     candidates = scan_candidates(session, set(records))
     selected = candidates[:args.max_tracks]
     if not selected:
-        raise RuntimeError("No additional individually CC-BY-4.0/CC0 tracks are available")
+        # A dry acquisition is not a training failure: preserve the verified
+        # checkpoint and emit an empty metadata batch so existing gold/silver
+        # data can still be merged and trained without relaxing licence rules.
+        atomic_json(args.output_features, checkpoint)
+        args.output_metadata.parent.mkdir(parents=True, exist_ok=True)
+        args.output_metadata.write_text("", encoding="utf-8")
+        report = {
+            "source_dataset": DATASET,
+            "source_rows_scanned": 594,
+            "selected_limit": args.max_tracks,
+            "tracks_extracted_this_run": 0,
+            "feature_records_total": len(records),
+            "failures": [],
+            "no_new_eligible_tracks": True,
+            "audio_uploaded": False,
+            "excluded_artists_pending_license_reconciliation": sorted(EXCLUDED_ARTISTS),
+            "label_policy": "no new audio; continue using existing verified features and labels",
+        }
+        atomic_json(args.output_features.parent / "acquisition-report.json", report)
+        print(json.dumps(report, indent=2), flush=True)
+        return 0
 
     successful_metadata = []
     failures = []

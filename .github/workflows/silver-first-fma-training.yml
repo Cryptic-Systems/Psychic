@@ -92,7 +92,7 @@ jobs:
             --output-metadata build/silver-first/data/fma_metadata_new.jsonl \
             --audio-dir build/silver-first/audio \
             --extractor build/tools/model_training/psychic_extract_track_features \
-            --max-tracks "${{ inputs.max_tracks }}"
+            --max-tracks "${{ inputs.max_tracks || '24' }}"
       - name: Export explicit metadata silver labels
         run: |
           python tools/model_training/metadata_weak_supervision.py \
@@ -156,7 +156,7 @@ jobs:
           PY
       - name: Train confidence-weighted silver-first model
         env:
-          TRAINING_EPOCHS: ${{ inputs.epochs }}
+          TRAINING_EPOCHS: ${{ inputs.epochs || '300' }}
         run: |
           python tools/model_training/train_multitask_weak.py \
             build/silver-first/data/fma_silver_first_corpus_v2.jsonl \

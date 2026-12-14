@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "tools/model_training/audit_fma_audio_availability.py"
+      - "tools/model_training/probe_fma_host.py"
+      - "tests/test_probe_fma_host.py"
       - "tests/test_audit_fma_audio_availability.py"
       - ".github/workflows/fma-audio-availability-audit.yml"
   workflow_dispatch:
@@ -37,8 +39,9 @@ jobs:
         run: python -m pip install --disable-pip-version-check "requests>=2.31,<3"
       - name: Run offline probe tests
         run: |
-          python -m py_compile tools/model_training/audit_fma_audio_availability.py
+          python -m py_compile tools/model_training/audit_fma_audio_availability.py tools/model_training/probe_fma_host.py
           python -m unittest discover -s tests -p 'test_audit_fma_audio_availability.py' -v
+          python -m unittest discover -s tests -p 'test_probe_fma_host.py' -v
       - name: Download private, individually licensed candidate inventory
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -58,6 +61,8 @@ jobs:
           Path("fma-allowlisted-candidates.json").write_bytes(Path(source).read_bytes())
           print("Downloaded private candidate inventory")
           PY
+      - name: Diagnose official FMA archive host and sample track paths
+        run: python tools/model_training/probe_fma_host.py --output fma-host-diagnostics.json
       - name: Probe official FMA audio paths with tiny range requests
         run: |
           python tools/model_training/audit_fma_audio_availability.py \
@@ -79,6 +84,8 @@ jobs:
           repo = "innotrepid/psychic-bass-character-training"
           prefix = f"pilot/fma_catalogue_audit/audio_availability/github-{os.environ['RUN_NUMBER']}"
           for local, remote in [
+              ("fma-host-diagnostics.json", f"{prefix}/host-diagnostics.json"),
+              ("fma-host-diagnostics.json", "pilot/fma_catalogue_audit/latest/host-diagnostics.json"),
               ("fma-audio-availability.json", f"{prefix}/results.json"),
               ("fma-audio-availability-report.json", f"{prefix}/report.json"),
               ("fma-audio-availability.json", "pilot/fma_catalogue_audit/latest/audio-availability.json"),
@@ -96,6 +103,9 @@ jobs:
       - name: Add concise report to workflow summary
         if: always()
         run: |
+          if [ -f fma-host-diagnostics.json ]; then
+            cat fma-host-diagnostics.json >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -f fma-audio-availability-report.json ]; then
             cat fma-audio-availability-report.json >> "$GITHUB_STEP_SUMMARY"
           fi

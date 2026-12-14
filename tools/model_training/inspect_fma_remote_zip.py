@@ -19,6 +19,7 @@ import requests
 
 DEFAULT_ARCHIVE = "https://os.unil.cloud.switch.ch/fma/fma_large.zip"
 USER_AGENT = "Psychic-FMA-Remote-ZIP-Index/1.0"
+MAX_METADATA_RANGE_BYTES = 64 * 1024 * 1024
 
 
 class RemoteRangeReader(io.RawIOBase):
@@ -119,7 +120,9 @@ class RemoteRangeReader(io.RawIOBase):
         if self.position >= self.size:
             return b""
         if size is None or size < 0:
-            size = self.size - self.position
+            raise RuntimeError("unbounded reads are forbidden for remote ZIP inspection")
+        if size > MAX_METADATA_RANGE_BYTES:
+            raise RuntimeError("requested ZIP metadata range exceeds the 64 MiB safety cap")
         size = min(size, self.size - self.position)
         if size == 0:
             return b""

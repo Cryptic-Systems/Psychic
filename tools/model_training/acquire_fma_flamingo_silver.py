@@ -303,7 +303,7 @@ def main() -> int:
                 "track_id", "title", "artist", "description", "tags",
                 "genre_tags", "attribution", "original_page"
             )
-        }, ensure_ascii=False) + "\\n" for row in successful_metadata),
+        }, ensure_ascii=False) + "\n" for row in successful_metadata),
         encoding="utf-8",
     )
     report = {

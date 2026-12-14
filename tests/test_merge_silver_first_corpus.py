@@ -44,6 +44,41 @@ class SilverFirstMergeTests(unittest.TestCase):
             self.assertEqual(report["gold_bass_counts"], {"deep_sub_dominant": 1})
             self.assertEqual(report["silver_bass_counts"], {"deep_sub_dominant": 1})
 
+
+    def test_adds_only_high_confidence_train_heuristics_as_low_tier_silver(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = [
+                make_row("252698", "Universfield", "train"),
+                make_row("3", "Artist C", "validation"),
+            ]
+            (root / "base.jsonl").write_text(
+                "".join(json.dumps(x) + "\n" for x in base)
+            )
+            (root / "new.jsonl").write_text("")
+            features = {
+                "records": [
+                    {"track_id": "252698", "heuristic": {
+                        "label": "upper_bass_dominant", "confidence": 0.788}},
+                    {"track_id": "3", "heuristic": {
+                        "label": "deep_sub_dominant", "confidence": 0.99}},
+                ]
+            }
+            (root / "features.json").write_text(json.dumps(features))
+            report = merge(
+                root / "base.jsonl", root / "new.jsonl",
+                root / "merged.jsonl", root / "report.json",
+                root / "features.json", 0.75,
+            )
+            rows = [json.loads(x) for x in (root / "merged.jsonl").read_text().splitlines()]
+            by_id = {x["provenance"]["track_id"]: x for x in rows}
+            target = by_id["252698"]["targets"]["bass_character"]
+            self.assertEqual(target["tier"], "silver")
+            self.assertEqual(target["source"], "autonomous_dsp_heuristic")
+            self.assertEqual(target["label"], "upper_bass_dominant")
+            self.assertIsNone(by_id["3"]["targets"]["bass_character"])
+            self.assertEqual(report["heuristic_silver_labels_added"], 1)
+
     def test_rejects_unapproved_license(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

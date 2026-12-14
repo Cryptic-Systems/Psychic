@@ -71,8 +71,50 @@ def validate_row(row: dict, *, is_new: bool) -> None:
             raise ValueError(f"{record_id}: newly acquired bass labels must remain silver")
 
 
+def apply_heuristic_silver(rows: list[dict], features_path: Path,
+                           threshold: float = 0.75) -> int:
+    checkpoint = json.loads(features_path.read_text(encoding="utf-8"))
+    features = {
+        str(item.get("track_id")): item
+        for item in checkpoint.get("records", [])
+        if item.get("track_id") is not None
+    }
+    allowed_labels = {
+        "deep_sub_dominant", "upper_bass_dominant",
+        "transient_weighted", "broad_or_balanced",
+    }
+    added = 0
+    for row in rows:
+        if row.get("split") != "train":
+            continue
+        targets = row.setdefault("targets", {})
+        if isinstance(targets.get("bass_character"), dict):
+            continue
+        heuristic = (features.get(track_id(row)) or {}).get("heuristic") or {}
+        label = heuristic.get("label")
+        confidence = heuristic.get("confidence", 0.0)
+        if label not in allowed_labels:
+            continue
+        try:
+            confidence = float(confidence)
+        except (TypeError, ValueError):
+            continue
+        if confidence < threshold or confidence > 1.0:
+            continue
+        targets["bass_character"] = {
+            "label": label,
+            "tier": "silver",
+            "confidence": confidence,
+            "source": "autonomous_dsp_heuristic",
+            "evidence": ["native_heuristic_high_confidence"],
+        }
+        added += 1
+    return added
+
+
 def merge(base_path: Path, new_path: Path, output_path: Path,
-          report_path: Path) -> dict:
+          report_path: Path, features_path: Path | None = None,
+          heuristic_threshold: float = 0.75) -> dict:
     base_rows = read_jsonl(base_path)
     new_rows = read_jsonl(new_path)
     base_ids = [row.get("record_id") for row in base_rows]
@@ -98,6 +140,12 @@ def merge(base_path: Path, new_path: Path, output_path: Path,
         validate_row(row, is_new=True)
         kept_new.append(row)
 
+    heuristic_silver_added = 0
+    if features_path is not None:
+        heuristic_silver_added = apply_heuristic_silver(
+            kept_base + kept_new, features_path, heuristic_threshold
+        )
+
     by_id = {row["record_id"]: row for row in kept_base}
     for row in kept_new:
         if row["record_id"] in by_id:
@@ -114,6 +162,7 @@ def merge(base_path: Path, new_path: Path, output_path: Path,
 
     gold = Counter()
     silver = Counter()
+    silver_sources = Counter()
     for row in rows:
         target = (row.get("targets") or {}).get("bass_character")
         if isinstance(target, dict):
@@ -122,6 +171,7 @@ def merge(base_path: Path, new_path: Path, output_path: Path,
                 gold[key] += 1
             elif target.get("tier") == "silver":
                 silver[key] += 1
+                silver_sources[str(target.get("source") or "unspecified")] += 1
             else:
                 raise ValueError(f"{row['record_id']}: invalid bass target tier")
 
@@ -142,6 +192,9 @@ def merge(base_path: Path, new_path: Path, output_path: Path,
         "split_counts": dict(sorted(Counter(row["split"] for row in rows).items())),
         "gold_bass_counts": dict(sorted(gold.items())),
         "silver_bass_counts": dict(sorted(silver.items())),
+        "silver_bass_sources": dict(sorted(silver_sources.items())),
+        "heuristic_silver_labels_added": heuristic_silver_added,
+        "heuristic_silver_confidence_threshold": heuristic_threshold,
         "all_training_licenses_allowlisted": True,
         "artist_split_leakage": False,
         "new_bass_labels_are_silver_only": True,
@@ -160,10 +213,16 @@ def main() -> int:
     parser.add_argument("new_silver", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--features", type=Path)
+    parser.add_argument("--heuristic-silver-threshold", type=float, default=0.75)
     args = parser.parse_args()
     try:
-        print(json.dumps(merge(args.base, args.new_silver, args.output, args.report),
-                         indent=2, sort_keys=True))
+        if not 0 <= args.heuristic_silver_threshold <= 1:
+            raise ValueError("--heuristic-silver-threshold must be in [0, 1]")
+        print(json.dumps(merge(
+            args.base, args.new_silver, args.output, args.report,
+            args.features, args.heuristic_silver_threshold,
+        ), indent=2, sort_keys=True))
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         parser.error(str(exc))
     return 0

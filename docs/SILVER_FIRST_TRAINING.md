@@ -58,9 +58,10 @@ are uploaded to the private Hugging Face dataset repository. Only the source
 code and workflow are public.
 
 The workflow defaults to 24 additional tracks per run (maximum 50) and 300
-CPU epochs. It is manually dispatched; ordinary commits do not download audio
-or consume training minutes. Re-running it skips previously extracted track
-IDs and adds another bounded batch.
+CPU epochs. The first run starts automatically when Stage 21 is merged to main;
+later batches can be started manually from Actions. Unrelated commits do not
+download audio or consume training minutes. Re-running it skips previously
+extracted track IDs and appends another bounded batch to the existing corpus.
 
 ## Interpretation
 

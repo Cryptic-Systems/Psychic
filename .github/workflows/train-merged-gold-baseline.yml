@@ -93,7 +93,7 @@ jobs:
             --silver-weight 0.35 \
             --heuristic-silver-weight 0.15
           python - <<'PY'
-          import json
+          import json, os
           from pathlib import Path
           root = Path("build/merged-gold")
           artifact = json.loads((root / "model/psychic_merged_gold_baseline.json").read_text())

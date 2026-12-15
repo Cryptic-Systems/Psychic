@@ -19,6 +19,8 @@ from pathlib import Path
 
 FEATURE_COUNT = 19
 TASKS = ("genre", "mood", "instrumentation")
+BASS_REQUIRED_LABELS = ("broad_or_balanced", "deep_sub_dominant",
+                        "upper_bass_dominant", "transient_weighted")
 
 
 def load_rows(path: Path) -> list[dict]:
@@ -200,7 +202,7 @@ def bass_gold_metrics(rows: list[dict], labels: list[str],
             "confusion_matrix_labels": labels}
 
 
-def train(path: Path, output: Path, min_bass_per_class: int = 1,
+def train(path: Path, output: Path, min_bass_per_class: int = 5,
           min_semantic_positives: int = 5, epochs: int = 300,
           learning_rate: float = 0.1, l2: float = 0.001,
           silver_weight: float = 0.5,
@@ -222,12 +224,19 @@ def train(path: Path, output: Path, min_bass_per_class: int = 1,
         r["targets"]["bass_character"].get("tier") == "silver" for r in bass_candidates
     ) - sum(r["targets"]["bass_character"].get("tier") == "silver" for r in bass_train)
     bass_counts = Counter(r["targets"]["bass_character"]["label"] for r in bass_train)
-    bass_labels = sorted(bass_counts)
-    missing = {label: count for label, count in bass_counts.items()
-               if count < min_bass_per_class}
+    gold_bass_counts = Counter(
+        r["targets"]["bass_character"]["label"] for r in train_rows
+        if isinstance(r.get("targets", {}).get("bass_character"), dict)
+        and r["targets"]["bass_character"].get("tier") == "gold"
+        and r["targets"]["bass_character"].get("label") in BASS_REQUIRED_LABELS
+    )
+    bass_labels = list(BASS_REQUIRED_LABELS)
+    missing = {label: gold_bass_counts.get(label, 0)
+               for label in BASS_REQUIRED_LABELS
+               if gold_bass_counts.get(label, 0) < min_bass_per_class}
     bass_artifact = None
     bass_status = "blocked_insufficient_class_support"
-    if len(bass_labels) >= 2 and not missing:
+    if not missing:
         w, b, fit_info = fit_softmax(bass_train, bass_labels, epochs,
                                      learning_rate, l2, silver_weight,
                                      heuristic_silver_weight)
@@ -274,11 +283,14 @@ def train(path: Path, output: Path, min_bass_per_class: int = 1,
         "bass_character": {
             "status": bass_status,
             "training_examples_by_class": dict(sorted(bass_counts.items())),
+            "gold_training_examples_by_class": dict(sorted(gold_bass_counts.items())),
+            "required_classes": list(BASS_REQUIRED_LABELS),
+            "minimum_gold_training_examples_per_class": min_bass_per_class,
             "silver_examples_excluded_below_confidence": excluded_low_confidence_silver,
             "classes_below_minimum": dict(sorted(missing.items())),
             "artifact": bass_artifact,
             "evaluation_policy": "validation and test metrics use gold-tier rows only; silver rows are train-only",
-            "training_policy": "train gold plus silver at or above min_silver_confidence; one example per class is permitted for exploratory learning; never deploy without independent gold evaluation",
+            "training_policy": "classifier is emitted only when every required bass class has at least min_bass_per_class human gold examples in the training split; silver may supplement those classes but cannot satisfy the gold support gate; never deploy without independent gold evaluation",
         },
         "semantic_tasks": semantic_artifacts,
         "semantic_training_positive_counts": semantic_counts,
@@ -296,7 +308,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--min-bass-per-class", type=int, default=1)
+    parser.add_argument("--min-bass-per-class", type=int, default=5)
     parser.add_argument("--min-semantic-positives", type=int, default=5)
     parser.add_argument("--epochs", type=int, default=300)
     parser.add_argument("--learning-rate", type=float, default=0.1)

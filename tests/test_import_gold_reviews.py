@@ -49,6 +49,15 @@ class GoldReviewImportTests(unittest.TestCase):
         self.assertEqual(merged[0]["targets"]["bass_character"]["label"], "indeterminate")
         self.assertEqual(report["gold_indeterminate_preserved"], 1)
 
+    def test_existing_gold_cannot_be_overwritten_by_indeterminate(self):
+        row = corpus_row("ue:gold", "artist", "track")
+        row["targets"]["bass_character"] = {
+            "label": "deep_sub_dominant", "tier": "gold",
+            "confidence": 1.0, "source": "human_annotation",
+        }
+        with self.assertRaisesRegex(ValueError, "refusing to overwrite"):
+            import_reviews([], [row], [review(row, "indeterminate")])
+
     def test_mismatched_split_is_rejected(self):
         row = corpus_row("ue:3", "artist", "track", "train")
         item = review(row)

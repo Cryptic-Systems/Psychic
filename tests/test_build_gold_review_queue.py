@@ -18,7 +18,7 @@ def row(record_id, tier=None, label=None, split="train"):
             "track_id": record_id.removeprefix("fma:"),
             "title": "Track " + record_id,
             "artist": "Artist",
-            "original_page": "https://example.org/" + record_id,
+            "original_page": "https://example.org/" + record_id,\n            "preview_url": "https://media.example/preview.mp3",
             "license": "CC-BY-4.0",
         },
     }
@@ -38,7 +38,7 @@ class GoldReviewQueueTests(unittest.TestCase):
         self.assertTrue(report["silver_is_not_ground_truth"])
         self.assertNotIn("silver_hint", queue[0])
         self.assertTrue(all(item["gold_label"] is None for item in queue))
-        self.assertEqual({item["split"] for item in queue}, {"validation", "test"})
+        self.assertEqual({item["split"] for item in queue}, {"validation", "test"})\n        self.assertTrue(all(item["audio_preview_url"] == "https://media.example/preview.mp3" for item in queue))
 
     def test_hints_are_explicit_opt_in_and_existing_gold_is_excluded(self):
         queue, report = build_queue([

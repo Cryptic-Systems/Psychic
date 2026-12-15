@@ -104,7 +104,8 @@ def import_reviews(base_rows: list[dict], silver_rows: list[dict],
                     f"{record_id}: review {field} mismatch "
                     f"({review.get(field)!r} != {corpus_value!r})"
                 )
-        if label != "indeterminate" and ((row.get("targets") or {}).get("bass_character") or {}).get("tier") == "gold":
+        existing_target = ((row.get("targets") or {}).get("bass_character") or {})
+        if existing_target.get("tier") == "gold":
             raise ValueError(f"{record_id}: refusing to overwrite an existing gold label")
         rationale = review.get("rationale", "")
         row.setdefault("targets", {})["bass_character"] = {

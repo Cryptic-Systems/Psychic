@@ -7,7 +7,7 @@ class UncommonEarContractTests(unittest.TestCase):
             "id":"fp-test","kind":"music","artist":"Example Artist","title":"Example",
             "duration_s":90,"source_page":"https://source.example/track",
             "page_url":"https://uncommonear.com/t/fp-test/example",
-            "original_url":"https://media.example/audio.mp3",
+            "original_url":"https://media.example/audio.mp3","preview_url":"https://media.example/preview.mp3",
             "license":{"id":"cc0","name":"CC0 1.0","status":"verified",
                        "url":"https://creativecommons.org/publicdomain/zero/1.0/"},
             "terms":{"commercial":True,"credit":"none","share_alike":False},

@@ -148,6 +148,7 @@ def main():
                 "tags":[str(x) for group in ("genre","mood","use","instrument") for x in (tags.get(group) or [])],
                 "genre_tags":[str(x) for x in (tags.get("genre") or [])],
                 "attribution":str(track.get("credit_line") or ""),"original_page":track["source_page"],
+                "preview_url":str(track.get("preview_url") or ""),
                 "license":"CC0-1.0","license_source":track["source_page"],
                 "metadata_source":"Uncommon Ear track-level verified catalogue record"})
         except Exception as exc: failures.append({"catalog_id":track.get("id"),"error":str(exc)[:500]})

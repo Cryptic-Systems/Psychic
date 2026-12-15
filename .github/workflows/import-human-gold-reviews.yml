@@ -1,0 +1,93 @@
+name: Psychic Import Human Gold Reviews
+
+on:
+  workflow_dispatch:
+    inputs:
+      bridge_run_number:
+        description: "Uncommon Ear bridge run containing the reviewed tracks"
+        required: true
+        default: "2"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  import-gold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dataset tooling
+        run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+      - name: Verify Hugging Face credentials
+        env:
+          HF_TOKEN: \${{ secrets.HF_WRITE_TOKEN }}
+        run: test -n "$HF_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN"; exit 1; }
+      - name: Download source corpus and completed reviews
+        env:
+          HF_TOKEN: \${{ secrets.HF_WRITE_TOKEN }}
+          BRIDGE_RUN_NUMBER: \${{ inputs.bridge_run_number }}
+        run: |
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+          run = os.environ["BRIDGE_RUN_NUMBER"]
+          if not re.fullmatch(r"[1-9][0-9]*", run):
+              raise SystemExit("bridge_run_number must be a positive integer")
+          root = Path("build/gold-import")
+          root.mkdir(parents=True, exist_ok=True)
+          files = {
+              "base.jsonl": "pilot/exports/fma_silver_export_v1.jsonl",
+              "silver.jsonl": f"pilot/uncommon_ear_runs/bridge-{run}/uncommon_ear_silver_corpus.jsonl",
+              "reviews.jsonl": f"pilot/uncommon_ear_runs/bridge-{run}/psychic_gold_reviews_completed.jsonl",
+          }
+          for local, remote in files.items():
+              source = hf_hub_download(
+                  repo_id="innotrepid/psychic-bass-character-training",
+                  repo_type="dataset", filename=remote, token=os.environ["HF_TOKEN"],
+              )
+              (root / local).write_bytes(Path(source).read_bytes())
+              print(f"Downloaded {remote}")
+          PY
+      - name: Validate importer and promote only completed human reviews
+        run: |
+          python -m unittest tests.test_import_gold_reviews -v
+          python tools/model_training/import_gold_reviews.py \
+            --base build/gold-import/base.jsonl \
+            --silver build/gold-import/silver.jsonl \
+            --reviews build/gold-import/reviews.jsonl \
+            --output build/gold-import/psychic_gold_merged_corpus.jsonl \
+            --report build/gold-import/gold-import-report.json
+      - name: Save merged gold corpus and import report privately
+        env:
+          HF_WRITE_TOKEN: \${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: \${{ github.run_number }}
+          BRIDGE_RUN_NUMBER: \${{ inputs.bridge_run_number }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import CommitOperationAdd, HfApi
+          root = Path("build/gold-import")
+          prefix = f"pilot/gold_import_runs/github-{os.environ['RUN_NUMBER']}"
+          names = ("psychic_gold_merged_corpus.jsonl", "gold-import-report.json")
+          ops = [CommitOperationAdd(path_in_repo=f"{prefix}/{name}",
+                                    path_or_fileobj=str(root / name)) for name in names]
+          result = HfApi(token=os.environ["HF_WRITE_TOKEN"]).create_commit(
+              repo_id="innotrepid/psychic-bass-character-training",
+              repo_type="dataset", operations=ops,
+              commit_message=f"Import human gold reviews from Uncommon Ear bridge {os.environ['BRIDGE_RUN_NUMBER']}",
+          )
+          print(f"Saved {len(ops)} private gold-import artifacts: {result.commit_url}")
+          PY
+      - name: Publish import report
+        if: always()
+        run: |
+          if [ -f build/gold-import/gold-import-report.json ]; then
+            cat build/gold-import/gold-import-report.json >> "$GITHUB_STEP_SUMMARY"
+          fi

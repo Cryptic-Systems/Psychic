@@ -1,13 +1,13 @@
 name: Train Psychic merged gold baseline
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/train-merged-gold-baseline.yml"
-      - "tools/model_training/train_multitask_weak.py"
   workflow_dispatch:
     inputs:
+      gold_import_run_number:
+        description: Cumulative gold-import run to train from
+        required: true
+        default: "3"
+        type: string
       epochs:
         description: Maximum CPU optimization epochs
         required: true
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   train-merged-gold-baseline:
-    name: Train isolated experimental baseline from gold-import run 2
+    name: Train isolated experimental baseline from selected cumulative gold-import run
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -45,16 +45,21 @@ jobs:
       - name: Download and verify immutable gold-import corpus
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GOLD_IMPORT_RUN_NUMBER: ${{ inputs.gold_import_run_number }}
         run: |
           python - <<'PY'
-          import json, os
+          import json, os, re
           from pathlib import Path
           from huggingface_hub import hf_hub_download
 
+          run = os.environ["GOLD_IMPORT_RUN_NUMBER"]
+          if not re.fullmatch(r"[1-9][0-9]*", run):
+              raise SystemExit("gold_import_run_number must be a positive integer")
           repo = "innotrepid/psychic-bass-character-training"
+          prefix = f"pilot/gold_import_runs/github-{run}"
           files = {
-              "corpus": "pilot/gold_import_runs/github-2/psychic_gold_merged_corpus.jsonl",
-              "report": "pilot/gold_import_runs/github-2/gold-import-report.json",
+              "corpus": f"{prefix}/psychic_gold_merged_corpus.jsonl",
+              "report": f"{prefix}/gold-import-report.json",
           }
           Path("build/merged-gold/data").mkdir(parents=True, exist_ok=True)
           for key, remote in files.items():
@@ -62,21 +67,21 @@ jobs:
                                       filename=remote, token=os.environ["HF_TOKEN"])
               Path(f"build/merged-gold/data/{key}" + (".jsonl" if key == "corpus" else ".json")).write_bytes(Path(local).read_bytes())
           report = json.loads(Path("build/merged-gold/data/report.json").read_text())
-          expected = {
-              "records_written": 45,
-              "reviews_imported": 12,
-              "deployment": "not_deployable_experimental_corpus",
-              "silver_targets_not_promoted": True,
-          }
-          for key, value in expected.items():
-              if report.get(key) != value:
-                  raise SystemExit(f"Gold-import report mismatch for {key}: {report.get(key)!r}")
+          if report.get("deployment") != "not_deployable_experimental_corpus":
+              raise SystemExit("Refusing to train: corpus is not marked experimental")
+          if report.get("silver_targets_not_promoted") is not True:
+              raise SystemExit("Refusing to train: silver targets must remain unpromoted")
+          if not isinstance(report.get("records_written"), int) or report["records_written"] < 1:
+              raise SystemExit("Gold-import report has no valid records_written count")
+          if not isinstance(report.get("reviews_imported"), int) or report["reviews_imported"] < 1:
+              raise SystemExit("Gold-import report has no imported human reviews")
           print(json.dumps(report, indent=2, sort_keys=True))
           PY
 
       - name: Train confidence-weighted experimental baseline
         env:
           TRAINING_EPOCHS: ${{ inputs.epochs || '300' }}
+          GOLD_IMPORT_RUN_NUMBER: ${{ inputs.gold_import_run_number }}
         run: |
           mkdir -p build/merged-gold/model
           python tools/model_training/train_multitask_weak.py \
@@ -97,7 +102,7 @@ jobs:
           summary = {
               "deployment": artifact["deployment"],
               "dataset_sha256": artifact["dataset_sha256"],
-              "gold_import_run": 2,
+              "gold_import_run": int(os.environ["GOLD_IMPORT_RUN_NUMBER"]),
               "gold_import_report": import_report,
               "split_counts": artifact["split_counts"],
               "bass_status": bass["status"],

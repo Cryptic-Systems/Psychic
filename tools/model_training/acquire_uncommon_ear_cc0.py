@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Acquire individually verified Uncommon Ear CC0 music and extract Psychic features."""
+from __future__ import annotations
+import argparse, hashlib, ipaddress, json, os, re, subprocess, time
+from collections import defaultdict
+from pathlib import Path
+from urllib.parse import urlparse
+import requests
+
+API = "https://api.uncommonear.com/v1"
+MAX_BYTES = 100 * 1024 * 1024
+MAX_DURATION = 20 * 60
+
+def safe_https_url(value):
+    if not isinstance(value, str): raise ValueError("missing URL")
+    parsed = urlparse(value)
+    if parsed.scheme != "https" or not parsed.hostname: raise ValueError("URL must use HTTPS")
+    host = parsed.hostname.lower()
+    if host in {"localhost", "127.0.0.1", "::1"} or host.endswith((".local", ".internal")):
+        raise ValueError("private/local host rejected")
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local: raise ValueError("private IP rejected")
+    except ValueError as exc:
+        if "rejected" in str(exc): raise
+    return value
+
+def api_get(session, path, params=None):
+    response = session.get(f"{API}{path}", params=params, timeout=45)
+    if response.status_code == 429:
+        time.sleep(max(6, int(response.headers.get("Retry-After", "6"))))
+        response = session.get(f"{API}{path}", params=params, timeout=45)
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict): raise ValueError("API returned non-object response")
+    return payload
+
+def verified_track(track):
+    lic, terms = track.get("license") or {}, track.get("terms") or {}
+    if track.get("kind") != "music": return False, "not_music"
+    if lic.get("id") != "cc0": return False, "license_not_cc0"
+    if lic.get("status") != "verified": return False, "license_not_source_verified"
+    if terms.get("commercial") is not True or terms.get("share_alike") is not False:
+        return False, "terms_inconsistent_with_cc0"
+    if str(lic.get("url") or "").rstrip("/") != "https://creativecommons.org/publicdomain/zero/1.0":
+        return False, "unexpected_license_url"
+    if not track.get("source_page") or not track.get("page_url"): return False, "missing_provenance_page"
+    if not str(track.get("artist") or "").strip(): return False, "missing_creator_identity"
+    try: safe_https_url(track.get("original_url"))
+    except ValueError: return False, "missing_or_unsafe_original_audio_url"
+    duration = track.get("duration_s")
+    if not isinstance(duration, (int, float)) or not 5 <= duration <= MAX_DURATION:
+        return False, "duration_out_of_range"
+    return True, "accepted"
+
+def split_for_artist(artist):
+    bucket = int.from_bytes(hashlib.sha256(artist.casefold().strip().encode()).digest()[:8], "big") % 100
+    return "train" if bucket < 70 else "validation" if bucket < 85 else "test"
+
+def download_audio(session, url, destination):
+    total = 0
+    with session.get(url, stream=True, timeout=(20, 120), allow_redirects=True) as response:
+        response.raise_for_status()
+        safe_https_url(response.url)
+        with destination.open("wb") as output:
+            for chunk in response.iter_content(1024 * 1024):
+                if not chunk: continue
+                total += len(chunk)
+                if total > MAX_BYTES: raise ValueError("audio exceeds 100 MiB limit")
+                output.write(chunk)
+    if total < 4096: raise ValueError("downloaded file is unexpectedly small")
+
+def extract(track, audio_dir, extractor, session):
+    track_id = str(track["id"])
+    safe_id = re.sub(r"[^A-Za-z0-9_.-]", "_", track_id)
+    source, wav = audio_dir / f"{safe_id}.audio", audio_dir / f"{safe_id}.wav"
+    try:
+        download_audio(session, safe_https_url(track["original_url"]), source)
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(source),
+            "-map", "0:a:0", "-vn", "-ac", "2", "-ar", "48000",
+            "-c:a", "pcm_f32le", "-f", "wav", str(wav)], check=True, capture_output=True, text=True)
+        result = subprocess.run([str(extractor), str(wav)], check=True, capture_output=True, text=True)
+        extracted = json.loads(result.stdout)
+        values = extracted.get("features")
+        if not isinstance(values, list) or len(values) != 19 or any(
+            isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 <= x <= 1 for x in values):
+            raise ValueError("native extractor did not return 19 normalized features")
+        return {"track_id": f"uncommon-ear:{track_id}", "features": values,
+            "audio_sha256": digest, "artist": track["artist"].strip(),
+            "title": str(track.get("title") or ""), "heuristic": extracted.get("heuristic", {}),
+            "provenance": {"source": "Uncommon Ear", "catalog_id": track_id,
+                "catalog_page": track["page_url"], "source_page": track["source_page"],
+                "license": "CC0-1.0", "license_status": "verified",
+                "license_url": track["license"]["url"], "license_name": track["license"]["name"],
+                "terms": track["terms"], "credit_line": track.get("credit_line", ""),
+                "audio_url_host": urlparse(track["original_url"]).hostname,
+                "duration_s": track["duration_s"]}}
+    finally:
+        source.unlink(missing_ok=True); wav.unlink(missing_ok=True)
+
+def write_json(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--max-tracks", type=int, default=12)
+    p.add_argument("--extractor", type=Path, required=True)
+    p.add_argument("--audio-dir", type=Path, required=True)
+    p.add_argument("--output-dir", type=Path, required=True)
+    a = p.parse_args()
+    if not 1 <= a.max_tracks <= 12: p.error("--max-tracks must be in [1, 12]")
+    if not a.extractor.is_file(): p.error(f"native extractor not found: {a.extractor}")
+    key = os.environ.get("UNCOMMON_EAR_API_KEY", "")
+    if not key.startswith("ue_"): raise SystemExit("UNCOMMON_EAR_API_KEY is missing or malformed")
+    s = requests.Session(); s.headers.update({"Authorization": f"Bearer {key}", "User-Agent": "Psychic-Research/1.0"})
+    a.audio_dir.mkdir(parents=True, exist_ok=True); a.output_dir.mkdir(parents=True, exist_ok=True)
+    diag, selected, cursor = defaultdict(int), [], None
+    while len(selected) < a.max_tracks and diag["search_pages"] < 4:
+        params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"best"}
+        if cursor: params["cursor"] = cursor
+        page = api_get(s, "/search", params); diag["search_pages"] += 1
+        for summary in page.get("tracks", []):
+            diag["search_results"] += 1
+            tid = summary.get("id")
+            if not isinstance(tid, str) or not tid: diag["missing_ids"] += 1; continue
+            detail = api_get(s, f"/tracks/{tid}")
+            track = detail.get("track", detail)
+            ok, reason = verified_track(track); diag[f"detail_{reason}"] += 1
+            if ok: selected.append(track); diag["selected"] += 1
+            if len(selected) >= a.max_tracks: break
+            time.sleep(6.1)
+        cursor = page.get("cursor")
+        if not cursor: break
+        time.sleep(6.1)
+    records, metadata, failures = [], [], []
+    for track in selected:
+        try:
+            row = extract(track, a.audio_dir, a.extractor, s)
+            row["split"] = split_for_artist(row["artist"])
+            row["track_group_id"] = row["track_id"]
+            row["split_group_id"] = "artist:" + hashlib.sha256(row["artist"].casefold().strip().encode()).hexdigest()[:20]
+            records.append(row)
+            tags = track.get("tags") or {}
+            metadata.append({"track_id":row["track_id"],"title":row["title"],"artist":row["artist"],
+                "description":str(track.get("description") or ""),
+                "tags":[str(x) for group in ("genre","mood","use","instrument") for x in (tags.get(group) or [])],
+                "genre_tags":[str(x) for x in (tags.get("genre") or [])],
+                "attribution":str(track.get("credit_line") or ""),"original_page":track["source_page"],
+                "license":"CC0-1.0","license_source":track["source_page"],
+                "metadata_source":"Uncommon Ear track-level verified catalogue record"})
+        except Exception as exc: failures.append({"catalog_id":track.get("id"),"error":str(exc)[:500]})
+        time.sleep(6.1)
+    split_by_artist = defaultdict(set)
+    for row in records: split_by_artist[row["artist"].casefold().strip()].add(row["split"])
+    if any(len(v)>1 for v in split_by_artist.values()): raise RuntimeError("artist split leakage detected")
+    write_json(a.output_dir/"features.json",{"dataset":"uncommon-ear-cc0","schema_version":1,"records":records})
+    (a.output_dir/"metadata.jsonl").write_text("".join(json.dumps(x,ensure_ascii=False,sort_keys=True)+"\n" for x in metadata),encoding="utf-8")
+    report={"source":"Uncommon Ear API","license_policy":"CC0-1.0 only; track-level status verified",
+        "max_tracks":a.max_tracks,"diagnostics":dict(sorted(diag.items())),
+        "tracks_extracted":len(records),"tracks_failed":len(failures),"artist_split_leakage":False,
+        "raw_audio_uploaded":False,"failures":failures,
+        "records":[{"track_id":x["track_id"],"title":x["title"],"artist":x["artist"],
+            "split":x["split"],"audio_sha256":x["audio_sha256"],"catalog_page":x["provenance"]["catalog_page"],
+            "source_page":x["provenance"]["source_page"],"license":x["provenance"]["license"],
+            "license_status":x["provenance"]["license_status"]} for x in records]}
+    write_json(a.output_dir/"acquisition-report.json",report); print(json.dumps(report,indent=2,sort_keys=True))
+    return 0 if records else 2
+
+if __name__ == "__main__": raise SystemExit(main())

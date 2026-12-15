@@ -171,5 +171,5 @@ jobs:
         run: python -m pip install 'requests>=2.31,<3'
       - name: Validate dataset tooling syntax and tests
         run: |
-          python -m py_compile tools/model_training/acquire_fma_flamingo_silver.py tools/model_training/merge_silver_first_corpus.py tools/model_training/audit_fma_audio_availability.py
+          python -m py_compile tools/model_training/acquire_fma_flamingo_silver.py tools/model_training/acquire_uncommon_ear_cc0.py tools/model_training/merge_silver_first_corpus.py tools/model_training/audit_fma_audio_availability.py
           python -m unittest discover -s tests -p 'test_*.py' -v

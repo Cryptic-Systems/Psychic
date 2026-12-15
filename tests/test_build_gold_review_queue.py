@@ -18,7 +18,8 @@ def row(record_id, tier=None, label=None, split="train"):
             "track_id": record_id.removeprefix("fma:"),
             "title": "Track " + record_id,
             "artist": "Artist",
-            "original_page": "https://example.org/" + record_id,\n            "preview_url": "https://media.example/preview.mp3",
+            "original_page": "https://example.org/" + record_id,
+            "preview_url": "https://media.example/preview.mp3",
             "license": "CC-BY-4.0",
         },
     }

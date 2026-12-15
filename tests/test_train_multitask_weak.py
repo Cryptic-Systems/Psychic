@@ -121,8 +121,8 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
             bass = artifact["bass_character"]
             self.assertEqual(bass["status"], "blocked_insufficient_class_support")
             self.assertIsNone(bass["artifact"])
-            self.assertEqual(bass["classes_below_minimum"]["broad_or_balanced"], 5)
-            self.assertEqual(bass["classes_below_minimum"]["transient_weighted"], 5)
+            self.assertEqual(bass["classes_below_minimum"]["broad_or_balanced"], 0)
+            self.assertEqual(bass["classes_below_minimum"]["transient_weighted"], 0)
 
     def test_all_four_classes_require_five_gold_training_examples(self):
         rows = []

@@ -45,7 +45,7 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             dataset = Path(directory) / "partial.jsonl"
             output = Path(directory) / "artifact.json"
-            dataset.write_text("\\n".join(json.dumps(row) for row in rows) + "\\n",
+            dataset.write_text("\n".join(json.dumps(row) for row in rows) + "\n",
                                encoding="utf-8")
             artifact = train(dataset, output, min_bass_per_class=1,
                              min_semantic_positives=25, epochs=2)
@@ -75,7 +75,7 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             dataset = Path(directory) / "pilot.jsonl"
             output = Path(directory) / "artifact.json"
-            dataset.write_text("\\n".join(json.dumps(row) for row in rows) + "\\n",
+            dataset.write_text("\n".join(json.dumps(row) for row in rows) + "\n",
                                encoding="utf-8")
             artifact = train(dataset, output, min_bass_per_class=1,
                              min_semantic_positives=25, epochs=2)
@@ -145,7 +145,7 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             dataset = Path(directory) / "balanced.jsonl"
             output = Path(directory) / "artifact.json"
-            dataset.write_text("\\n".join(json.dumps(row) for row in rows) + "\\n",
+            dataset.write_text("\n".join(json.dumps(row) for row in rows) + "\n",
                                encoding="utf-8")
             artifact = train(dataset, output, min_semantic_positives=25, epochs=2)
             bass = artifact["bass_character"]

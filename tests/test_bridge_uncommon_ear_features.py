@@ -33,7 +33,7 @@ class UncommonEarBridgeTests(unittest.TestCase):
                 "track_id": "uncommon-ear:abc", "artist": "Artist",
                 "title": "Track", "description": "deep sub-bass drones",
                 "tags": ["ominous"], "genre_tags": ["ambient"],
-                "attribution": "Track by Artist (CC0 1.0)",
+                "attribution": "Track by Artist (CC0 1.0)", "preview_url": "https://media.example/preview.mp3",
             }]
             (root / "features.json").write_text(json.dumps(feature))
             (root / "metadata.jsonl").write_text(json.dumps(metadata[0]) + "\n")
@@ -42,7 +42,7 @@ class UncommonEarBridgeTests(unittest.TestCase):
             row = json.loads((root / "out.jsonl").read_text())
             self.assertEqual(report["records_written"], 1)
             self.assertEqual(row["split"], "test")
-            self.assertEqual(row["split_group_id"], "artist:hash")
+            self.assertEqual(row["split_group_id"], "artist:hash")\n            self.assertEqual(row["provenance"]["preview_url"], "https://media.example/preview.mp3")
             self.assertEqual(row["targets"]["bass_character"]["tier"], "silver")
             self.assertEqual(row["targets"]["bass_character"]["source"],
                              "explicit_metadata_rule")

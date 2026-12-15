@@ -2,6 +2,12 @@ name: Psychic Uncommon Ear Corpus Bridge
 
 on:
   workflow_dispatch:
+    inputs:
+      acquisition_run_number:
+        description: "Uncommon Ear acquisition workflow run number to bridge (for example, 2)"
+        required: true
+        default: "2"
+        type: string
 
 permissions:
   contents: read
@@ -25,14 +31,19 @@ jobs:
       - name: Download verified acquisition artifacts
         env:
           HF_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          ACQUISITION_RUN_NUMBER: ${{ inputs.acquisition_run_number }}
         run: |
           python - <<'PY'
           import os
+          import re
           from pathlib import Path
           from huggingface_hub import hf_hub_download
+          run_number = os.environ["ACQUISITION_RUN_NUMBER"]
+          if not re.fullmatch(r"[1-9][0-9]*", run_number):
+              raise SystemExit("acquisition_run_number must be a positive integer")
           root = Path("build/uncommon-ear")
           root.mkdir(parents=True, exist_ok=True)
-          prefix = "pilot/uncommon_ear_runs/github-1"
+          prefix = f"pilot/uncommon_ear_runs/github-{run_number}"
           for name in ("features.json", "metadata.jsonl", "acquisition-report.json"):
               source = hf_hub_download(
                   repo_id="innotrepid/psychic-bass-character-training",
@@ -40,7 +51,7 @@ jobs:
                   token=os.environ["HF_TOKEN"],
               )
               (root / name).write_bytes(Path(source).read_bytes())
-              print(f"Downloaded {name}")
+              print(f"Downloaded {name} from acquisition run {run_number}")
           PY
       - name: Bridge features into Psychic silver corpus schema
         run: |

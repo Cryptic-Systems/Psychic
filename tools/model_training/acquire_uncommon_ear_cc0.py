@@ -109,6 +109,7 @@ def main():
     p.add_argument("--extractor", type=Path, required=True)
     p.add_argument("--audio-dir", type=Path, required=True)
     p.add_argument("--output-dir", type=Path, required=True)
+    p.add_argument("--exclude-manifest", type=Path, required=True)
     a = p.parse_args()
     if not 1 <= a.max_tracks <= 12: p.error("--max-tracks must be in [1, 12]")
     if not a.extractor.is_file(): p.error(f"native extractor not found: {a.extractor}")
@@ -116,15 +117,23 @@ def main():
     if not key.startswith("ue_"): raise SystemExit("UNCOMMON_EAR_API_KEY is missing or malformed")
     s = requests.Session(); s.headers.update({"Authorization": f"Bearer {key}", "User-Agent": "Psychic-Research/1.0"})
     a.audio_dir.mkdir(parents=True, exist_ok=True); a.output_dir.mkdir(parents=True, exist_ok=True)
+    excluded_ids, excluded_hashes = set(), set()
+    if a.exclude_manifest.is_file():
+        manifest = json.loads(a.exclude_manifest.read_text(encoding="utf-8"))
+        excluded_ids = set(manifest.get("track_ids", []))
+        excluded_hashes = set(manifest.get("audio_sha256s", []))
     diag, selected, cursor = defaultdict(int), [], None
-    while len(selected) < a.max_tracks and diag["search_pages"] < 4:
-        params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"best"}
+    while len(selected) < a.max_tracks and diag["search_pages"] < 20:
+        params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"shuffle"}
         if cursor: params["cursor"] = cursor
         page = api_get(s, "/search", params); diag["search_pages"] += 1
+        diag["catalog_total"] = int(page.get("total") or 0)
         for summary in page.get("tracks", []):
             diag["search_results"] += 1
             tid = summary.get("id")
             if not isinstance(tid, str) or not tid: diag["missing_ids"] += 1; continue
+            if f"uncommon-ear:{tid}" in excluded_ids: diag["duplicate_track_id"] += 1; continue
+            if any(str(x.get("id")) == tid for x in selected): diag["duplicate_in_search"] += 1; continue
             detail = api_get(s, f"/tracks/{tid}")
             track = detail.get("track", detail)
             ok, reason = verified_track(track); diag[f"detail_{reason}"] += 1
@@ -135,9 +144,14 @@ def main():
         if not cursor: break
         time.sleep(6.1)
     records, metadata, failures = [], [], []
+    seen_hashes = set(excluded_hashes)
     for track in selected:
         try:
             row = extract(track, a.audio_dir, a.extractor, s)
+            if row["audio_sha256"] in seen_hashes:
+                diag["duplicate_audio_hash"] += 1
+                continue
+            seen_hashes.add(row["audio_sha256"])
             row["split"] = split_for_artist(row["artist"])
             row["track_group_id"] = row["track_id"]
             row["split_group_id"] = "artist:" + hashlib.sha256(row["artist"].casefold().strip().encode()).hexdigest()[:20]
@@ -160,6 +174,8 @@ def main():
     (a.output_dir/"metadata.jsonl").write_text("".join(json.dumps(x,ensure_ascii=False,sort_keys=True)+"\n" for x in metadata),encoding="utf-8")
     report={"source":"Uncommon Ear API","license_policy":"CC0-1.0 only; track-level status verified",
         "max_tracks":a.max_tracks,"diagnostics":dict(sorted(diag.items())),
+        "deduplication":{"historical_track_ids":len(excluded_ids),"historical_audio_hashes":len(excluded_hashes),
+            "new_audio_hashes":len(records)},
         "tracks_extracted":len(records),"tracks_failed":len(failures),"artist_split_leakage":False,
         "raw_audio_uploaded":False,"failures":failures,
         "records":[{"track_id":x["track_id"],"title":x["title"],"artist":x["artist"],

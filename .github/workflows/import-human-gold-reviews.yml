@@ -25,12 +25,12 @@ jobs:
         run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
       - name: Verify Hugging Face credentials
         env:
-          HF_TOKEN: \${{ secrets.HF_WRITE_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
         run: test -n "$HF_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN"; exit 1; }
       - name: Download source corpus and completed reviews
         env:
-          HF_TOKEN: \${{ secrets.HF_WRITE_TOKEN }}
-          BRIDGE_RUN_NUMBER: \${{ inputs.bridge_run_number }}
+          HF_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          BRIDGE_RUN_NUMBER: ${{ inputs.bridge_run_number }}
         run: |
           python - <<'PY'
           import os, re
@@ -65,9 +65,9 @@ jobs:
             --report build/gold-import/gold-import-report.json
       - name: Save merged gold corpus and import report privately
         env:
-          HF_WRITE_TOKEN: \${{ secrets.HF_WRITE_TOKEN }}
-          RUN_NUMBER: \${{ github.run_number }}
-          BRIDGE_RUN_NUMBER: \${{ inputs.bridge_run_number }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+          BRIDGE_RUN_NUMBER: ${{ inputs.bridge_run_number }}
         run: |
           python - <<'PY'
           import os

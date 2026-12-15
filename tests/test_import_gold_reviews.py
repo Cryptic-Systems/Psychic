@@ -1,0 +1,73 @@
+import unittest
+
+from tools.model_training.import_gold_reviews import import_reviews
+
+
+def corpus_row(record_id, artist, title, split="train", label="upper_bass_dominant"):
+    return {
+        "record_id": record_id, "track_group_id": record_id,
+        "split_group_id": "artist:" + artist.casefold(), "split": split,
+        "features": [0.5] * 19,
+        "targets": {"bass_character": {
+            "label": label, "tier": "silver", "confidence": 0.8,
+            "source": "autonomous_dsp_heuristic",
+        }},
+        "provenance": {
+            "source": "Uncommon Ear", "track_id": record_id,
+            "artist": artist, "title": title, "license": "CC0-1.0",
+        },
+    }
+
+
+def review(row, label="broad_or_balanced"):
+    return {
+        "record_id": row["record_id"], "track_id": row["provenance"]["track_id"],
+        "artist": row["provenance"]["artist"], "title": row["provenance"]["title"],
+        "license": "CC0-1.0", "split": row["split"],
+        "review_task": "bass_character", "gold_label": label,
+        "review_id": "review:" + row["record_id"], "reviewer_id": "reviewer",
+        "reviewed_at": "2026-12-15T10:00:00Z", "confidence": 0.8,
+        "rationale": "",
+    }
+
+
+class GoldReviewImportTests(unittest.TestCase):
+    def test_promotes_human_label_and_preserves_split(self):
+        row = corpus_row("ue:1", "artist", "track", "test")
+        merged, report = import_reviews([], [row], [review(row)])
+        target = merged[0]["targets"]["bass_character"]
+        self.assertEqual(target["tier"], "gold")
+        self.assertEqual(target["source"], "human_annotation")
+        self.assertEqual(target["label"], "broad_or_balanced")
+        self.assertEqual(merged[0]["split"], "test")
+        self.assertEqual(report["reviews_imported"], 1)
+        self.assertEqual(report["split_counts"]["test"], 1)
+
+    def test_indeterminate_is_preserved_as_gold(self):
+        row = corpus_row("ue:2", "artist", "track")
+        merged, report = import_reviews([], [row], [review(row, "indeterminate")])
+        self.assertEqual(merged[0]["targets"]["bass_character"]["label"], "indeterminate")
+        self.assertEqual(report["gold_indeterminate_preserved"], 1)
+
+    def test_mismatched_split_is_rejected(self):
+        row = corpus_row("ue:3", "artist", "track", "train")
+        item = review(row)
+        item["split"] = "test"
+        with self.assertRaisesRegex(ValueError, "split mismatch"):
+            import_reviews([], [row], [item])
+
+    def test_duplicate_reviews_are_rejected(self):
+        row = corpus_row("ue:4", "artist", "track")
+        with self.assertRaisesRegex(ValueError, "duplicate review"):
+            import_reviews([], [row], [review(row), review(row)])
+
+    def test_unknown_record_is_rejected(self):
+        row = corpus_row("ue:5", "artist", "track")
+        item = review(row)
+        item["record_id"] = "missing"
+        with self.assertRaisesRegex(ValueError, "unknown record_id"):
+            import_reviews([], [row], [item])
+
+
+if __name__ == "__main__":
+    unittest.main()

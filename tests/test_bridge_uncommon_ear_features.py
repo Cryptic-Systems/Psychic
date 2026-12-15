@@ -42,7 +42,8 @@ class UncommonEarBridgeTests(unittest.TestCase):
             row = json.loads((root / "out.jsonl").read_text())
             self.assertEqual(report["records_written"], 1)
             self.assertEqual(row["split"], "test")
-            self.assertEqual(row["split_group_id"], "artist:hash")\n            self.assertEqual(row["provenance"]["preview_url"], "https://media.example/preview.mp3")
+            self.assertEqual(row["split_group_id"], "artist:hash")
+            self.assertEqual(row["provenance"]["preview_url"], "https://media.example/preview.mp3")
             self.assertEqual(row["targets"]["bass_character"]["tier"], "silver")
             self.assertEqual(row["targets"]["bass_character"]["source"],
                              "explicit_metadata_rule")

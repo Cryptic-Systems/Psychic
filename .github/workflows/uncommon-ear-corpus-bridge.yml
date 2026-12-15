@@ -1,0 +1,94 @@
+name: Psychic Uncommon Ear Corpus Bridge
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bridge-and-queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dataset tooling
+        run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+      - name: Check dataset credentials
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN read secret"; exit 1; }
+          test -n "$HF_WRITE_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN write secret"; exit 1; }
+      - name: Download verified acquisition artifacts
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+          root = Path("build/uncommon-ear")
+          root.mkdir(parents=True, exist_ok=True)
+          prefix = "pilot/uncommon_ear_runs/github-1"
+          for name in ("features.json", "metadata.jsonl", "acquisition-report.json"):
+              source = hf_hub_download(
+                  repo_id="innotrepid/psychic-bass-character-training",
+                  repo_type="dataset", filename=f"{prefix}/{name}",
+                  token=os.environ["HF_TOKEN"],
+              )
+              (root / name).write_bytes(Path(source).read_bytes())
+              print(f"Downloaded {name}")
+          PY
+      - name: Bridge features into Psychic silver corpus schema
+        run: |
+          python -m unittest discover -s tests -p 'test_bridge_uncommon_ear_features.py' -v
+          python tools/model_training/bridge_uncommon_ear_features.py \
+            --features build/uncommon-ear/features.json \
+            --metadata build/uncommon-ear/metadata.jsonl \
+            --output build/uncommon-ear/uncommon_ear_silver_corpus.jsonl \
+            --report build/uncommon-ear/bridge-report.json
+      - name: Build blinded human-review queue
+        run: |
+          python tools/model_training/build_gold_review_queue.py \
+            build/uncommon-ear/uncommon_ear_silver_corpus.jsonl \
+            --output build/uncommon-ear/gold-review-queue.jsonl \
+            --report build/uncommon-ear/review-queue-report.json
+      - name: Save bridge and review artifacts privately
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import CommitOperationAdd, HfApi
+          root = Path("build/uncommon-ear")
+          prefix = f"pilot/uncommon_ear_runs/bridge-{os.environ['RUN_NUMBER']}"
+          names = ("uncommon_ear_silver_corpus.jsonl", "bridge-report.json",
+                   "gold-review-queue.jsonl", "review-queue-report.json")
+          operations = [
+              CommitOperationAdd(path_in_repo=f"{prefix}/{name}",
+                                 path_or_fileobj=str(root / name))
+              for name in names
+          ]
+          result = HfApi(token=os.environ["HF_WRITE_TOKEN"]).create_commit(
+              repo_id="innotrepid/psychic-bass-character-training",
+              repo_type="dataset", operations=operations,
+              commit_message=f"Bridge Uncommon Ear batch and create blinded review queue {os.environ['RUN_NUMBER']}",
+          )
+          print(f"Saved {len(operations)} artifacts: {result.commit_url}")
+          PY
+      - name: Retain bridge report
+        if: always()
+        run: |
+          if [ -f build/uncommon-ear/bridge-report.json ]; then
+            cat build/uncommon-ear/bridge-report.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f build/uncommon-ear/review-queue-report.json ]; then
+            cat build/uncommon-ear/review-queue-report.json >> "$GITHUB_STEP_SUMMARY"
+          fi

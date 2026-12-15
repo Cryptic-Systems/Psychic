@@ -1,6 +1,11 @@
 name: Train Psychic merged gold baseline
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/train-merged-gold-baseline.yml"
+      - "tools/model_training/train_multitask_weak.py"
   workflow_dispatch:
     inputs:
       epochs:

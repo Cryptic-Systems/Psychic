@@ -42,6 +42,31 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDSP_BUILD_TESTS=OFF -DDSP_BUILD_EXAMPLES=OFF
           cmake --build build --target psychic_extract_track_features --parallel 2
           test -x build/tools/model_training/psychic_extract_track_features
+      - name: Build historical deduplication manifest
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          from huggingface_hub import HfApi, hf_hub_download
+          repo = "innotrepid/psychic-bass-character-training"
+          token = os.environ["HF_WRITE_TOKEN"]
+          api = HfApi(token=token)
+          paths = api.list_repo_files(repo_id=repo, repo_type="dataset")
+          candidates = [p for p in paths if re.fullmatch(r"pilot/uncommon_ear_runs/github-\d+/features.json", p)]
+          ids, hashes = set(), set()
+          for path in candidates:
+              local = hf_hub_download(repo_id=repo, repo_type="dataset", filename=path, token=token)
+              payload = json.loads(Path(local).read_text(encoding="utf-8"))
+              for row in payload.get("records", []):
+                  if row.get("track_id"): ids.add(row["track_id"])
+                  if row.get("audio_sha256"): hashes.add(row["audio_sha256"])
+          manifest = {"track_ids": sorted(ids), "audio_sha256s": sorted(hashes)}
+          Path("build/uncommon-ear").mkdir(parents=True, exist_ok=True)
+          Path("build/uncommon-ear/exclude-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+          print(f"Loaded {len(ids)} historical track IDs and {len(hashes)} audio hashes from {len(candidates)} prior batches")
+          PY
       - name: Acquire up to 12 individually verified CC0 tracks
         env:
           UNCOMMON_EAR_API_KEY: ${{ secrets.UNCOMMON_EAR_API_KEY }}
@@ -50,7 +75,8 @@ jobs:
             --max-tracks "${{ inputs.max_tracks || '12' }}" \
             --extractor build/tools/model_training/psychic_extract_track_features \
             --audio-dir build/uncommon-ear/audio \
-            --output-dir build/uncommon-ear/output
+            --output-dir build/uncommon-ear/output \
+            --exclude-manifest build/uncommon-ear/exclude-manifest.json
       - name: Save feature vectors and provenance privately
         env:
           HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}

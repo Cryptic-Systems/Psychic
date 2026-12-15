@@ -13,7 +13,7 @@ import math
 from collections import Counter
 from pathlib import Path
 
-from metadata_weak_supervision import infer_bass, semantic_targets
+try:\n    from metadata_weak_supervision import infer_bass, semantic_targets\nexcept ModuleNotFoundError:\n    from tools.model_training.metadata_weak_supervision import infer_bass, semantic_targets
 
 
 def build(features_path: Path, metadata_path: Path, output_path: Path,

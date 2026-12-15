@@ -1,0 +1,78 @@
+name: Psychic Uncommon Ear CC0 Acquisition
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_tracks:
+        description: "Maximum verified CC0 tracks (1–12)"
+        required: true
+        default: "12"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  acquire:
+    name: Verify licences, extract features, and archive private research artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out Psychic
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install audio tools and clients
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg cmake g++
+          python -m pip install --disable-pip-version-check "requests>=2.31,<3" "huggingface_hub>=0.27,<2"
+      - name: Verify required secrets
+        env:
+          UNCOMMON_EAR_API_KEY: ${{ secrets.UNCOMMON_EAR_API_KEY }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          test -n "$UNCOMMON_EAR_API_KEY" || { echo "::error::Missing UNCOMMON_EAR_API_KEY"; exit 1; }
+          test "${UNCOMMON_EAR_API_KEY#ue_}" != "$UNCOMMON_EAR_API_KEY" || { echo "::error::Uncommon Ear key has an unexpected format"; exit 1; }
+          test -n "$HF_WRITE_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN"; exit 1; }
+      - name: Build Psychic native feature extractor
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDSP_BUILD_TESTS=OFF -DDSP_BUILD_EXAMPLES=OFF
+          cmake --build build --target psychic_extract_track_features --parallel 2
+          test -x build/tools/model_training/psychic_extract_track_features
+      - name: Acquire up to 12 individually verified CC0 tracks
+        env:
+          UNCOMMON_EAR_API_KEY: ${{ secrets.UNCOMMON_EAR_API_KEY }}
+        run: |
+          python tools/model_training/acquire_uncommon_ear_cc0.py \
+            --max-tracks "${{ inputs.max_tracks || '12' }}" \
+            --extractor build/tools/model_training/psychic_extract_track_features \
+            --audio-dir build/uncommon-ear/audio \
+            --output-dir build/uncommon-ear/output
+      - name: Save feature vectors and provenance privately
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          prefix = f"pilot/uncommon_ear_runs/github-{os.environ['RUN_NUMBER']}"
+          api.upload_folder(
+              repo_id="innotrepid/psychic-bass-character-training",
+              repo_type="dataset",
+              folder_path="build/uncommon-ear/output",
+              path_in_repo=prefix,
+              commit_message=f"Archive Uncommon Ear CC0 acquisition run {os.environ['RUN_NUMBER']}",
+          )
+          print(f"Privately archived acquisition artifacts under {prefix}")
+          PY
+      - name: Publish acquisition summary
+        if: always()
+        run: |
+          if [ -f build/uncommon-ear/output/acquisition-report.json ]; then
+            cat build/uncommon-ear/output/acquisition-report.json >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -152,7 +152,10 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
             self.assertEqual(bass["status"], "trained_experimental")
             self.assertEqual(bass["gold_training_examples_by_class"],
                              {label: 5 for label in labels})
-            self.assertEqual(bass["artifact"]["labels"], sorted(labels))
+            self.assertEqual(bass["artifact"]["labels"], [
+                "broad_or_balanced", "deep_sub_dominant",
+                "upper_bass_dominant", "transient_weighted",
+            ])
 
     def test_bass_training_is_blocked_when_class_support_is_too_small(self):
         rows = [

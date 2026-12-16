@@ -1,16 +1,6 @@
 name: Psychic Silver-First FMA Corpus Training
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/silver-first-fma-training.yml"
-      - "tools/model_training/acquire_fma_flamingo_silver.py"
-      - "tools/model_training/metadata_weak_supervision.py"
-      - "tools/model_training/train_multitask_weak.py"
-      - "tools/model_training/merge_silver_first_corpus.py"
-      - "tools/model_training/bridge_fma_archive_features.py"
-      - "tests/test_bridge_fma_archive_features.py"
   workflow_dispatch:
     inputs:
       max_tracks:
@@ -135,7 +125,7 @@ jobs:
             build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
             --output build/silver-first/model/psychic_multitask_silver_first_v2.json \
             --epochs "$TRAINING_EPOCHS" \
-            --min-bass-per-class 1 \
+            --min-bass-per-class 5 \
             --min-silver-confidence 0.50 \
             --silver-weight 0.35 \
             --heuristic-silver-weight 0.15

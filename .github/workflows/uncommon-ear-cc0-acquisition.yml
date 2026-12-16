@@ -16,7 +16,7 @@ jobs:
   acquire:
     name: Verify licences, extract features, and archive private research artifacts
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - name: Check out Psychic
         uses: actions/checkout@v4

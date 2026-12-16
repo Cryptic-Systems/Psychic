@@ -1,5 +1,7 @@
 import unittest
-from tools.model_training.acquire_uncommon_ear_cc0 import artist_key, safe_https_url, verified_track
+from unittest.mock import Mock, patch
+import requests
+from tools.model_training.acquire_uncommon_ear_cc0 import api_get, artist_key, safe_https_url, verified_track
 
 class UncommonEarContractTests(unittest.TestCase):
     def track(self):
@@ -12,6 +14,35 @@ class UncommonEarContractTests(unittest.TestCase):
                        "url":"https://creativecommons.org/publicdomain/zero/1.0/"},
             "terms":{"commercial":True,"credit":"none","share_alike":False},
         }
+
+
+    def test_api_get_retries_rate_limit_with_bounded_wait(self):
+        session = Mock()
+        limited = Mock(status_code=429, headers={"Retry-After": "999"})
+        success = Mock(status_code=200)
+        success.json.return_value = {"tracks": []}
+        session.get.side_effect = [limited, success]
+        with patch("tools.model_training.acquire_uncommon_ear_cc0.time.sleep") as sleep, patch("tools.model_training.acquire_uncommon_ear_cc0.random.uniform", return_value=0):
+            result = api_get(session, "/search", max_attempts=2, max_retry_after=12)
+        self.assertEqual(result, {"tracks": []})
+        self.assertEqual(sleep.call_args.args[0], 12)
+        self.assertEqual(session.get.call_count, 2)
+
+    def test_api_get_bounds_retries_for_transient_server_errors(self):
+        session = Mock()
+        session.get.return_value = Mock(status_code=503, headers={})
+        with patch("tools.model_training.acquire_uncommon_ear_cc0.time.sleep"), patch("tools.model_training.acquire_uncommon_ear_cc0.random.uniform", return_value=0):
+            with self.assertRaises(Exception):
+                api_get(session, "/search", max_attempts=2)
+        self.assertEqual(session.get.call_count, 2)
+
+    def test_api_get_retries_connection_timeout_with_finite_budget(self):
+        session = Mock()
+        session.get.side_effect = requests.Timeout("slow")
+        with patch("tools.model_training.acquire_uncommon_ear_cc0.time.sleep"), patch("tools.model_training.acquire_uncommon_ear_cc0.random.uniform", return_value=0):
+            with self.assertRaises(requests.Timeout):
+                api_get(session, "/search", max_attempts=3)
+        self.assertEqual(session.get.call_count, 3)
 
     def test_artist_key_normalizes_case_and_whitespace(self):
         self.assertEqual(artist_key("  Example   ARTIST "), "example artist")

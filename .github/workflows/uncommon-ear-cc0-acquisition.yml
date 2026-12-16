@@ -63,7 +63,7 @@ jobs:
                   if row.get("track_id"): ids.add(row["track_id"])
                   if row.get("audio_sha256"): hashes.add(row["audio_sha256"])
                   if row.get("artist"): artists.add(" ".join(str(row["artist"]).casefold().split()))
-          gold_corpora = [p for p in paths if re.fullmatch(r"pilot/gold_import_runs/github-\\d+/psychic_gold_merged_corpus.jsonl", p)]
+          gold_corpora = [p for p in paths if re.fullmatch(r"pilot/gold_import_runs/github-\d+/psychic_gold_merged_corpus.jsonl", p)]
           for path in gold_corpora:
               local = hf_hub_download(repo_id=repo, repo_type="dataset", filename=path, token=token)
               for raw in Path(local).read_text(encoding="utf-8").splitlines():

@@ -8,6 +8,11 @@ on:
         required: true
         default: "50"
         type: string
+      resume_run_number:
+        description: "Optional prior acquisition run number to resume; leave blank for a new run"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -85,13 +90,20 @@ jobs:
       - name: Acquire up to 100 individually verified CC0 tracks (default 50)
         env:
           UNCOMMON_EAR_API_KEY: ${{ secrets.UNCOMMON_EAR_API_KEY }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
         run: |
+          RESUME_ARGS=()
+          if [ -n "${{ inputs.resume_run_number }}" ]; then
+            RESUME_ARGS+=(--resume-checkpoint)
+          fi
           python tools/model_training/acquire_uncommon_ear_cc0.py \
-            --max-tracks "${{ inputs.max_tracks || '12' }}" \
+            --max-tracks "${{ inputs.max_tracks || '50' }}" \
             --extractor build/tools/model_training/psychic_extract_track_features \
             --audio-dir build/uncommon-ear/audio \
             --output-dir build/uncommon-ear/output \
-            --exclude-manifest build/uncommon-ear/exclude-manifest.json
+            --exclude-manifest build/uncommon-ear/exclude-manifest.json \
+            --checkpoint-run-id "${{ inputs.resume_run_number || github.run_number }}" \
+            "${RESUME_ARGS[@]}"
       - name: Save feature vectors and provenance privately
         env:
           HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}

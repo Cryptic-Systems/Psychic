@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# Serialize acquisition writers until durable shared checkpoints are introduced.
+concurrency:
+  group: psychic-uncommon-ear-acquisition
+  cancel-in-progress: false
+
 jobs:
   acquire:
     name: Verify licences, extract features, and archive private research artifacts

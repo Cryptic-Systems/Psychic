@@ -128,11 +128,13 @@ def main():
         excluded_hashes = set(manifest.get("audio_sha256s", []))
         excluded_artists = {artist_key(x) for x in manifest.get("artist_names", []) if artist_key(x)}
     diag, selected, cursor = defaultdict(int), [], None
+    print("Starting CC0 acquisition: target=%d; historical track IDs=%d; audio hashes=%d; artist identities=%d" % (a.max_tracks, len(excluded_ids), len(excluded_hashes), len(excluded_artists)), flush=True)
     selected_artist_keys = set()
     while len(selected) < a.max_tracks and diag["search_pages"] < 20:
         params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"shuffle"}
         if cursor: params["cursor"] = cursor
         page = api_get(s, "/search", params); diag["search_pages"] += 1
+        print("Search page %d: %d results; selected=%d/%d" % (diag["search_pages"], len(page.get("tracks", [])), len(selected), a.max_tracks), flush=True)
         diag["catalog_total"] = int(page.get("total") or 0)
         for summary in page.get("tracks", []):
             diag["search_results"] += 1
@@ -143,6 +145,8 @@ def main():
             detail = api_get(s, f"/tracks/{tid}")
             track = detail.get("track", detail)
             ok, reason = verified_track(track); diag[f"detail_{reason}"] += 1
+            if diag["search_results"] % 10 == 0:
+                print("Catalogue progress: examined=%d; selected=%d/%d; latest_detail=%s" % (diag["search_results"], len(selected), a.max_tracks, reason), flush=True)
             creator_key = artist_key(track.get("artist"))
             if ok and creator_key in excluded_artists:
                 diag["historical_artist_excluded"] += 1
@@ -157,9 +161,11 @@ def main():
         cursor = page.get("cursor")
         if not cursor: break
         time.sleep(6.1)
+    print("Catalogue scan complete: selected=%d; beginning feature extraction" % len(selected), flush=True)
     records, metadata, failures = [], [], []
     seen_hashes = set(excluded_hashes)
-    for track in selected:
+    for index, track in enumerate(selected, start=1):
+        print("Feature extraction %d/%d: %s — %s" % (index, len(selected), track.get("artist", "unknown"), track.get("title", "untitled")), flush=True)
         try:
             row = extract(track, a.audio_dir, a.extractor, s)
             if row["audio_sha256"] in seen_hashes:
@@ -179,7 +185,11 @@ def main():
                 "preview_url":str(track.get("preview_url") or ""),
                 "license":"CC0-1.0","license_source":track["source_page"],
                 "metadata_source":"Uncommon Ear track-level verified catalogue record"})
-        except Exception as exc: failures.append({"catalog_id":track.get("id"),"error":str(exc)[:500]})
+        except Exception as exc:
+            failures.append({"catalog_id":track.get("id"),"error":str(exc)[:500]})
+            print("Extraction failed for catalog ID %s: %s" % (track.get("id"), str(exc)[:240]), flush=True)
+        else:
+            print("Feature extraction complete: %d records retained so far" % len(records), flush=True)
         time.sleep(6.1)
     split_by_artist = defaultdict(set)
     for row in records: split_by_artist[row["artist"].casefold().strip()].add(row["split"])
@@ -198,7 +208,7 @@ def main():
             "split":x["split"],"audio_sha256":x["audio_sha256"],"catalog_page":x["provenance"]["catalog_page"],
             "source_page":x["provenance"]["source_page"],"license":x["provenance"]["license"],
             "license_status":x["provenance"]["license_status"]} for x in records]}
-    write_json(a.output_dir/"acquisition-report.json",report); print(json.dumps(report,indent=2,sort_keys=True))
+    write_json(a.output_dir/"acquisition-report.json",report); print(json.dumps(report,indent=2,sort_keys=True), flush=True)
     return 0 if records else 2
 
 if __name__ == "__main__": raise SystemExit(main())

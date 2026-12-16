@@ -206,34 +206,34 @@ def main():
     if not state:
         cursor = None
         while len(selected) < a.max_tracks and diag["search_pages"] < 20:
-        params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"shuffle"}
-        if cursor: params["cursor"] = cursor
-        page = api_get(s, "/search", params); diag["search_pages"] += 1
-        print("Search page %d: %d results; selected=%d/%d" % (diag["search_pages"], len(page.get("tracks", [])), len(selected), a.max_tracks), flush=True)
-        diag["catalog_total"] = int(page.get("total") or 0)
-        for summary in page.get("tracks", []):
-            diag["search_results"] += 1
-            tid = summary.get("id")
-            if not isinstance(tid, str) or not tid: diag["missing_ids"] += 1; continue
-            if f"uncommon-ear:{tid}" in excluded_ids: diag["duplicate_track_id"] += 1; continue
-            if any(str(x.get("id")) == tid for x in selected): diag["duplicate_in_search"] += 1; continue
-            detail = api_get(s, f"/tracks/{tid}")
-            track = detail.get("track", detail)
-            ok, reason = verified_track(track); diag[f"detail_{reason}"] += 1
-            if diag["search_results"] % 10 == 0:
-                print("Catalogue progress: examined=%d; selected=%d/%d; latest_detail=%s" % (diag["search_results"], len(selected), a.max_tracks, reason), flush=True)
-            creator_key = artist_key(track.get("artist"))
-            if ok and creator_key in excluded_artists:
-                diag["historical_artist_excluded"] += 1
-                ok = False
-            if ok and creator_key in selected_artist_keys:
-                diag["duplicate_artist_in_batch"] += 1
-                ok = False
-            if ok:
-                selected.append(track); selected_artist_keys.add(creator_key); diag["selected"] += 1
-            if len(selected) >= a.max_tracks: break
-            time.sleep(6.1)
-        cursor = page.get("cursor")
+            params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"shuffle"}
+            if cursor: params["cursor"] = cursor
+            page = api_get(s, "/search", params); diag["search_pages"] += 1
+            print("Search page %d: %d results; selected=%d/%d" % (diag["search_pages"], len(page.get("tracks", [])), len(selected), a.max_tracks), flush=True)
+            diag["catalog_total"] = int(page.get("total") or 0)
+            for summary in page.get("tracks", []):
+                diag["search_results"] += 1
+                tid = summary.get("id")
+                if not isinstance(tid, str) or not tid: diag["missing_ids"] += 1; continue
+                if f"uncommon-ear:{tid}" in excluded_ids: diag["duplicate_track_id"] += 1; continue
+                if any(str(x.get("id")) == tid for x in selected): diag["duplicate_in_search"] += 1; continue
+                detail = api_get(s, f"/tracks/{tid}")
+                track = detail.get("track", detail)
+                ok, reason = verified_track(track); diag[f"detail_{reason}"] += 1
+                if diag["search_results"] % 10 == 0:
+                    print("Catalogue progress: examined=%d; selected=%d/%d; latest_detail=%s" % (diag["search_results"], len(selected), a.max_tracks, reason), flush=True)
+                creator_key = artist_key(track.get("artist"))
+                if ok and creator_key in excluded_artists:
+                    diag["historical_artist_excluded"] += 1
+                    ok = False
+                if ok and creator_key in selected_artist_keys:
+                    diag["duplicate_artist_in_batch"] += 1
+                    ok = False
+                if ok:
+                    selected.append(track); selected_artist_keys.add(creator_key); diag["selected"] += 1
+                if len(selected) >= a.max_tracks: break
+                time.sleep(6.1)
+            cursor = page.get("cursor")
             if not cursor: break
             time.sleep(6.1)
         checkpoint.save({"selected": selected, "records": records, "metadata": metadata,
@@ -251,21 +251,21 @@ def main():
             row = extract(track, a.audio_dir, a.extractor, s)
             if row["audio_sha256"] in seen_hashes:
                 diag["duplicate_audio_hash"] += 1
-                continue
-            seen_hashes.add(row["audio_sha256"])
-            row["split"] = split_for_artist(row["artist"])
-            row["track_group_id"] = row["track_id"]
-            row["split_group_id"] = "artist:" + hashlib.sha256(artist_key(row["artist"]).encode()).hexdigest()[:20]
-            records.append(row)
-            tags = track.get("tags") or {}
-            metadata.append({"track_id":row["track_id"],"title":row["title"],"artist":row["artist"],
-                "description":str(track.get("description") or ""),
-                "tags":[str(x) for group in ("genre","mood","use","instrument") for x in (tags.get(group) or [])],
-                "genre_tags":[str(x) for x in (tags.get("genre") or [])],
-                "attribution":str(track.get("credit_line") or ""),"original_page":track["source_page"],
-                "preview_url":str(track.get("preview_url") or ""),
-                "license":"CC0-1.0","license_source":track["source_page"],
-                "metadata_source":"Uncommon Ear track-level verified catalogue record"})
+            else:
+                seen_hashes.add(row["audio_sha256"])
+                row["split"] = split_for_artist(row["artist"])
+                row["track_group_id"] = row["track_id"]
+                row["split_group_id"] = "artist:" + hashlib.sha256(artist_key(row["artist"]).encode()).hexdigest()[:20]
+                records.append(row)
+                tags = track.get("tags") or {}
+                metadata.append({"track_id":row["track_id"],"title":row["title"],"artist":row["artist"],
+                    "description":str(track.get("description") or ""),
+                    "tags":[str(x) for group in ("genre","mood","use","instrument") for x in (tags.get(group) or [])],
+                    "genre_tags":[str(x) for x in (tags.get("genre") or [])],
+                    "attribution":str(track.get("credit_line") or ""),"original_page":track["source_page"],
+                    "preview_url":str(track.get("preview_url") or ""),
+                    "license":"CC0-1.0","license_source":track["source_page"],
+                    "metadata_source":"Uncommon Ear track-level verified catalogue record"})
         except Exception as exc:
             failures.append({"catalog_id":track.get("id"),"error":str(exc)[:500]})
             print("Extraction failed for catalog ID %s: %s" % (track.get("id"), str(exc)[:240]), flush=True)

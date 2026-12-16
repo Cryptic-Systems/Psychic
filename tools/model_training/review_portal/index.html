@@ -25,6 +25,12 @@
   <p><a id="sourceLink" target="_blank" rel="noopener noreferrer">Open original listening page</a></p>
   <p class="muted"><a id="sourceAltLink" target="_blank" rel="noopener noreferrer" hidden>Try alternate FMA page address</a> · <a id="sourceSearchLink" target="_blank" rel="noopener noreferrer" hidden>Search FMA for this track and artist</a></p>
   <p class="muted" id="sourceMeta"></p>
+  <div class="panel" id="licensePanel"><strong>Track licence evidence</strong>
+    <p id="licenseDetails" class="muted"></p><p id="licenseLinks" class="muted"></p><p id="licenseDecisionStatus" class="status">Licence decision: pending</p>
+    <button type="button" id="licenseAccept">Accept licence for grading</button>
+    <button type="button" id="licenseSkip">Skip — unsuitable licence</button>
+    <button type="button" id="licenseHold">Needs verification</button>
+  </div>
   <div class="warning"><strong>Listen before labeling.</strong> Do not use genre, artist identity, title, or model predictions to choose a class. If the recording is ambiguous or unsuitable, choose indeterminate. Also verify the license shown on the FMA track page: if it differs from the queue license or is not CC BY 4.0 / CC0, leave the record pending and report the mismatch instead of labeling it.</div>
   <label for="label">3. Bass-character label</label>
   <select id="label">
@@ -56,7 +62,16 @@
 (() => {
   const $ = id => document.getElementById(id);
   const labels = ["deep_sub_dominant","upper_bass_dominant","transient_weighted","broad_or_balanced","indeterminate"];
-  let queue = [], index = 0, reviews = new Map();
+  let queue = [], index = 0, reviews = new Map(), licenceDecisions = new Map(), queueStorageKey = "";
+  function persistProgress() {
+    if (!queueStorageKey) return;
+    try {
+      localStorage.setItem(queueStorageKey, JSON.stringify({
+        reviews: Array.from(reviews.entries()),
+        licenceDecisions: Array.from(licenceDecisions.entries())
+      }));
+    } catch (error) { $("loadStatus").textContent = "Progress could not be saved in this browser: " + error.message; }
+  }
   const safeText = value => typeof value === "string" ? value : "";
   function render() {
     if (!queue.length) return;
@@ -90,7 +105,41 @@
     $("sourceSearchLink").hidden = !searchTerms;
     $("sourceSearchLink").href = searchUrl;
     $("sourceMeta").textContent = "License: " + safeText(item.license) + " · Split: " + safeText(item.split) + (validPreview ? " · Preview player available (listening only; not training audio)." : " · No direct preview supplied; use the original listening page.");
+    const evidence = item.license_evidence || {};
+    const licenceName = safeText(evidence.name) || safeText(item.license) || "Unknown";
+    const licenceStatus = safeText(evidence.status) || "not supplied";
+    const licenceUrl = safeText(evidence.url);
+    const licenceSource = safeText(evidence.source_url) || url;
+    const term = value => value === true ? "Yes" : value === false ? "No" : "Unknown";
+    $("licenseDetails").textContent = licenceName + " · verification: " + licenceStatus +
+      " · commercial use: " + term(evidence.commercial_use) +
+      " · attribution required: " + term(evidence.attribution_required) +
+      " · share-alike: " + term(evidence.share_alike);
+    const linkBox = $("licenseLinks"); linkBox.replaceChildren();
+    [[licenceUrl, "Open licence terms"], [licenceSource, "Open track/source evidence"]].forEach(([href, label]) => {
+      if (!/^https:\/\//i.test(href)) return;
+      const link = document.createElement("a"); link.href = href; link.target = "_blank";
+      link.rel = "noopener noreferrer"; link.textContent = label; linkBox.appendChild(link);
+      linkBox.appendChild(document.createTextNode(" · "));
+    });
+    const decision = licenceDecisions.get(item.record_id) || (reviews.get(item.record_id) || {}).license_decision || "pending";
+    $("licenseDecisionStatus").textContent = "Licence decision: " + decision;
+    $("label").disabled = decision !== "accepted";
+    const canonicalLicenceUrls = {
+      "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/"
+    };
+    const expectedAttribution = item.license === "CC-BY-4.0";
+    const acceptableEvidence = ["verified", "catalogue_verified"].includes(licenceStatus) &&
+      evidence.commercial_use === true && evidence.share_alike === false &&
+      evidence.attribution_required === expectedAttribution &&
+      licenceUrl === canonicalLicenceUrls[item.license] &&
+      /^https:\/\//i.test(licenceSource);
+    $("licenseAccept").disabled = !acceptableEvidence;
+    $("licenseAccept").title = acceptableEvidence ? "Accept verified CC0 or CC BY 4.0 evidence." : "Cannot accept: evidence is incomplete or outside policy.";
     const saved = reviews.get(item.record_id);
+    const currentDecision = licenceDecisions.get(item.record_id) || (saved || {}).license_decision || "pending";
+    $("label").disabled = currentDecision !== "accepted";
     $("label").value = saved ? (saved.gold_label || "") : "";
     $("confidence").value = saved && typeof saved.confidence === "number" ? saved.confidence : 0.8;
     $("confidenceValue").textContent = Number($("confidence").value).toFixed(2);
@@ -108,14 +157,38 @@
         if (!labels.includes(item.gold_label) && item.gold_label !== null) throw new Error("Queue contains an unsupported label.");
         ids.add(item.record_id);
       }
-      queue = parsed; index = 0; reviews.clear();
-      $("loadStatus").textContent = "Loaded " + queue.length + " blinded review records.";
+      queue = parsed; index = 0; reviews.clear(); licenceDecisions.clear();
+      const fingerprint = parsed.map(item => item.record_id).join("|");
+      queueStorageKey = "psychic-review-v2:" + fingerprint;
+      try {
+        const saved = JSON.parse(localStorage.getItem(queueStorageKey) || "{}");
+        for (const [id, value] of (saved.reviews || [])) reviews.set(id, value);
+        for (const [id, value] of (saved.licenceDecisions || [])) licenceDecisions.set(id, value);
+      } catch { reviews.clear(); licenceDecisions.clear(); }
+      $("loadStatus").textContent = "Loaded " + queue.length + " records. Browser-local progress restored: " + reviews.size + " touched.";
       render();
     } catch (error) { $("loadStatus").textContent = "Could not load queue: " + error.message; }
   });
   $("confidence").addEventListener("input", () => $("confidenceValue").textContent = Number($("confidence").value).toFixed(2));
+  function setLicenceDecision(decision) {
+    const item = queue[index]; if (!item) return;
+    if (decision === "accepted" && $("licenseAccept").disabled) {
+      alert("This track does not have complete, individually verified CC0 or CC BY 4.0 evidence."); return;
+    }
+    licenceDecisions.set(item.record_id, decision);
+    const prior = reviews.get(item.record_id) || {};
+    reviews.set(item.record_id, {...prior, ...item, license_decision: decision});
+    persistProgress();
+    $("licenseDecisionStatus").textContent = "Licence decision: " + decision;
+    $("progress").textContent = (index + 1) + " / " + queue.length + " · " + reviews.size + " records touched";
+  }
+  $("licenseAccept").addEventListener("click", () => setLicenceDecision("accepted"));
+  $("licenseSkip").addEventListener("click", () => setLicenceDecision("skipped"));
+  $("licenseHold").addEventListener("click", () => setLicenceDecision("needs_verification"));
   function saveCurrent() {
     const item = queue[index], label = $("label").value, reviewer = $("reviewer").value.trim();
+    const decision = licenceDecisions.get(item.record_id) || (reviews.get(item.record_id) || {}).license_decision || "pending";
+    if (label && decision !== "accepted") { alert("Accept the verified track licence before grading this recording."); return false; }
     if (label && !reviewer) { alert("Enter an opaque reviewer ID before saving a label."); return false; }
     if (label && !labels.includes(label)) return false;
     const completed = !!label && label !== "abstain";
@@ -127,19 +200,25 @@
       reviewer_id: completed || abstained ? reviewer : null,
       reviewed_at: completed || abstained ? new Date().toISOString() : null,
       confidence: completed ? Number($("confidence").value) : null,
-      rationale: completed || abstained ? $("rationale").value.trim() : ""
+      rationale: completed || abstained ? $("rationale").value.trim() : "",
+      license_decision: licenceDecisions.get(item.record_id) || (reviews.get(item.record_id) || {}).license_decision || "pending"
     });
+    persistProgress();
     return true;
   }
   $("save").addEventListener("click", () => { if (!saveCurrent()) return; if (index < queue.length-1) index++; render(); });
   $("skip").addEventListener("click", () => { if (index < queue.length-1) index++; render(); });
   $("back").addEventListener("click", () => { if (index > 0) index--; render(); });
   $("export").addEventListener("click", () => {
-    const rows = queue.map(item => reviews.get(item.record_id) || {...item, gold_label:null, reviewer_id:null, reviewed_at:null});
-    const blob = new Blob([rows.map(row => JSON.stringify(row)).join("\n") + "\n"], {type:"application/x-ndjson"});
+    const rows = queue.map(item => ({...item, ...(reviews.get(item.record_id) || {}),
+      license_decision: licenceDecisions.get(item.record_id) || (reviews.get(item.record_id) || {}).license_decision || "pending",
+      gold_label: (reviews.get(item.record_id) || {}).gold_label || null}));
+    const accepted = rows.filter(row => row.license_decision === "accepted" && labels.includes(row.gold_label));
+    if (!accepted.length) { alert("No licence-accepted, completed grades to export yet."); return; }
+    const blob = new Blob([accepted.map(row => JSON.stringify(row)).join("\n") + "\n"], {type:"application/x-ndjson"});
     const url = URL.createObjectURL(blob), a = document.createElement("a");
     a.href = url; a.download = "psychic_gold_reviews_completed.jsonl"; a.click(); URL.revokeObjectURL(url);
-    $("exportStatus").textContent = reviews.size + " of " + queue.length + " records have review entries.";
+    $("exportStatus").textContent = accepted.length + " accepted, graded records exported; " + queue.length + " candidates in queue.";
   });
 })();
 </script>

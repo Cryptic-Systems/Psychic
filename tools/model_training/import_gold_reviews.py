@@ -17,6 +17,11 @@ LABELS = {
     "transient_weighted", "broad_or_balanced", "indeterminate",
 }
 APPROVED_LICENSES = {"CC0-1.0", "CC-BY-4.0"}
+CANONICAL_LICENSE_URLS = {
+    "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/",
+}
+
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -76,6 +81,8 @@ def import_reviews(base_rows: list[dict], silver_rows: list[dict],
         seen_review_ids.add(review_id)
         if review.get("review_task") != "bass_character":
             raise ValueError(f"{record_id}: unsupported review_task")
+        if review.get("license_decision") != "accepted":
+            raise ValueError(f"{record_id}: licence must be explicitly accepted before gold import")
         label = review.get("gold_label")
         if label not in LABELS:
             raise ValueError(f"{record_id}: invalid gold_label {label!r}")
@@ -91,6 +98,22 @@ def import_reviews(base_rows: list[dict], silver_rows: list[dict],
             raise ValueError(f"{record_id}: confidence must be in (0, 1]")
         row = by_id[record_id]
         provenance = row["provenance"]
+        license_name = provenance.get("license")
+        if provenance.get("license_status") not in {"verified", "catalogue_verified"}:
+            raise ValueError(f"{record_id}: track-level licence verification is missing")
+        if provenance.get("license_url") != CANONICAL_LICENSE_URLS[license_name]:
+            raise ValueError(f"{record_id}: licence URL does not match declared canonical licence")
+        expected_attribution = license_name == "CC-BY-4.0"
+        if (provenance.get("commercial_use") is not True
+                or provenance.get("share_alike") is not False
+                or provenance.get("attribution_required") is not expected_attribution):
+            raise ValueError(f"{record_id}: licence terms do not match the approved licence policy")
+        source_url = (provenance.get("license_source_url")
+                      or provenance.get("source_page") or provenance.get("original_page"))
+        if not isinstance(source_url, str) or not source_url.startswith("https://"):
+            raise ValueError(f"{record_id}: HTTPS track-level licence/source evidence is incomplete")
+        if review.get("license") != license_name:
+            raise ValueError(f"{record_id}: review licence does not match corpus provenance")
         checks = {
             "track_id": provenance.get("track_id"),
             "artist": provenance.get("artist"),

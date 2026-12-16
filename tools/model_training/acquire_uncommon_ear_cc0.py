@@ -136,6 +136,8 @@ class DurableCheckpoint:
         from huggingface_hub import HfApi, hf_hub_download
         self.repo_id = repo_id
         self.run_id = str(run_id)
+        if not self.run_id.isdigit():
+            raise ValueError("checkpoint run ID must contain digits only")
         self.output_dir = output_dir
         self.token = token
         self.path = f"pilot/uncommon_ear_checkpoints/run-{self.run_id}/checkpoint.json"
@@ -147,6 +149,8 @@ class DurableCheckpoint:
             self.state = json.loads(Path(local).read_text(encoding="utf-8"))
             if self.state.get("schema_version") != 1:
                 raise ValueError("unsupported acquisition checkpoint schema")
+            if not isinstance(self.state.get("selected"), list) or not isinstance(self.state.get("processed_ids"), list):
+                raise ValueError("checkpoint is missing required candidate/progress state")
             print("Resumed checkpoint run %s: %d/%d tracks processed" % (
                 self.run_id, len(self.state.get("processed_ids", [])),
                 len(self.state.get("selected", []))), flush=True)

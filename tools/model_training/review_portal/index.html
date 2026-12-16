@@ -125,9 +125,16 @@
     const decision = licenceDecisions.get(item.record_id) || (reviews.get(item.record_id) || {}).license_decision || "pending";
     $("licenseDecisionStatus").textContent = "Licence decision: " + decision;
     $("label").disabled = decision !== "accepted";
+    const canonicalLicenceUrls = {
+      "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/"
+    };
+    const expectedAttribution = item.license === "CC-BY-4.0";
     const acceptableEvidence = ["verified", "catalogue_verified"].includes(licenceStatus) &&
       evidence.commercial_use === true && evidence.share_alike === false &&
-      !!licenceUrl && !!licenceSource && ["CC0-1.0", "CC-BY-4.0"].includes(item.license);
+      evidence.attribution_required === expectedAttribution &&
+      licenceUrl === canonicalLicenceUrls[item.license] &&
+      /^https:\/\//i.test(licenceSource);
     $("licenseAccept").disabled = !acceptableEvidence;
     $("licenseAccept").title = acceptableEvidence ? "Accept verified CC0 or CC BY 4.0 evidence." : "Cannot accept: evidence is incomplete or outside policy.";
     const saved = reviews.get(item.record_id);

@@ -62,7 +62,16 @@
 (() => {
   const $ = id => document.getElementById(id);
   const labels = ["deep_sub_dominant","upper_bass_dominant","transient_weighted","broad_or_balanced","indeterminate"];
-  let queue = [], index = 0, reviews = new Map(), licenceDecisions = new Map();
+  let queue = [], index = 0, reviews = new Map(), licenceDecisions = new Map(), queueStorageKey = "";
+  function persistProgress() {
+    if (!queueStorageKey) return;
+    try {
+      localStorage.setItem(queueStorageKey, JSON.stringify({
+        reviews: Array.from(reviews.entries()),
+        licenceDecisions: Array.from(licenceDecisions.entries())
+      }));
+    } catch (error) { $("loadStatus").textContent = "Progress could not be saved in this browser: " + error.message; }
+  }
   const safeText = value => typeof value === "string" ? value : "";
   function render() {
     if (!queue.length) return;
@@ -142,7 +151,14 @@
         ids.add(item.record_id);
       }
       queue = parsed; index = 0; reviews.clear(); licenceDecisions.clear();
-      $("loadStatus").textContent = "Loaded " + queue.length + " blinded review records.";
+      const fingerprint = parsed.map(item => item.record_id).join("|");
+      queueStorageKey = "psychic-review-v2:" + fingerprint;
+      try {
+        const saved = JSON.parse(localStorage.getItem(queueStorageKey) || "{}");
+        for (const [id, value] of (saved.reviews || [])) reviews.set(id, value);
+        for (const [id, value] of (saved.licenceDecisions || [])) licenceDecisions.set(id, value);
+      } catch { reviews.clear(); licenceDecisions.clear(); }
+      $("loadStatus").textContent = "Loaded " + queue.length + " records. Browser-local progress restored: " + reviews.size + " touched.";
       render();
     } catch (error) { $("loadStatus").textContent = "Could not load queue: " + error.message; }
   });
@@ -155,6 +171,7 @@
     licenceDecisions.set(item.record_id, decision);
     const prior = reviews.get(item.record_id) || {};
     reviews.set(item.record_id, {...prior, ...item, license_decision: decision});
+    persistProgress();
     $("licenseDecisionStatus").textContent = "Licence decision: " + decision;
     $("progress").textContent = (index + 1) + " / " + queue.length + " · " + reviews.size + " records touched";
   }
@@ -179,6 +196,7 @@
       rationale: completed || abstained ? $("rationale").value.trim() : "",
       license_decision: licenceDecisions.get(item.record_id) || (reviews.get(item.record_id) || {}).license_decision || "pending"
     });
+    persistProgress();
     return true;
   }
   $("save").addEventListener("click", () => { if (!saveCurrent()) return; if (index < queue.length-1) index++; render(); });

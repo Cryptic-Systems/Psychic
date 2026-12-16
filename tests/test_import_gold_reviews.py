@@ -15,6 +15,10 @@ def corpus_row(record_id, artist, title, split="train", label="upper_bass_domina
         "provenance": {
             "source": "Uncommon Ear", "track_id": record_id,
             "artist": artist, "title": title, "license": "CC0-1.0",
+            "license_status": "verified", "commercial_use": True,
+            "share_alike": False,
+            "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "license_source_url": "https://example.org/track",
         },
     }
 
@@ -24,7 +28,7 @@ def review(row, label="broad_or_balanced"):
         "record_id": row["record_id"], "track_id": row["provenance"]["track_id"],
         "artist": row["provenance"]["artist"], "title": row["provenance"]["title"],
         "license": "CC0-1.0", "split": row["split"],
-        "review_task": "bass_character", "gold_label": label,
+        "review_task": "bass_character", "license_decision": "accepted", "gold_label": label,
         "review_id": "review:" + row["record_id"], "reviewer_id": "reviewer",
         "reviewed_at": "2026-12-15T10:00:00Z", "confidence": 0.8,
         "rationale": "",
@@ -69,6 +73,19 @@ class GoldReviewImportTests(unittest.TestCase):
         row = corpus_row("ue:4", "artist", "track")
         with self.assertRaisesRegex(ValueError, "duplicate review"):
             import_reviews([], [row], [review(row), review(row)])
+
+    def test_unaccepted_licence_is_rejected(self):
+        row = corpus_row("ue:6", "artist", "track")
+        item = review(row)
+        item["license_decision"] = "needs_verification"
+        with self.assertRaisesRegex(ValueError, "licence must be explicitly accepted"):
+            import_reviews([], [row], [item])
+
+    def test_unverified_track_licence_is_rejected(self):
+        row = corpus_row("ue:7", "artist", "track")
+        row["provenance"]["license_status"] = "not_supplied"
+        with self.assertRaisesRegex(ValueError, "track-level licence verification"):
+            import_reviews([], [row], [review(row)])
 
     def test_unknown_record_is_rejected(self):
         row = corpus_row("ue:5", "artist", "track")

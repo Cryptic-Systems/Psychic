@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 
-# Serialize acquisition writers until durable shared checkpoints are introduced.
+# Serialize acquisition writers because the durable run checkpoint is a single mutable manifest.
 concurrency:
   group: psychic-uncommon-ear-acquisition
   cancel-in-progress: false

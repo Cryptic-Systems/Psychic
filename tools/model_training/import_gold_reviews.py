@@ -76,6 +76,8 @@ def import_reviews(base_rows: list[dict], silver_rows: list[dict],
         seen_review_ids.add(review_id)
         if review.get("review_task") != "bass_character":
             raise ValueError(f"{record_id}: unsupported review_task")
+        if review.get("license_decision") != "accepted":
+            raise ValueError(f"{record_id}: licence must be explicitly accepted before gold import")
         label = review.get("gold_label")
         if label not in LABELS:
             raise ValueError(f"{record_id}: invalid gold_label {label!r}")
@@ -91,6 +93,12 @@ def import_reviews(base_rows: list[dict], silver_rows: list[dict],
             raise ValueError(f"{record_id}: confidence must be in (0, 1]")
         row = by_id[record_id]
         provenance = row["provenance"]
+        if provenance.get("license_status") not in {"verified", "catalogue_verified"}:
+            raise ValueError(f"{record_id}: track-level licence verification is missing")
+        if provenance.get("commercial_use") is not True or provenance.get("share_alike") is not False:
+            raise ValueError(f"{record_id}: licence terms do not meet Psychic's policy")
+        if not provenance.get("license_url") or not (provenance.get("license_source_url") or provenance.get("source_page") or provenance.get("original_page")):
+            raise ValueError(f"{record_id}: licence/source evidence URLs are incomplete")
         checks = {
             "track_id": provenance.get("track_id"),
             "artist": provenance.get("artist"),

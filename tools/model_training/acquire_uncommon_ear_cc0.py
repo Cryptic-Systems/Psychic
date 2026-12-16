@@ -111,7 +111,7 @@ def main():
     p.add_argument("--output-dir", type=Path, required=True)
     p.add_argument("--exclude-manifest", type=Path, required=True)
     a = p.parse_args()
-    if not 1 <= a.max_tracks <= 12: p.error("--max-tracks must be in [1, 12]")
+    if not 1 <= a.max_tracks <= 100: p.error("--max-tracks must be in [1, 100]")
     if not a.extractor.is_file(): p.error(f"native extractor not found: {a.extractor}")
     key = os.environ.get("UNCOMMON_EAR_API_KEY", "")
     if not key.startswith("ue_"): raise SystemExit("UNCOMMON_EAR_API_KEY is missing or malformed")

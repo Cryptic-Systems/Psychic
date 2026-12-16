@@ -88,7 +88,7 @@ jobs:
             build/merged-gold/data/corpus.jsonl \
             --output build/merged-gold/model/psychic_merged_gold_baseline.json \
             --epochs "$TRAINING_EPOCHS" \
-            --min-bass-per-class 1 \
+            --min-bass-per-class 5 \
             --min-silver-confidence 0.50 \
             --silver-weight 0.35 \
             --heuristic-silver-weight 0.15

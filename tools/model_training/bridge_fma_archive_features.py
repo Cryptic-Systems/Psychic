@@ -71,7 +71,12 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
         metadata.append({
             "track_id":tid,"title":raw["title"],"artist":raw["artist"],
             "description":"","tags":[],"genre_tags":[],"attribution":"",
-            "original_page":"","license":raw["license"],
+            "original_page":candidate.get("track_url") or "","license":raw["license"],
+            "license_name":("Creative Commons Attribution 4.0 International" if raw["license"]=="CC-BY-4.0" else "CC0 1.0 Universal"),
+            "license_url":("https://creativecommons.org/licenses/by/4.0/" if raw["license"]=="CC-BY-4.0" else "https://creativecommons.org/publicdomain/zero/1.0/"),
+            "license_status":"catalogue_verified","commercial_use":True,
+            "attribution_required":raw["license"]=="CC-BY-4.0","share_alike":False,
+            "license_source_url":candidate.get("track_url") or "",
             "license_source":raw.get("license_source",""),
             "metadata_source":"FMA catalogue allowlist; no descriptive tags supplied"
         })

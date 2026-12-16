@@ -47,6 +47,9 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
             raise ValueError(f"{tid}: archive/inventory licence mismatch")
         if raw.get("artist")!=candidate.get("artist") or raw.get("title")!=candidate.get("title"):
             raise ValueError(f"{tid}: archive/inventory attribution metadata mismatch")
+        track_url = candidate.get("track_url")
+        if not isinstance(track_url, str) or not track_url.startswith("https://"):
+            raise ValueError(f"{tid}: missing HTTPS track-level licence evidence URL")
         features=raw.get("features")
         if not isinstance(features,list) or len(features)!=19 or any(
             isinstance(x,bool) or not isinstance(x,(int,float)) or not math.isfinite(x) or not 0<=x<=1 for x in features
@@ -71,12 +74,12 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
         metadata.append({
             "track_id":tid,"title":raw["title"],"artist":raw["artist"],
             "description":"","tags":[],"genre_tags":[],"attribution":"",
-            "original_page":candidate.get("track_url") or "","license":raw["license"],
+            "original_page":track_url,"license":raw["license"],
             "license_name":("Creative Commons Attribution 4.0 International" if raw["license"]=="CC-BY-4.0" else "CC0 1.0 Universal"),
             "license_url":("https://creativecommons.org/licenses/by/4.0/" if raw["license"]=="CC-BY-4.0" else "https://creativecommons.org/publicdomain/zero/1.0/"),
             "license_status":"catalogue_verified","commercial_use":True,
             "attribution_required":raw["license"]=="CC-BY-4.0","share_alike":False,
-            "license_source_url":candidate.get("track_url") or "",
+            "license_source_url":track_url,
             "license_source":raw.get("license_source",""),
             "metadata_source":"FMA catalogue allowlist; no descriptive tags supplied"
         })

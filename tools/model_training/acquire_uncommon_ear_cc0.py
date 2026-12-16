@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Acquire individually verified Uncommon Ear CC0 music and extract Psychic features."""
 from __future__ import annotations
-import argparse, hashlib, ipaddress, json, os, re, subprocess, time
+import argparse, hashlib, ipaddress, json, os, random, re, subprocess, time
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlparse
@@ -25,15 +25,38 @@ def safe_https_url(value):
         if "rejected" in str(exc): raise
     return value
 
-def api_get(session, path, params=None):
-    response = session.get(f"{API}{path}", params=params, timeout=45)
-    if response.status_code == 429:
-        time.sleep(max(6, int(response.headers.get("Retry-After", "6"))))
-        response = session.get(f"{API}{path}", params=params, timeout=45)
-    response.raise_for_status()
-    payload = response.json()
-    if not isinstance(payload, dict): raise ValueError("API returned non-object response")
-    return payload
+def api_get(session, path, params=None, *, max_attempts=6, max_retry_after=60):
+    """GET with bounded retries, bounded waits, and visible request progress."""
+    url = f"{API}{path}"
+    for attempt in range(1, max_attempts + 1):
+        print(f"API request start: {path}; attempt={attempt}/{max_attempts}", flush=True)
+        try:
+            response = session.get(url, params=params, timeout=(10, 45))
+            if response.status_code == 429 or 500 <= response.status_code < 600:
+                if attempt >= max_attempts:
+                    response.raise_for_status()
+                try:
+                    requested_wait = float(response.headers.get("Retry-After", "0"))
+                except (TypeError, ValueError):
+                    requested_wait = 0
+                backoff = min(30.0, 2.0 ** (attempt - 1))
+                wait_seconds = min(max_retry_after, max(6.0, requested_wait, backoff))
+                print(f"API transient HTTP {response.status_code}: {path}; retrying in {wait_seconds:.1f}s", flush=True)
+                time.sleep(wait_seconds + random.uniform(0, min(1.0, wait_seconds * 0.1)))
+                continue
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict):
+                raise ValueError("API returned non-object response")
+            print(f"API request complete: {path}; status={response.status_code}", flush=True)
+            return payload
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            if attempt >= max_attempts:
+                raise
+            wait_seconds = min(30.0, 2.0 ** (attempt - 1))
+            print(f"API network error: {path}; {type(exc).__name__}; retrying in {wait_seconds:.1f}s", flush=True)
+            time.sleep(wait_seconds + random.uniform(0, min(1.0, wait_seconds * 0.1)))
+    raise RuntimeError(f"API request exhausted retry budget: {path}")
 
 def verified_track(track):
     lic, terms = track.get("license") or {}, track.get("terms") or {}

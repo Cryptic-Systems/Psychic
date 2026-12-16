@@ -26,14 +26,50 @@ def safe_https_url(value):
     return value
 
 def api_get(session, path, params=None):
-    response = session.get(f"{API}{path}", params=params, timeout=45)
-    if response.status_code == 429:
-        time.sleep(max(6, int(response.headers.get("Retry-After", "6"))))
-        response = session.get(f"{API}{path}", params=params, timeout=45)
-    response.raise_for_status()
-    payload = response.json()
-    if not isinstance(payload, dict): raise ValueError("API returned non-object response")
-    return payload
+    """GET an API resource with bounded, visible retries for throttling/transient errors."""
+    url = f"{API}{path}"
+    max_attempts = 4
+    for attempt in range(1, max_attempts + 1):
+        print("API request: %s (attempt %d/%d)" % (path, attempt, max_attempts), flush=True)
+        try:
+            response = session.get(url, params=params, timeout=(10, 45))
+        except requests.RequestException as exc:
+            if attempt >= max_attempts:
+                raise
+            delay = min(30, 3 * attempt)
+            print("API request error for %s: %s; retrying in %ds" % (path, str(exc)[:200], delay), flush=True)
+            time.sleep(delay)
+            continue
+
+        if response.status_code == 429:
+            if attempt >= max_attempts:
+                response.raise_for_status()
+            retry_after = response.headers.get("Retry-After", "6")
+            try:
+                requested_delay = max(1, int(float(retry_after)))
+            except (TypeError, ValueError):
+                requested_delay = 6
+            delay = min(60, requested_delay)
+            print("API rate limited %s; Retry-After=%s; waiting %ds (capped at 60s)" %
+                  (path, str(retry_after)[:40], delay), flush=True)
+            time.sleep(delay)
+            continue
+
+        if response.status_code in (500, 502, 503, 504) and attempt < max_attempts:
+            delay = min(30, 3 * attempt)
+            print("API server returned HTTP %d for %s; retrying in %ds" %
+                  (response.status_code, path, delay), flush=True)
+            time.sleep(delay)
+            continue
+
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict):
+            raise ValueError("API returned non-object response")
+        print("API response: %s (HTTP %d)" % (path, response.status_code), flush=True)
+        return payload
+
+    raise RuntimeError("API request exhausted retries: %s" % path)
 
 def verified_track(track):
     lic, terms = track.get("license") or {}, track.get("terms") or {}

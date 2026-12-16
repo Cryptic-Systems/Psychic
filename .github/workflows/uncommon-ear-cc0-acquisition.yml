@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       max_tracks:
-        description: "Maximum verified CC0 tracks (1–12)"
+        description: "Maximum individually verified CC0 tracks (1–100); first batch defaults to 50"
         required: true
-        default: "12"
+        default: "50"
         type: string
 
 permissions:
@@ -67,7 +67,7 @@ jobs:
           Path("build/uncommon-ear/exclude-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
           print(f"Loaded {len(ids)} historical track IDs and {len(hashes)} audio hashes from {len(candidates)} prior batches")
           PY
-      - name: Acquire up to 12 individually verified CC0 tracks
+      - name: Acquire up to 100 individually verified CC0 tracks (default 50)
         env:
           UNCOMMON_EAR_API_KEY: ${{ secrets.UNCOMMON_EAR_API_KEY }}
         run: |

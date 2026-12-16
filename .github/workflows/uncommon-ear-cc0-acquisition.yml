@@ -55,17 +55,27 @@ jobs:
           api = HfApi(token=token)
           paths = api.list_repo_files(repo_id=repo, repo_type="dataset")
           candidates = [p for p in paths if re.fullmatch(r"pilot/uncommon_ear_runs/github-\d+/features.json", p)]
-          ids, hashes = set(), set()
+          ids, hashes, artists = set(), set(), set()
           for path in candidates:
               local = hf_hub_download(repo_id=repo, repo_type="dataset", filename=path, token=token)
               payload = json.loads(Path(local).read_text(encoding="utf-8"))
               for row in payload.get("records", []):
                   if row.get("track_id"): ids.add(row["track_id"])
                   if row.get("audio_sha256"): hashes.add(row["audio_sha256"])
-          manifest = {"track_ids": sorted(ids), "audio_sha256s": sorted(hashes)}
+                  if row.get("artist"): artists.add(" ".join(str(row["artist"]).casefold().split()))
+          gold_corpora = [p for p in paths if re.fullmatch(r"pilot/gold_import_runs/github-\d+/psychic_gold_merged_corpus.jsonl", p)]
+          for path in gold_corpora:
+              local = hf_hub_download(repo_id=repo, repo_type="dataset", filename=path, token=token)
+              for raw in Path(local).read_text(encoding="utf-8").splitlines():
+                  if not raw.strip(): continue
+                  row = json.loads(raw)
+                  provenance = row.get("provenance") or {}
+                  artist = provenance.get("artist")
+                  if artist: artists.add(" ".join(str(artist).casefold().split()))
+          manifest = {"track_ids": sorted(ids), "audio_sha256s": sorted(hashes), "artist_names": sorted(artists)}
           Path("build/uncommon-ear").mkdir(parents=True, exist_ok=True)
           Path("build/uncommon-ear/exclude-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-          print(f"Loaded {len(ids)} historical track IDs and {len(hashes)} audio hashes from {len(candidates)} prior batches")
+          print(f"Loaded {len(ids)} historical track IDs, {len(hashes)} audio hashes, and {len(artists)} artist identities from prior acquisition/gold corpora")
           PY
       - name: Acquire up to 100 individually verified CC0 tracks (default 50)
         env:

@@ -53,8 +53,12 @@ def verified_track(track):
         return False, "duration_out_of_range"
     return True, "accepted"
 
+def artist_key(artist):
+    """Normalize a creator name for cross-batch leakage prevention."""
+    return " ".join(str(artist or "").casefold().split())
+
 def split_for_artist(artist):
-    bucket = int.from_bytes(hashlib.sha256(artist.casefold().strip().encode()).digest()[:8], "big") % 100
+    bucket = int.from_bytes(hashlib.sha256(artist_key(artist).encode()).digest()[:8], "big") % 100
     return "train" if bucket < 70 else "validation" if bucket < 85 else "test"
 
 def download_audio(session, url, destination):
@@ -117,12 +121,14 @@ def main():
     if not key.startswith("ue_"): raise SystemExit("UNCOMMON_EAR_API_KEY is missing or malformed")
     s = requests.Session(); s.headers.update({"Authorization": f"Bearer {key}", "User-Agent": "Psychic-Research/1.0"})
     a.audio_dir.mkdir(parents=True, exist_ok=True); a.output_dir.mkdir(parents=True, exist_ok=True)
-    excluded_ids, excluded_hashes = set(), set()
+    excluded_ids, excluded_hashes, excluded_artists = set(), set(), set()
     if a.exclude_manifest.is_file():
         manifest = json.loads(a.exclude_manifest.read_text(encoding="utf-8"))
         excluded_ids = set(manifest.get("track_ids", []))
         excluded_hashes = set(manifest.get("audio_sha256s", []))
+        excluded_artists = {artist_key(x) for x in manifest.get("artist_names", []) if artist_key(x)}
     diag, selected, cursor = defaultdict(int), [], None
+    selected_artist_keys = set()
     while len(selected) < a.max_tracks and diag["search_pages"] < 20:
         params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"shuffle"}
         if cursor: params["cursor"] = cursor
@@ -137,7 +143,15 @@ def main():
             detail = api_get(s, f"/tracks/{tid}")
             track = detail.get("track", detail)
             ok, reason = verified_track(track); diag[f"detail_{reason}"] += 1
-            if ok: selected.append(track); diag["selected"] += 1
+            creator_key = artist_key(track.get("artist"))
+            if ok and creator_key in excluded_artists:
+                diag["historical_artist_excluded"] += 1
+                ok = False
+            if ok and creator_key in selected_artist_keys:
+                diag["duplicate_artist_in_batch"] += 1
+                ok = False
+            if ok:
+                selected.append(track); selected_artist_keys.add(creator_key); diag["selected"] += 1
             if len(selected) >= a.max_tracks: break
             time.sleep(6.1)
         cursor = page.get("cursor")
@@ -154,7 +168,7 @@ def main():
             seen_hashes.add(row["audio_sha256"])
             row["split"] = split_for_artist(row["artist"])
             row["track_group_id"] = row["track_id"]
-            row["split_group_id"] = "artist:" + hashlib.sha256(row["artist"].casefold().strip().encode()).hexdigest()[:20]
+            row["split_group_id"] = "artist:" + hashlib.sha256(artist_key(row["artist"]).encode()).hexdigest()[:20]
             records.append(row)
             tags = track.get("tags") or {}
             metadata.append({"track_id":row["track_id"],"title":row["title"],"artist":row["artist"],
@@ -173,6 +187,8 @@ def main():
     write_json(a.output_dir/"features.json",{"dataset":"uncommon-ear-cc0","schema_version":1,"records":records})
     (a.output_dir/"metadata.jsonl").write_text("".join(json.dumps(x,ensure_ascii=False,sort_keys=True)+"\n" for x in metadata),encoding="utf-8")
     report={"source":"Uncommon Ear API","license_policy":"CC0-1.0 only; track-level status verified",
+        "historical_artist_exclusion_count":len(excluded_artists),
+        "unique_artists_acquired":len({artist_key(x.get('artist')) for x in records}),
         "max_tracks":a.max_tracks,"diagnostics":dict(sorted(diag.items())),
         "deduplication":{"historical_track_ids":len(excluded_ids),"historical_audio_hashes":len(excluded_hashes),
             "new_audio_hashes":len(records)},

@@ -1,5 +1,5 @@
 import unittest
-from tools.model_training.acquire_uncommon_ear_cc0 import safe_https_url, verified_track
+from tools.model_training.acquire_uncommon_ear_cc0 import artist_key, safe_https_url, verified_track
 
 class UncommonEarContractTests(unittest.TestCase):
     def track(self):
@@ -12,6 +12,9 @@ class UncommonEarContractTests(unittest.TestCase):
                        "url":"https://creativecommons.org/publicdomain/zero/1.0/"},
             "terms":{"commercial":True,"credit":"none","share_alike":False},
         }
+
+    def test_artist_key_normalizes_case_and_whitespace(self):
+        self.assertEqual(artist_key("  Example   ARTIST "), "example artist")
 
     def test_accepts_track_level_verified_cc0(self):
         self.assertEqual(verified_track(self.track()), (True, "accepted"))

@@ -11,7 +11,7 @@ class BridgeTests(unittest.TestCase):
                 "track_id":"020086","artist":"Artist","title":"Track","license":"CC0-1.0",
                 "license_source":"FMA track.license title","member":"fma_large/020/020086.mp3",
                 "audio_sha256":"a"*64,"features":[0.5]*19,"heuristic":{"label":"upper_bass_dominant","confidence":0.9}}]}
-            candidates={"candidates":[{"track_id":"20086","source_dataset":"FMA","license":"CC0-1.0","artist":"Artist","title":"Track"}]}
+            candidates={"candidates":[{"track_id":"20086","source_dataset":"FMA","license":"CC0-1.0","artist":"Artist","title":"Track","track_url":"https://freemusicarchive.org/music/Artist/Track/"}]}
             for name,obj in (("base.json",base),("archive.json",archive),("candidates.json",candidates)):
                 (root/name).write_text(json.dumps(obj))
             bridge(root/"base.json",root/"archive.json",root/"candidates.json",
@@ -20,6 +20,9 @@ class BridgeTests(unittest.TestCase):
             row=json.loads((root/"metadata.jsonl").read_text())
             self.assertEqual(len(out["records"]),1)
             self.assertEqual(row["license"],"CC0-1.0")
+            self.assertEqual(row["license_status"],"catalogue_verified")
+            self.assertFalse(row["attribution_required"])
+            self.assertEqual(row["license_source_url"],"https://freemusicarchive.org/music/Artist/Track/")
             self.assertEqual(row["tags"],[])
             self.assertEqual(row["description"],"")
     def test_rejects_license_mismatch(self):

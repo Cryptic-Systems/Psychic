@@ -168,7 +168,7 @@ def main():
             seen_hashes.add(row["audio_sha256"])
             row["split"] = split_for_artist(row["artist"])
             row["track_group_id"] = row["track_id"]
-            row["split_group_id"] = "artist:" + hashlib.sha256(row["artist"].casefold().strip().encode()).hexdigest()[:20]
+            row["split_group_id"] = "artist:" + hashlib.sha256(artist_key(row["artist"]).encode()).hexdigest()[:20]
             records.append(row)
             tags = track.get("tags") or {}
             metadata.append({"track_id":row["track_id"],"title":row["title"],"artist":row["artist"],

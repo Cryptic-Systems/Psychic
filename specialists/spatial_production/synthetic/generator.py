@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-GENERATOR_VERSION = "0.2.0"
+GENERATOR_VERSION = "0.3.0"
 
 
 @dataclass(frozen=True)
@@ -24,17 +24,18 @@ class SceneConfig:
     sample_rate: int = 24000
     duration_s: float = 3.0
     source_count: int = 2
-    placement_pan: float = 0.0       # -1 left, 0 centre, +1 right
-    movement_extent: float = 0.0     # sinusoidal pan excursion, [0, 1]
+    placement_pan: float = 0.0
+    movement_extent: float = 0.0
     movement_cycles: float = 1.0
-    stereo_width: float = 0.0        # decorrelated side component, [0, 1]
+    stereo_width: float = 0.0
     direct_to_reverb_db: float = 18.0
-    reverb_decay_s: float = 0.0      # 0 means dry
+    reverb_decay_s: float = 0.0
     source_spacing_hz: float = 170.0
     source_level_db: float = -6.0
     source_pan_offsets: tuple[float, ...] = ()
     source_movement_extents: tuple[float, ...] = ()
     source_kinds: tuple[str, ...] = ()
+    source_frequency_offsets_hz: tuple[float, ...] = ()
 
 
 def _validate(c: SceneConfig) -> None:
@@ -46,17 +47,22 @@ def _validate(c: SceneConfig) -> None:
         raise ValueError("source_count must be between 1 and 8")
     if not -1 <= c.placement_pan <= 1:
         raise ValueError("placement_pan must be in [-1, 1]")
-    if c.source_pan_offsets and len(c.source_pan_offsets) != c.source_count:
-        raise ValueError("source_pan_offsets must be empty or match source_count")
-    if c.source_movement_extents and len(c.source_movement_extents) != c.source_count:
-        raise ValueError("source_movement_extents must be empty or match source_count")
+    for name, values in (
+        ("source_pan_offsets", c.source_pan_offsets),
+        ("source_movement_extents", c.source_movement_extents),
+        ("source_kinds", c.source_kinds),
+        ("source_frequency_offsets_hz", c.source_frequency_offsets_hz),
+    ):
+        if values and len(values) != c.source_count:
+            raise ValueError(f"{name} must be empty or match source_count")
     if any(not -1 <= x <= 1 for x in c.source_pan_offsets):
         raise ValueError("each source pan offset must be in [-1, 1]")
     if any(not 0 <= x <= 1 for x in c.source_movement_extents):
         raise ValueError("each source movement extent must be in [0, 1]")
-    if c.source_kinds and (len(c.source_kinds) != c.source_count or
-                           any(x not in {"harmonic", "percussive", "noise"} for x in c.source_kinds)):
-        raise ValueError("source_kinds must match source_count and use harmonic, percussive, or noise")
+    if c.source_kinds and any(x not in {"harmonic", "percussive", "noise"} for x in c.source_kinds):
+        raise ValueError("source_kinds must use harmonic, percussive, or noise")
+    if any(not -2000 <= x <= 2000 for x in c.source_frequency_offsets_hz):
+        raise ValueError("source_frequency_offsets_hz values must be in [-2000, 2000]")
     if not 0 <= c.movement_extent <= 1:
         raise ValueError("movement_extent must be in [0, 1]")
     if c.movement_cycles < 0:
@@ -73,11 +79,10 @@ def _source(sample_index: int, sample_rate: int, duration_s: float,
             frequency: float, phase: float, noise: random.Random,
             kind: str = "harmonic") -> float:
     t = sample_index / sample_rate
-    # A short deterministic harmonic texture with a quiet noise component.
     envelope = min(1.0, t * 8.0) * min(1.0, max(0.0, (duration_s - t) * 2.0))
     if kind == "harmonic":
-        signal = 0.82 * (math.sin(2 * math.pi * frequency * t + phase)
-                         + 0.28 * math.sin(2 * math.pi * frequency * 2.01 * t + phase * 0.7))
+        signal = (0.82 * (math.sin(2 * math.pi * frequency * t + phase)
+                          + 0.28 * math.sin(2 * math.pi * frequency * 2.01 * t + phase * 0.7)))
         return envelope * (signal + 0.025 * noise.uniform(-1.0, 1.0))
     if kind == "percussive":
         transient = math.exp(-t * 18.0) * noise.uniform(-1.0, 1.0)
@@ -108,6 +113,12 @@ def _reverb(signal: list[float], sample_rate: int, decay_s: float) -> list[float
     return out
 
 
+def source_frequency_hz(config: SceneConfig, base_frequency: float, source_id: int) -> float:
+    if config.source_frequency_offsets_hz:
+        return base_frequency + config.source_frequency_offsets_hz[source_id]
+    return base_frequency + source_id * config.source_spacing_hz
+
+
 def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
     """Render a stereo PCM16 WAV and a sidecar JSON construction manifest."""
     _validate(config)
@@ -119,7 +130,7 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
     for source_id in range(config.source_count):
         source_rng = random.Random(config.seed + 1009 * (source_id + 1))
         phase = source_rng.uniform(-math.pi, math.pi)
-        freq = base_frequency + source_id * config.source_spacing_hz
+        freq = source_frequency_hz(config, base_frequency, source_id)
         kind = config.source_kinds[source_id] if config.source_kinds else "harmonic"
         mono_sources.append([
             _source(i, config.sample_rate, config.duration_s, freq, phase, source_rng, kind)
@@ -130,7 +141,6 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
     right = [0.0] * n
     source_gain = 10 ** (config.source_level_db / 20.0)
     for sid, src in enumerate(mono_sources):
-        # The shared pan trajectory makes movement independently controllable.
         for i, sample in enumerate(src):
             t = i / config.sample_rate
             base_pan = config.placement_pan + (config.source_pan_offsets[sid] if config.source_pan_offsets else 0.0)
@@ -140,12 +150,9 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
             )
             pan = max(-1.0, min(1.0, pan))
             angle = (pan + 1.0) * math.pi / 4.0
-            l, r = math.cos(angle), math.sin(angle)
-            left[i] += sample * source_gain * l
-            right[i] += sample * source_gain * r
+            left[i] += sample * source_gain * math.cos(angle)
+            right[i] += sample * source_gain * math.sin(angle)
 
-    # Width is introduced as a polarity-opposed delayed side component.
-    # Its construction is explicit and intentionally not equated with perception.
     delay = max(1, int(config.sample_rate * 0.0007))
     widened_l, widened_r = left[:], right[:]
     for i in range(delay, n):
@@ -153,7 +160,6 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         widened_l[i] += config.stereo_width * side
         widened_r[i] -= config.stereo_width * side
 
-    # A shared synthetic late field provides a controlled ambience/depth cue.
     mono_bus = [(a + b) * 0.5 for a, b in zip(widened_l, widened_r)]
     wet = _reverb(mono_bus, config.sample_rate, config.reverb_decay_s)
     wet_gain = 0.0 if config.reverb_decay_s == 0 else 10 ** (-config.direct_to_reverb_db / 20.0)
@@ -177,7 +183,8 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         wf.writeframes(frames)
 
     construction_truth = asdict(config)
-    for key in ("source_pan_offsets", "source_movement_extents", "source_kinds"):
+    for key in ("source_pan_offsets", "source_movement_extents", "source_kinds",
+                "source_frequency_offsets_hz"):
         construction_truth[key] = list(construction_truth[key])
     manifest = {
         "schema_version": 1,
@@ -196,7 +203,8 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
             "width is a controlled delayed side component, not a universal width scale",
             "depth cue is direct-to-generated-reverb balance, not physical distance",
             "source_count is known mixture construction, not perceptual source separation",
-            "source recipe types are procedural families, not recordings of real instruments"
+            "source recipe types are procedural families, not recordings of real instruments",
+            "frequency overlap controls are simplified harmonic-source probes, not a full masking model"
         ]
     }
     manifest_path = output.with_suffix(output.suffix + ".json")

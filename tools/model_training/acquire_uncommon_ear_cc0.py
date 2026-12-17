@@ -203,48 +203,89 @@ def main():
         failures = state.get("failures", [])
         processed_ids = set(state.get("processed_ids", []))
         diag.update(state.get("diagnostics", {}))
+        cursor = state.get("discovery_cursor")
+        pending_page = state.get("pending_page")
+        pending_offset = int(state.get("pending_page_offset", 0))
+        pending_next_cursor = state.get("pending_next_cursor")
+        discovery_complete = bool(state.get("discovery_complete", False))
     else:
         selected, records, metadata, failures, processed_ids = [], [], [], [], set()
+        cursor, pending_page, pending_offset, pending_next_cursor = None, None, 0, None
+        discovery_complete = False
         print("Starting CC0 acquisition: target=%d; historical track IDs=%d; audio hashes=%d; artist identities=%d" % (a.max_tracks, len(excluded_ids), len(excluded_hashes), len(excluded_artists)), flush=True)
     selected_artist_keys = {artist_key(x.get("artist")) for x in selected}
-    if not state:
-        cursor = None
-        while len(selected) < a.max_tracks and diag["search_pages"] < 20:
-            params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"shuffle"}
-            if cursor: params["cursor"] = cursor
-            page = api_get(s, "/search", params); diag["search_pages"] += 1
-            print("Search page %d: %d results; selected=%d/%d" % (diag["search_pages"], len(page.get("tracks", [])), len(selected), a.max_tracks), flush=True)
-            diag["catalog_total"] = int(page.get("total") or 0)
-            for summary in page.get("tracks", []):
-                diag["search_results"] += 1
-                tid = summary.get("id")
-                if not isinstance(tid, str) or not tid: diag["missing_ids"] += 1; continue
-                if f"uncommon-ear:{tid}" in excluded_ids: diag["duplicate_track_id"] += 1; continue
-                if any(str(x.get("id")) == tid for x in selected): diag["duplicate_in_search"] += 1; continue
-                detail = api_get(s, f"/tracks/{tid}")
-                track = detail.get("track", detail)
-                ok, reason = verified_track(track); diag[f"detail_{reason}"] += 1
-                if diag["search_results"] % 10 == 0:
-                    print("Catalogue progress: examined=%d; selected=%d/%d; latest_detail=%s" % (diag["search_results"], len(selected), a.max_tracks, reason), flush=True)
-                creator_key = artist_key(track.get("artist"))
-                if ok and creator_key in excluded_artists:
-                    diag["historical_artist_excluded"] += 1
-                    ok = False
-                if ok and creator_key in selected_artist_keys:
-                    diag["duplicate_artist_in_batch"] += 1
-                    ok = False
-                if ok:
-                    selected.append(track); selected_artist_keys.add(creator_key); diag["selected"] += 1
-                if len(selected) >= a.max_tracks: break
-                time.sleep(6.1)
-            cursor = page.get("cursor")
-            if not cursor: break
-            time.sleep(6.1)
+    def persist_discovery():
         checkpoint.save({"selected": selected, "records": records, "metadata": metadata,
-            "failures": failures, "processed_ids": [], "diagnostics": dict(diag)})
-        print("Catalogue scan complete: selected=%d; beginning feature extraction" % len(selected), flush=True)
+            "failures": failures, "processed_ids": sorted(processed_ids),
+            "diagnostics": dict(diag), "discovery_cursor": cursor,
+            "pending_page": pending_page, "pending_page_offset": pending_offset,
+            "pending_next_cursor": pending_next_cursor,
+            "discovery_complete": discovery_complete})
+    if not discovery_complete:
+        while len(selected) < a.max_tracks and diag["search_pages"] < 20:
+            if pending_page is None:
+                params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"shuffle"}
+                if cursor: params["cursor"] = cursor
+                page = api_get(s, "/search", params)
+                diag["search_pages"] += 1
+                pending_page = page.get("tracks", [])
+                pending_offset = 0
+                pending_next_cursor = page.get("cursor")
+                diag["catalog_total"] = int(page.get("total") or 0)
+                print("Search page %d: %d results; selected=%d/%d" % (diag["search_pages"], len(pending_page), len(selected), a.max_tracks), flush=True)
+                # Persist the page payload before making any per-track detail requests.
+                persist_discovery()
+            while pending_offset < len(pending_page) and len(selected) < a.max_tracks:
+                summary = pending_page[pending_offset]
+                tid = summary.get("id")
+                diag["search_results"] += 1
+                if not isinstance(tid, str) or not tid:
+                    diag["missing_ids"] += 1
+                elif f"uncommon-ear:{tid}" in excluded_ids:
+                    diag["duplicate_track_id"] += 1
+                elif any(str(x.get("id")) == tid for x in selected):
+                    diag["duplicate_in_search"] += 1
+                else:
+                    detail = api_get(s, f"/tracks/{tid}")
+                    track = detail.get("track", detail)
+                    ok, reason = verified_track(track)
+                    diag[f"detail_{reason}"] += 1
+                    if diag["search_results"] % 10 == 0:
+                        print("Catalogue progress: examined=%d; selected=%d/%d; latest_detail=%s" % (diag["search_results"], len(selected), a.max_tracks, reason), flush=True)
+                    creator_key = artist_key(track.get("artist"))
+                    if ok and creator_key in excluded_artists:
+                        diag["historical_artist_excluded"] += 1
+                        ok = False
+                    if ok and creator_key in selected_artist_keys:
+                        diag["duplicate_artist_in_batch"] += 1
+                        ok = False
+                    if ok:
+                        selected.append(track)
+                        selected_artist_keys.add(creator_key)
+                        diag["selected"] += 1
+                    time.sleep(6.1)
+                pending_offset += 1
+                # Checkpoint each candidate: a runner interruption resumes at the next
+                # summary instead of rescanning the catalogue page or losing selections.
+                persist_discovery()
+            if len(selected) >= a.max_tracks:
+                discovery_complete = True
+                pending_page, pending_next_cursor, pending_offset = None, None, 0
+                persist_discovery()
+                break
+            cursor = pending_next_cursor
+            pending_page, pending_next_cursor, pending_offset = None, None, 0
+            if not cursor:
+                discovery_complete = True
+            persist_discovery()
+            if cursor:
+                time.sleep(6.1)
+        if not discovery_complete and (len(selected) >= a.max_tracks or not cursor and pending_page is None or diag["search_pages"] >= 20):
+            discovery_complete = True
+            persist_discovery()
+        print("Catalogue scan %s: selected=%d; beginning feature extraction" % ("complete" if discovery_complete else "paused at page limit", len(selected)), flush=True)
     else:
-        print("Loaded %d verified candidates from durable checkpoint" % len(selected), flush=True)
+        print("Loaded %d verified candidates from completed discovery checkpoint" % len(selected), flush=True)
     seen_hashes = set(excluded_hashes) | {x["audio_sha256"] for x in records}
     for index, track in enumerate(selected, start=1):
         checkpoint_id = str(track.get("id"))

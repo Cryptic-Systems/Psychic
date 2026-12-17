@@ -31,10 +31,10 @@ See:
 
 ## Development sequence
 
-1. **Generator v0.3 implemented:** deterministic harmonic, percussive, and noise source families, independent per-source placement/movement, and construction-truth manifests live in [synthetic/](synthetic/).
+1. **Generator v0.4 implemented:** deterministic harmonic, percussive, and noise source families, independent per-source placement/movement, and construction-truth manifests live in [synthetic/](synthetic/).
 2. **Scenario catalogue expanded:** paired dimension tests, deliberate counterexamples, independent source-placement/movement cases, and mixed procedural source families. The catalogue now contains 27 scenarios.
 3. **Initial DSP probes implemented:** M/S width proxy, inter-channel correlation, channel balance, and windowed ILD trajectory. Depth, ambience, and source separation are explicitly marked not observable by this limited measurement set.
-4. Added controlled harmonic-frequency overlap cases, dry per-source stereo reference exports, and a separate coarse recipe-family holdout axis (harmonic/train, percussive/validation, noise/test). This is a narrow synthetic-family split, not evidence of generalization to real recordings or unseen instrument domains.
+4. Added controlled harmonic-frequency overlap cases, dry per-source stereo reference exports, frequency-dependent low/high band panning, and a separate coarse recipe-family holdout axis (harmonic/train, percussive/validation, noise/test). This is a narrow synthetic-family split, not evidence of generalization to real recordings or unseen instrument domains.
 5. Validate DSP behavior against construction parameters, characterize failure modes, and calibrate abstention.
 6. Add rights-cleared real-audio robustness testing only when per-recording rights are verified.
 7. Once the baseline is stable, the project owner can perform a later perceptual review. Human judgments remain distinct from synthetic construction truth.

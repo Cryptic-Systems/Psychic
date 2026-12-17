@@ -7,10 +7,12 @@ try:
     from .generator import SceneConfig
     from .source_references import render_source_references
     from .temporal_diagnostics import analyze_temporal_reference_directory
+    from .movement_evidence import summarize_movement_evidence
 except ImportError:
     from generator import SceneConfig
     from source_references import render_source_references
     from temporal_diagnostics import analyze_temporal_reference_directory
+    from movement_evidence import summarize_movement_evidence
 
 
 class TemporalDiagnosticsTests(unittest.TestCase):
@@ -52,12 +54,33 @@ class TemporalDiagnosticsTests(unittest.TestCase):
                              moving_result["window_count"])
             self.assertIsNotNone(fixed_track["mean_absolute_ild_step_db"])
             self.assertIsNotNone(moving_track["mean_absolute_ild_step_db"])
+            fixed_evidence = fixed_track["movement_evidence"]
+            moving_evidence = moving_track["movement_evidence"]
+            self.assertEqual(fixed_evidence["diagnostic_state"], "abstain")
+            self.assertEqual(moving_evidence["diagnostic_state"], "abstain")
+            self.assertIsNone(moving_evidence["movement_label"])
+            self.assertEqual(moving_evidence["abstention_reason"], "thresholds_not_calibrated")
+            self.assertGreater(
+                moving_evidence["spatial_change_evidence"]["pan_position_p90_p10_range"],
+                fixed_evidence["spatial_change_evidence"]["pan_position_p90_p10_range"] + 0.05)
+            self.assertIsNotNone(fixed_evidence["content_change_evidence"]["mean_adjacent_spectral_similarity"])
             self.assertGreater(moving_track["mean_absolute_ild_step_db"],
                                 fixed_track["mean_absolute_ild_step_db"] + 0.5)
             self.assertEqual(fixed_track["interpretation"],
                 "independent spatial/content change proxies; not a movement classifier")
             self.assertEqual(moving_result["observability"]["movement_vs_content_causality"],
                 "not_observable_from_proxies_alone")
+
+    def test_low_energy_track_abstains_for_insufficient_signal(self):
+        result = summarize_movement_evidence({
+            "ild_db_by_window": [None, None, None],
+            "rms_by_window": [0.0, 0.0, 0.0],
+            "adjacent_spectral_similarity": [None, None, None],
+        })
+        self.assertEqual(result["diagnostic_state"], "abstain")
+        self.assertEqual(result["abstention_reason"], "insufficient_valid_signal_windows")
+        self.assertIsNone(result["movement_label"])
+        self.assertIsNone(result["spatial_change_evidence"]["pan_position_p90_p10_range"])
 
     def test_rejects_window_longer_than_reference(self):
         with tempfile.TemporaryDirectory() as tmp:

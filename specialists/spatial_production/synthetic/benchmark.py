@@ -92,7 +92,7 @@ def build_manifest(output_dir: str | Path, seeds=(101, 202, 303), render=True):
             if render:
                 render_scene(config, root / wav_name)
                 record["audio_file"] = wav_name
-                if item["factor"] in {"source_count", "source_recipe", "spectral_overlap", "recipe_family"}:
+                if item["factor"] in {"source_count", "source_recipe", "spectral_overlap", "recipe_family", "frequency_dependent_pan"}:
                     ref_dir = root / f"{case_id}__seed-{seed}_references"
                     refs = render_source_references(config, ref_dir)
                     record["source_references_dir"] = ref_dir.name

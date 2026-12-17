@@ -99,6 +99,21 @@ def extract_audio_features(audio_path: str | Path, window_s: float = 0.05) -> di
     }
 
 
+def _manifest_strata(source: dict) -> dict:
+    """Keep nuisance factors for subgroup audits, never as model features."""
+    config = source.get("config", {})
+    nuisance = source.get("nuisance_settings", {})
+    width = float(config.get("stereo_width", 0.0))
+    level = float(config.get("source_level_db", -6.0))
+    cycles = float(nuisance.get("movement_cycles", {}).get("value", 1.0))
+    return {
+        "source_kind": nuisance.get("source_kind", "unknown"),
+        "stereo_width_band": "narrow" if width < 0.3 else ("medium" if width < 0.6 else "wide"),
+        "movement_cycles_band": "slow" if cycles < 1.0 else "fast",
+        "source_level_band": "quiet" if level < -9.0 else ("medium" if level < -6.0 else "loud"),
+    }
+
+
 def extract_feature_dataset(
     manifest_path: str | Path,
     audio_root: str | Path,
@@ -133,6 +148,7 @@ def extract_feature_dataset(
                 "feature_schema_version": FEATURE_SCHEMA_VERSION,
                 "features": extracted["features"],
                 "targets": source["targets"],
+                "strata": _manifest_strata(source),
                 "truth_semantics": source["truth_semantics"],
             })
     out.parent.mkdir(parents=True, exist_ok=True)

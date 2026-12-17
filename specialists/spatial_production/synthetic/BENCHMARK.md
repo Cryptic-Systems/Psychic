@@ -1,6 +1,6 @@
 # Synthetic benchmark catalogue
 
-This directory contains the deterministic renderer and versioned scenario catalogue.
+This directory contains the deterministic renderer, per-source reference exporter, and versioned scenario catalogue.
 
 ## Run
 
@@ -8,22 +8,37 @@ From this directory:
 
 ```bash
 python -m unittest -v
-python benchmark.py --manifest-only --output-dir /tmp/psychic-spatial
+python benchmark.py --manifest-only --output-dir /tmp/psychic-spatial-manifest
 python benchmark.py --output-dir /tmp/psychic-spatial
 ```
 
-The catalogue defines 20 scenarios: paired width, placement, movement, ambience, depth-proxy, and source-count cases; deliberate counterexamples; independent source-position and source-motion cases; and a mixed harmonic/percussive/noise scene. The default run renders WAVs and a JSONL manifest under /tmp. Do not commit or upload generated audio.
+The current catalogue contains 27 scenarios rendered across seeds 101, 202, and 303 (81 scene records). It includes paired width, placement, movement, ambience, depth-proxy, and source-count cases; counterexamples; independent source-position/motion; mixed source recipes; spectral-overlap stress cases; and three dedicated recipe-family split cases.
 
-## Split policy and current limitation
+The default render writes WAVs, JSON sidecars, and selected dry per-source stereo references under the caller's output directory (default /tmp). No generated audio or references belong in Git or Hugging Face.
 
-Seeds 101, 202, and 303 are assigned wholly to train, validation, and test respectively. This prevents seed overlap between splits. Multiple procedural source families now exist, but the current split policy is still seed-based, not source-recipe-held-out. It does not establish generalization to unseen source families. The manifest marks recipe holdout as not implemented.
+## Two distinct split axes
 
-## Interpretation
+- **Seed split:** seed 101=train, 202=validation, 303=test. All scenarios rendered with one seed stay on that seed split.
+- **Coarse recipe-family split:** the dedicated homogeneous harmonic case is train, homogeneous percussive is validation, and homogeneous noise is test. These are marked in `recipe_split`; other scenarios are explicitly `not_in_recipe_holdout`.
 
-The depth-proxy pair varies direct-to-generated-reverb balance while holding decay fixed. It is a controlled signal transformation, not a physical-distance label. Source-count cases measure known mixture construction, not perceptual separation quality.
+The recipe-family split is deliberately narrow. It tests transfer across three broad procedural source families, not unseen instruments, real recordings, arbitrary sound-design recipes, or broad acoustic domains. Mixed-family cases are excluded from this recipe split. Do not pool the two split axes as if they were one independent evaluation.
 
-The DSP probe reports M/S side-to-mid energy, inter-channel correlation, channel balance, and windowed ILD. It explicitly abstains from depth, ambience, and source-separation conclusions. None of these measurements are human perceptual labels.
+## Source-reference semantics
+
+For source-count, source-recipe, spectral-overlap, and recipe-family scenarios, the renderer exports one stereo reference per source. Each reference preserves that source's pan and movement but is **pre-width and pre-reverb**. A shared gain is applied across all references, so their sum reconstructs the dry spatialized mixture within PCM quantization. They do not sum to the final effected mixture.
+
+Reference availability gives construction truth for source identity and contribution; it does not establish that a human listener would perceive the sources as separate.
+
+## Spectral overlap
+
+`source_frequency_offsets_hz` can place harmonic sources at separated, nearby, or identical fundamental frequencies. These are controlled harmonic-overlap probes, not a full psychoacoustic masking model. Source family, harmonic structure, temporal envelopes, level, and spatial cues still affect any masking interpretation.
+
+## Interpretation and limits
+
+The depth-proxy pair varies direct-to-generated-reverb balance while holding decay fixed. It is a controlled signal transformation, not a physical-distance label. Source-count and reference tests measure known mixture construction, not perceptual separation quality.
+
+The current DSP probe reports M/S side-to-mid energy, inter-channel correlation, channel balance, and windowed ILD. It explicitly abstains from depth, ambience, and source-separation conclusions. None of these measurements are human perceptual labels.
 
 ## Next
 
-Add controlled spectral overlap/masking and source-reference exports. Implement recipe-held-out evaluation, validate measurements against construction parameters, and characterize failure modes before attempting any learned model.
+Validate reference reconstruction, measure source-wise spectral/spatial overlap, add more diverse recipe variants, and quantify estimator failure/abstention before attempting any learned model.

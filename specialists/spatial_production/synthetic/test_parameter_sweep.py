@@ -25,7 +25,12 @@ class ParameterSweepTests(unittest.TestCase):
             self.assertEqual(len(saved), 22)
             self.assertEqual({row["split"] for row in saved},
                              {"train", "validation", "test"})
-            self.assertIn("not perceived", saved[0]["targets"]["base_pan_setting"]["semantics"])
+            self.assertEqual(set(saved[0]["targets"]), {
+                "base_pan_setting", "movement_extent_setting",
+                "stereo_width_transform_setting"})
+            self.assertIn("movement_cycles", saved[0]["nuisance_settings"])
+            self.assertIn("not perceived",
+                          saved[0]["targets"]["base_pan_setting"]["semantics"])
 
     def test_parameter_sweep_is_reproducible(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:

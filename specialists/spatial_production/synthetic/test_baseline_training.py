@@ -39,6 +39,11 @@ class BaselineTrainingTests(unittest.TestCase):
                     self.assertEqual(set(report["stratified_metrics"]), {
                         "source_kind", "stereo_width_band", "movement_cycles_band", "source_level_band"
                     })
+                    for groups in report["stratified_metrics"].values():
+                        self.assertEqual(sum(group["n"] for group in groups.values()), 4)
+                        for group in groups.values():
+                            self.assertIn("ridge", group)
+                            self.assertIn("train_mean_constant", group)
             saved = json.loads((root / "metrics.json").read_text())
             self.assertEqual(saved, result)
             self.assertIn("depth", result["not_evaluated"])

@@ -31,8 +31,8 @@ See:
 
 ## Development sequence
 
-1. Specify deterministic original-audio generators and parameter metadata.
-2. Build a synthetic benchmark with independent dimension controls, combinations, counterexamples, and negative controls.
+1. **Initial generator implemented:** a standard-library-only deterministic stereo-scene renderer and JSON construction-truth manifest live in [synthetic/](synthetic/). This is a first controlled signal instrument, not yet the full benchmark.
+2. Expand the renderer and build a synthetic benchmark with independent dimension controls, combinations, counterexamples, and negative controls.
 3. Research transparent DSP measurements and validate them against known construction parameters.
 4. Test generalization across held-out generator recipes and seeds.
 5. Add rights-cleared real-audio robustness testing only when per-recording rights are verified.

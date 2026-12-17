@@ -1,0 +1,50 @@
+{
+  "manifest_version": "psychic-specialist-manifest-v0.1",
+  "specialist_id": "rhythm_percussion",
+  "display_name": "Rhythm and Percussion",
+  "purpose": "Describe the perceptual character of the rhythmic and percussive layer.",
+  "lifecycle_state": "taxonomy_pilot",
+  "taxonomy": {
+    "id": "rhythm-percussion",
+    "version": "rhythm-percussion-v0.1",
+    "labels": [
+      "kick_dominant",
+      "snare_backbeat_dominant",
+      "percussion_dense",
+      "rhythm_balanced",
+      "indeterminate"
+    ]
+  },
+  "features": null,
+  "corpus": {
+    "repository_id": "Cryptic-Systems/psychic-rhythm-percussion-training",
+    "visibility": "public"
+  },
+  "provenance_policy": {
+    "schema_version": "psychic-record-envelope-v0.1",
+    "accepted_licenses": [
+      "CC0-1.0",
+      "CC-BY-4.0"
+    ],
+    "require_track_level_https_evidence": true
+  },
+  "split_policy": {
+    "strategy": "artist_grouped",
+    "group_key": "deduplication.artist_group_key",
+    "values": [
+      "train",
+      "validation",
+      "test"
+    ]
+  },
+  "artifacts": {
+    "model": null,
+    "validation_report": null,
+    "test_report": null
+  },
+  "limitations": [
+    "Taxonomy pilot only; no trained or deployable rhythm model.",
+    "Indeterminate labels are retained for audit and excluded from classifier fitting and class metrics.",
+    "Schema validation does not replace licence, split, reviewer or scientific audits."
+  ]
+}

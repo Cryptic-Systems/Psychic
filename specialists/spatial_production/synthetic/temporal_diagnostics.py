@@ -145,7 +145,8 @@ def analyze_temporal_reference_directory(
         "hop_s": hop / common_rate,
         "window_count": len(starts),
         "window_start_s": [start / common_rate for start in starts],
-        "pairs": pair_results,\n        "source_tracks": source_tracks,
+        "pairs": pair_results,
+        "source_tracks": source_tracks,
         "observability": {
             "time_varying_spectral_similarity": "windowed_coarse_log_frequency_proxy",
             "time_varying_spatial_difference": "per-source_windowed_broadband_ild_trajectory_proxy",\n            "time_varying_content": "adjacent_window_spectral_similarity_and_rms_proxies",\n            "movement_vs_content_causality": "not_observable_from_proxies_alone",

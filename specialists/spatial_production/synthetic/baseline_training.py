@@ -150,6 +150,31 @@ def _metrics(actual: list[float], predicted: list[float]) -> dict:
     }
 
 
+def _stratified_metrics(subset: list[dict], target: str, transform, weights, train_mean: float) -> dict:
+    """Report per-factor error without turning nuisance metadata into inputs."""
+    fields = ("source_kind", "stereo_width_band", "movement_cycles_band", "source_level_band")
+    result = {}
+    for field in fields:
+        groups = {}
+        for row in subset:
+            value = row.get("strata", {}).get(field, "unknown")
+            groups.setdefault(str(value), []).append(row)
+        result[field] = {}
+        for value, group in sorted(groups.items()):
+            actual = [float(row["targets"][target]["value"]) for row in group]
+            predicted = [_predict(row, transform, weights) for row in group]
+            constant = [train_mean] * len(group)
+            result[field][value] = {
+                "n": len(group),
+                "ridge": _metrics(actual, predicted),
+                "train_mean_constant": _metrics(actual, constant),
+                "mae_improvement_over_constant": (
+                    _metrics(actual, constant)["mae"] - _metrics(actual, predicted)["mae"]
+                ),
+            }
+    return result
+
+
 def run_baseline(features_path: str | Path, output_path: str | Path) -> dict:
     rows = _read_rows(features_path)
     if not rows:
@@ -179,8 +204,8 @@ def run_baseline(features_path: str | Path, output_path: str | Path) -> dict:
         for split_name, subset in (("validation", validation), ("test", test)):
             actual = [float(r["targets"][target]["value"]) for r in subset]
             predicted = [_predict(r, transform, weights) for r in subset]
-            constant = [sum(float(r["targets"][target]["value"]) for r in train)
-                        / len(train)] * len(subset)
+            train_mean = sum(float(r["targets"][target]["value"]) for r in train) / len(train)
+            constant = [train_mean] * len(subset)
             reports[target][split_name] = {
                 "target_distribution": _target_summary(actual),
                 "feature_target_pearson_r": _feature_target_correlations(subset, target),
@@ -189,11 +214,12 @@ def run_baseline(features_path: str | Path, output_path: str | Path) -> dict:
                 "mae_improvement_over_constant": (
                     _metrics(actual, constant)["mae"] - _metrics(actual, predicted)["mae"]
                 ),
+                "stratified_metrics": _stratified_metrics(subset, target, transform, weights, train_mean),
             }
 
     result = {
         "experiment": "psychic_spatial_synthetic_setting_baseline",
-        "experiment_version": "0.2.0",
+        "experiment_version": "0.3.0",
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
         "model": "standardized_ridge_regression",
         "ridge_lambda": RIDGE_LAMBDA,

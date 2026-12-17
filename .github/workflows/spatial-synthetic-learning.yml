@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - research/spatial-production-stage-a
+      - research/spatial-production-stage-b
     paths:
       - specialists/spatial_production/synthetic/*.py
   workflow_dispatch:

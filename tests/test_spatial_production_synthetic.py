@@ -7,8 +7,10 @@ from specialists.spatial_production.synthetic.test_source_diagnostics import Sou
 from specialists.spatial_production.synthetic.test_temporal_diagnostics import TemporalDiagnosticsTests
 from specialists.spatial_production.synthetic.test_frequency_dependent_pan import FrequencyDependentPanTests
 from specialists.spatial_production.synthetic.test_parameter_sweep import ParameterSweepTests
+from specialists.spatial_production.synthetic.test_feature_extraction import FeatureExtractionTests
 
 __all__ = ["SyntheticGeneratorTests", "BenchmarkCatalogTests",
            "StereoMeasurementTests", "SourceReferenceTests",
            "SourceDiagnosticsTests", "TemporalDiagnosticsTests",
-           "FrequencyDependentPanTests", "ParameterSweepTests"]
+           "FrequencyDependentPanTests", "ParameterSweepTests",
+           "FeatureExtractionTests"]

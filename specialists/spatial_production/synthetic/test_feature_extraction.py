@@ -1,0 +1,64 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+try:
+    from .generator import SceneConfig, render_scene
+    from .parameter_sweep import build_parameter_sweep
+    from .feature_extraction import (
+        FEATURE_NAMES, extract_audio_features, extract_feature_dataset,
+    )
+except ImportError:
+    from generator import SceneConfig, render_scene
+    from parameter_sweep import build_parameter_sweep
+    from feature_extraction import (
+        FEATURE_NAMES, extract_audio_features, extract_feature_dataset,
+    )
+
+
+class FeatureExtractionTests(unittest.TestCase):
+    def test_audio_features_have_fixed_finite_schema(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "scene.wav"
+            render_scene(SceneConfig(duration_s=0.5, source_count=1,
+                placement_pan=0.25, movement_extent=0.1, stereo_width=0.4), wav)
+            result = extract_audio_features(wav)
+            self.assertEqual(set(result["features"]), set(FEATURE_NAMES))
+            for value in result["features"].values():
+                if value is not None:
+                    self.assertTrue(abs(value) < float("inf"))
+            self.assertEqual(result["feature_schema_version"], "0.1.0")
+
+    def test_dataset_extraction_keeps_targets_separate_and_drops_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            records, _ = build_parameter_sweep(
+                root, {"train": 2, "validation": 1, "test": 1}, render=True)
+            summary = extract_feature_dataset(
+                root / "manifest.jsonl", root, root / "features.jsonl")
+            rows = [json.loads(line) for line in
+                    (root / "features.jsonl").read_text().splitlines()]
+            self.assertEqual(summary["record_count"], len(records))
+            self.assertTrue(summary["targets_separate_from_features"])
+            self.assertFalse(summary["contains_generator_config"])
+            self.assertFalse(summary["contains_audio_paths"])
+            self.assertEqual(len(rows), 4)
+            self.assertNotIn("config", rows[0])
+            self.assertNotIn("audio_file", rows[0])
+            self.assertTrue(set(rows[0]["features"]).isdisjoint(rows[0]["targets"]))
+
+    def test_rejects_audio_path_escape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.jsonl"
+            manifest.write_text(json.dumps({
+                "scene_id": "escape", "split": "train", "audio_file": "../outside.wav",
+                "targets": {}, "truth_semantics": "synthetic"
+            }) + "\n")
+            with self.assertRaises(ValueError):
+                extract_feature_dataset(manifest, root, root / "features.jsonl")
+
+
+if __name__ == "__main__":
+    unittest.main()

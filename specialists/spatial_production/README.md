@@ -31,12 +31,12 @@ See:
 
 ## Development sequence
 
-1. **Initial generator implemented:** a standard-library-only deterministic stereo-scene renderer and JSON construction-truth manifest live in [synthetic/](synthetic/). This is a first controlled signal instrument, not yet the full benchmark.
-2. **Scenario catalogue implemented:** paired width, placement, movement, ambience, depth-proxy, and source-count cases plus explicit confounds; seed-held-out manifests and runtime rendering are available in [synthetic/](synthetic/). Source-recipe holdout remains pending because the renderer currently has one source recipe.
+1. **Generator v0.2 implemented:** deterministic harmonic, percussive, and noise source families, independent per-source placement/movement, and construction-truth manifests live in [synthetic/](synthetic/).
+2. **Scenario catalogue implemented:** paired width, placement, movement, ambience, depth-proxy, and source-count cases plus explicit confounds; seed-held-out manifests and runtime rendering are available in [synthetic/](synthetic/).
 3. Expand the renderer with distinct source families, per-source independent placement/movement, overlap and masking controls, then add transparent DSP measurements.
 3. Research transparent DSP measurements and validate them against known construction parameters.
-4. Test generalization across held-out generator recipes and seeds.
-5. Add rights-cleared real-audio robustness testing only when per-recording rights are verified.
+4. Add controlled overlap/masking and source-reference exports, then build recipe-held-out evaluation (seed holdout alone is not sufficient).
+5. Validate DSP behavior against construction parameters, characterize failure modes, and calibrate abstention.\n6. Add rights-cleared real-audio robustness testing only when per-recording rights are verified.
 6. Once the baseline is stable, the project owner can perform a later perceptual review. Human judgments remain distinct from synthetic construction truth.
 7. Only after the evidence supports it, define a versioned schema, specialist model, and inference adapter for owner review.
 

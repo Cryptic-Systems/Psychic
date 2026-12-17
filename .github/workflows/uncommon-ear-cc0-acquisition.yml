@@ -108,7 +108,7 @@ jobs:
             --output-dir build/uncommon-ear/output \
             --exclude-manifest build/uncommon-ear/exclude-manifest.json \
             --checkpoint-run-id "${{ inputs.resume_run_number || github.run_number }}" \
-            --test-interrupt-after-discovery-candidates "${{ inputs.test_interrupt_after_discovery_candidates || '0' }}" \\
+            --test-interrupt-after-discovery-candidates "${{ inputs.test_interrupt_after_discovery_candidates || '0' }}" \
             "${RESUME_ARGS[@]}"
       - name: Save feature vectors and provenance privately
         env:

@@ -1,0 +1,47 @@
+import json
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+from generator import SceneConfig, render_scene
+
+
+class SyntheticGeneratorTests(unittest.TestCase):
+    def test_seed_reproduces_identical_pcm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a.wav", Path(tmp) / "b.wav"
+            render_scene(SceneConfig(seed=42), a)
+            render_scene(SceneConfig(seed=42), b)
+            self.assertEqual(a.read_bytes(), b.read_bytes())
+
+    def test_manifest_records_construction_truth(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav_path = Path(tmp) / "scene.wav"
+            manifest = render_scene(SceneConfig(seed=9, stereo_width=0.6,
+                placement_pan=-0.4, movement_extent=0.2, reverb_decay_s=0.8), wav_path)
+            saved = json.loads(wav_path.with_suffix(".wav.json").read_text())
+            self.assertEqual(saved, manifest)
+            self.assertEqual(saved["construction_truth"]["stereo_width"], 0.6)
+            self.assertEqual(saved["construction_truth"]["placement_pan"], -0.4)
+            self.assertEqual(saved["construction_truth"]["movement_extent"], 0.2)
+            self.assertEqual(saved["construction_truth"]["reverb_decay_s"], 0.8)
+
+    def test_wave_is_stereo_pcm16_with_expected_length(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scene.wav"
+            render_scene(SceneConfig(sample_rate=12000, duration_s=0.5), path)
+            with wave.open(str(path), "rb") as wf:
+                self.assertEqual(wf.getnchannels(), 2)
+                self.assertEqual(wf.getsampwidth(), 2)
+                self.assertEqual(wf.getframerate(), 12000)
+                self.assertEqual(wf.getnframes(), 6000)
+
+    def test_invalid_controls_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                render_scene(SceneConfig(stereo_width=1.5), Path(tmp) / "bad.wav")
+
+
+if __name__ == "__main__":
+    unittest.main()

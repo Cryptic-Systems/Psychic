@@ -1,0 +1,205 @@
+"""Deterministic, original synthetic stereo-scene generator.
+
+Pure Python standard library only. Generated WAVs are runtime artifacts; never commit them.
+Construction parameters are ground truth, not perceptual labels.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import random
+import struct
+import wave
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Iterable
+
+GENERATOR_VERSION = "0.1.0"
+
+
+@dataclass(frozen=True)
+class SceneConfig:
+    seed: int = 7
+    sample_rate: int = 24000
+    duration_s: float = 3.0
+    source_count: int = 2
+    placement_pan: float = 0.0       # -1 left, 0 centre, +1 right
+    movement_extent: float = 0.0     # sinusoidal pan excursion, [0, 1]
+    movement_cycles: float = 1.0
+    stereo_width: float = 0.0        # decorrelated side component, [0, 1]
+    direct_to_reverb_db: float = 18.0
+    reverb_decay_s: float = 0.0      # 0 means dry
+    source_spacing_hz: float = 170.0
+    source_level_db: float = -6.0
+
+
+def _validate(c: SceneConfig) -> None:
+    if c.sample_rate < 8000 or c.sample_rate > 192000:
+        raise ValueError("sample_rate must be between 8000 and 192000")
+    if not 0.1 <= c.duration_s <= 30:
+        raise ValueError("duration_s must be between 0.1 and 30")
+    if not 1 <= c.source_count <= 8:
+        raise ValueError("source_count must be between 1 and 8")
+    if not -1 <= c.placement_pan <= 1:
+        raise ValueError("placement_pan must be in [-1, 1]")
+    if not 0 <= c.movement_extent <= 1:
+        raise ValueError("movement_extent must be in [0, 1]")
+    if c.movement_cycles < 0:
+        raise ValueError("movement_cycles cannot be negative")
+    if not 0 <= c.stereo_width <= 1:
+        raise ValueError("stereo_width must be in [0, 1]")
+    if not 0 <= c.reverb_decay_s <= 4:
+        raise ValueError("reverb_decay_s must be in [0, 4]")
+    if not 20 <= c.source_spacing_hz <= 2000:
+        raise ValueError("source_spacing_hz must be in [20, 2000]")
+
+
+def _source(sample_index: int, sample_rate: int, frequency: float,
+            phase: float, noise: random.Random) -> float:
+    t = sample_index / sample_rate
+    # A short deterministic harmonic texture with a quiet noise component.
+    envelope = min(1.0, t * 8.0) * min(1.0, max(0.0, (3.0 - t) * 2.0))
+    harmonic = (math.sin(2 * math.pi * frequency * t + phase)
+                + 0.28 * math.sin(2 * math.pi * frequency * 2.01 * t + phase * 0.7))
+    return envelope * (0.82 * harmonic + 0.025 * noise.uniform(-1.0, 1.0))
+
+
+def _reverb(signal: list[float], sample_rate: int, decay_s: float) -> list[float]:
+    """Small deterministic feedback-delay network; not a physical room model."""
+    if decay_s <= 0:
+        return [0.0] * len(signal)
+    delays = [max(1, int(sample_rate * x)) for x in (0.0297, 0.0371, 0.0411)]
+    gains = [math.exp(-6.91 * d / (sample_rate * decay_s)) for d in delays]
+    lines = [[0.0] * (d + 1) for d in delays]
+    positions = [0, 0, 0]
+    out = [0.0] * len(signal)
+    for i, dry in enumerate(signal):
+        taps = []
+        for k, line in enumerate(lines):
+            p = positions[k]
+            tap = line[p]
+            line[p] = dry * 0.22 + tap * gains[k]
+            positions[k] = (p + 1) % len(line)
+            taps.append(tap)
+        out[i] = sum(taps) / 3.0
+    return out
+
+
+def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
+    """Render a stereo PCM16 WAV and a sidecar JSON construction manifest."""
+    _validate(config)
+    rng = random.Random(config.seed)
+    n = int(round(config.duration_s * config.sample_rate))
+    mono_sources: list[list[float]] = []
+    base_frequency = 180.0 + rng.uniform(-15.0, 15.0)
+
+    for source_id in range(config.source_count):
+        source_rng = random.Random(config.seed + 1009 * (source_id + 1))
+        phase = source_rng.uniform(-math.pi, math.pi)
+        freq = base_frequency + source_id * config.source_spacing_hz
+        mono_sources.append([
+            _source(i, config.sample_rate, freq, phase, source_rng)
+            for i in range(n)
+        ])
+
+    left = [0.0] * n
+    right = [0.0] * n
+    source_gain = 10 ** (config.source_level_db / 20.0)
+    for sid, src in enumerate(mono_sources):
+        # The shared pan trajectory makes movement independently controllable.
+        for i, sample in enumerate(src):
+            t = i / config.sample_rate
+            pan = config.placement_pan + config.movement_extent * math.sin(
+                2 * math.pi * config.movement_cycles * t / config.duration_s
+            )
+            pan = max(-1.0, min(1.0, pan))
+            angle = (pan + 1.0) * math.pi / 4.0
+            l, r = math.cos(angle), math.sin(angle)
+            left[i] += sample * source_gain * l
+            right[i] += sample * source_gain * r
+
+    # Width is introduced as a polarity-opposed delayed side component.
+    # Its construction is explicit and intentionally not equated with perception.
+    delay = max(1, int(config.sample_rate * 0.0007))
+    widened_l, widened_r = left[:], right[:]
+    for i in range(delay, n):
+        side = 0.5 * (left[i] - right[i - delay])
+        widened_l[i] += config.stereo_width * side
+        widened_r[i] -= config.stereo_width * side
+
+    # A shared synthetic late field provides a controlled ambience/depth cue.
+    mono_bus = [(a + b) * 0.5 for a, b in zip(widened_l, widened_r)]
+    wet = _reverb(mono_bus, config.sample_rate, config.reverb_decay_s)
+    wet_gain = 0.0 if config.reverb_decay_s == 0 else 10 ** (-config.direct_to_reverb_db / 20.0)
+    peak = max(1e-12, max(abs(x) for x in widened_l + widened_r) +
+               wet_gain * max((abs(x) for x in wet), default=0.0))
+    scale = min(0.98 / peak, 1.0)
+
+    output = Path(output_wav)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(output), "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(config.sample_rate)
+        frames = bytearray()
+        for i in range(n):
+            l = (widened_l[i] + wet_gain * wet[i]) * scale
+            r = (widened_r[i] + wet_gain * wet[i]) * scale
+            frames.extend(struct.pack("<hh",
+                int(max(-1.0, min(1.0, l)) * 32767),
+                int(max(-1.0, min(1.0, r)) * 32767)))
+        wf.writeframes(frames)
+
+    manifest = {
+        "schema_version": 1,
+        "generator": "psychic_spatial_scene",
+        "generator_version": GENERATOR_VERSION,
+        "seed": config.seed,
+        "sample_format": "PCM_S16LE",
+        "channels": 2,
+        "sample_rate_hz": config.sample_rate,
+        "frames": n,
+        "duration_s": n / config.sample_rate,
+        "construction_truth": asdict(config),
+        "truth_semantics": "generation parameters only; not human perceptual labels",
+        "limitations": [
+            "synthetic reverb is a deterministic feedback-delay field, not a measured room",
+            "width is a controlled delayed side component, not a universal width scale",
+            "depth cue is direct-to-generated-reverb balance, not physical distance",
+            "source_count is known mixture construction, not perceptual source separation"
+        ]
+    }
+    manifest_path = output.with_suffix(output.suffix + ".json")
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+                             encoding="utf-8")
+    return manifest
+
+
+def main(argv: Iterable[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", default="spatial_scene.wav")
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--duration", type=float, default=3.0)
+    parser.add_argument("--sources", type=int, default=2)
+    parser.add_argument("--pan", type=float, default=0.0)
+    parser.add_argument("--movement", type=float, default=0.0)
+    parser.add_argument("--width", type=float, default=0.0)
+    parser.add_argument("--reverb-decay", type=float, default=0.0)
+    parser.add_argument("--direct-to-reverb-db", type=float, default=18.0)
+    args = parser.parse_args(argv)
+    config = SceneConfig(seed=args.seed, duration_s=args.duration,
+        source_count=args.sources, placement_pan=args.pan,
+        movement_extent=args.movement, stereo_width=args.width,
+        reverb_decay_s=args.reverb_decay,
+        direct_to_reverb_db=args.direct_to_reverb_db)
+    manifest = render_scene(config, args.output)
+    print(json.dumps({"wav": str(Path(args.output)),
+                      "manifest": str(Path(args.output).with_suffix(Path(args.output).suffix + ".json")),
+                      "frames": manifest["frames"],
+                      "generator_version": GENERATOR_VERSION}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

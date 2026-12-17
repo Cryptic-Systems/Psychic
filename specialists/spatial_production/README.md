@@ -1,12 +1,12 @@
 # Spatial & Production Specialist
 
-**Specialist ID:** `spatial_production`  
-**Lifecycle:** Pilot — Stage A approved; Stage B pending  
+**Specialist ID:** spatial_production  
+**Lifecycle:** Synthetic benchmark and DSP-baseline research  
 **Mission:** Describe the spatial character of recorded audio through six independent observations.
 
 ## Scope
 
-This specialist owns listening research, annotation methodology, specialist-specific feature research, and eventual independent evaluation for:
+This specialist researches six independent dimensions:
 
 1. Stereo width
 2. Depth
@@ -15,45 +15,43 @@ This specialist owns listening research, annotation methodology, specialist-spec
 5. Ambience
 6. Source separation
 
-These are independent observations. They must not be collapsed into a single spatial-quality score or assumed to be mutually exclusive.
+These dimensions must not be collapsed into one spatial-quality score or assumed to be mutually exclusive. The system must preserve uncertainty and not_observable states.
 
-The specialist does not own the shared Psychic platform, other specialists, or Resonate integration. No shared platform behavior is changed by this pilot.
+The specialist does not own the shared Psychic platform, other specialists, or Resonate integration. No shared platform behavior is changed by this work.
 
-## Current stage
+## Current approach
 
-Stage A — listening research and pilot design.
-
-Approved pilot proposal:
-- 30 excerpts, approximately 20–30 seconds each.
-- Six curator-side sampling strata, five excerpts per stratum.
-- Two independent reviewers.
-- 12 excerpts double-annotated; remaining excerpts single-annotated.
-- Four-point ordinal anchors per dimension, with independent `uncertain` and `not_observable` states.
-- Blind annotation; reviewer-facing materials omit artist, title, genre, tags, silver labels, curator notes, and model predictions.
-- Prefer CC0 and CC BY sources, with rights verified for every recording individually.
+The initial development path is reviewer-free and uses original synthetic audio generated specifically for this project. Known generation parameters provide **construction ground truth** for controlled experiments. They do not establish human perceptual truth.
 
 See:
-- [Pilot sampling plan](annotations/pilot_sampling_plan.md)
-- [Annotation guide](annotations/pilot_annotation_guide.md)
-- [Reviewer sheet](annotations/pilot_review_sheet.md)
+- [Synthetic benchmark plan](annotations/synthetic_benchmark_plan.md)
+- [Original pilot sampling plan](annotations/pilot_sampling_plan.md) — retained as historical planning material; not the active data-collection plan.
+- [Original annotation guide](annotations/pilot_annotation_guide.md) — retained for future human perceptual review; not a current synthetic-label specification.
+- [Original reviewer sheet](annotations/pilot_review_sheet.md) — retained for possible later review.
+
+## Development sequence
+
+1. Specify deterministic original-audio generators and parameter metadata.
+2. Build a synthetic benchmark with independent dimension controls, combinations, counterexamples, and negative controls.
+3. Research transparent DSP measurements and validate them against known construction parameters.
+4. Test generalization across held-out generator recipes and seeds.
+5. Add rights-cleared real-audio robustness testing only when per-recording rights are verified.
+6. Once the baseline is stable, the project owner can perform a later perceptual review. Human judgments remain distinct from synthetic construction truth.
+7. Only after the evidence supports it, define a versioned schema, specialist model, and inference adapter for owner review.
 
 ## Non-negotiable safeguards
 
 - Raw audio is transient and must never be uploaded to GitHub or Hugging Face.
-- Store source mappings and rights evidence separately from blind reviewer materials.
+- Do not use commercial recordings, copyrighted compositions, or extracted stems as synthetic benchmark material.
+- Review licences for third-party code, libraries, and bundled assets used by generators.
 - A dataset-level licence tag is not proof of rights for each embedded recording.
 - Do not infer spatial labels from genre, artist, metadata, or signal features.
-- Features are measurements and proxies, never ground-truth labels.
+- DSP features are measurements or proxies, never perceptual ground truth.
+- Keep construction truth, DSP measurements, provisional perceptual hypotheses, and human judgements separate.
 - Preserve uncertainty and dimension-specific observability.
-- Do not train a model or implement a feature extractor before annotation repeatability is reviewed.
-- Do not modify shared Psychic platform code or integrate with Resonate during this pilot.
-
-## Review gates
-
-- **Stage A:** Approve listening protocol, sampling and annotation materials. Approved.
-- **Stage B:** Collect independent annotations; report agreement separately per dimension; document ambiguity; recommend taxonomy/head structure.
-- **Stage C onward:** Requires explicit review approval after Stage B. No later-stage implementation is authorized by Stage A approval alone.
+- Do not present synthetic benchmark scores as proof of real-world perceptual accuracy.
+- Do not modify shared Psychic platform code or integrate with Resonate during this research phase.
 
 ## Status discipline
 
-This workspace contains a research plan, not a trained or deployed specialist. No spatial model, extractor, validated dataset, or inference adapter is claimed to exist.
+This workspace contains research plans, not a trained or deployed specialist. No spatial model, validated real-audio dataset, or inference adapter is claimed to exist. No human reviewers are required for the initial synthetic benchmark; owner listening review is planned as a later validation step.

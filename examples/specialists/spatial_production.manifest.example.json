@@ -1,0 +1,46 @@
+{
+  "manifest_version": "psychic-specialist-manifest-v0.1",
+  "specialist_id": "spatial_production",
+  "display_name": "Spatial and Production",
+  "purpose": "Describe perceived spatial presentation, including width, depth, placement, movement, ambience and separation.",
+  "lifecycle_state": "proposed",
+  "proposed_lead": "Pr-Reeves",
+  "taxonomy": {
+    "id": "spatial-production",
+    "version": null,
+    "labels": [],
+    "status": "not_frozen"
+  },
+  "features": null,
+  "corpus": {
+    "repository_id": null,
+    "visibility": null
+  },
+  "provenance_policy": {
+    "schema_version": "psychic-record-envelope-v0.1",
+    "accepted_licenses": [
+      "CC0-1.0",
+      "CC-BY-4.0"
+    ],
+    "require_track_level_https_evidence": true
+  },
+  "split_policy": {
+    "strategy": "artist_grouped",
+    "group_key": "deduplication.artist_group_key",
+    "values": [
+      "train",
+      "validation",
+      "test"
+    ]
+  },
+  "artifacts": {
+    "model": null,
+    "validation_report": null,
+    "test_report": null
+  },
+  "limitations": [
+    "Proposed specialist charter only; no frozen taxonomy, feature schema, dataset repository or trained model.",
+    "Pilot should validate dimensions and reviewer agreement before choosing a classifier taxonomy.",
+    "Do not infer production tools, venue, panning values or quality from listening alone."
+  ]
+}

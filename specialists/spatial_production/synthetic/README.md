@@ -1,4 +1,4 @@
-# Synthetic generator, source references, and DSP probes (v0.5)
+# Synthetic generator, source references, DSP probes, and parameter sweeps
 
 A standard-library-only procedural stereo-scene generator. It creates original harmonic, percussive, and noise textures, supports per-source placement/movement and explicit frequency offsets, writes stereo PCM16 WAV, and records exact construction parameters in a JSON sidecar. Companion exporters provide dry per-source stereo references for selected benchmark cases.
 
@@ -10,10 +10,20 @@ From this directory:
 python generator.py --output /tmp/psychic_scene.wav --seed 11 --sources 3 --pan -0.25 --movement 0.4 --width 0.7 --reverb-decay 0.9
 python benchmark.py --manifest-only --output-dir /tmp/psychic-spatial-manifest
 python benchmark.py --output-dir /tmp/psychic-spatial
+python parameter_sweep.py --output-dir /tmp/psychic-spatial-sweep
+python parameter_sweep.py --output-dir /tmp/psychic-spatial-sweep-rendered --render
 python -m unittest -v
 ```
 
-WAVs and JSON sidecars/references are runtime artifacts. Keep them outside the repository; do not commit or upload audio.
+The parameter sweep defaults to 300 train, 100 validation, and 100 test scenes. Without `--render`, it writes only a JSONL manifest and split audit; with `--render`, it writes WAVs locally. WAVs, sidecars, and references are runtime artifacts. Keep them outside the repository; do not commit or upload audio.
+
+## Parameter-sweep dataset (v0.1)
+
+`parameter_sweep.py` creates deterministic, independently sampled **single-source** scenes for recovering four renderer settings: base pan, movement extent, movement cycles, and the synthetic stereo-width transform. It records the complete generator configuration, explicit target units/semantics, a configuration signature, deterministic scene ID, and split assignment.
+
+The audit checks unique render seeds and exact configuration signatures across partitions. This is an initial reproducibility and exact-duplicate check, **not yet a strong near-duplicate or out-of-distribution split guarantee**. Train/validation/test draws share the same parameter ranges. Do not interpret held-out scores as broad generalization. The generated targets are construction settings, not perceived placement, movement, or width.
+
+The metadata-only mode is safe to run in CI. Rendered WAVs must remain local/transient. No training dataset is checked into Git or Hugging Face.
 
 ## Controls
 
@@ -45,7 +55,9 @@ The generator supports a controlled one-pole two-band pan transform per source. 
 
 These are construction-level engineering proxies. They are not psychoacoustic masking estimates, source-separation scores, or human perceptual judgments. Silent/insufficient windows abstain. Temporal similarity does not establish simultaneous masking or audibility; changing source content can alter both spectral and spatial signatures independently of panning.
 
-The temporal probe also reports per-source windowed ILD trajectories, adjacent-window spectral similarity, and RMS as separate spatial/content-change indicators. Paired benchmark cases hold pan fixed while source recipes vary, and vary pan while harmonic recipes remain stable. This supports confound testing but does not identify causality or justify a perceptual movement label.\n\n## DSP measurements
+The temporal probe also reports per-source windowed ILD trajectories, adjacent-window spectral similarity, and RMS as separate spatial/content-change indicators. Paired benchmark cases hold pan fixed while source recipes vary, and vary pan while harmonic recipes remain stable. This supports confound testing but does not identify causality or justify a perceptual movement label.
+
+## DSP measurements
 
 `dsp_measurements.py` reports M/S side-to-mid energy ratio (width proxy), inter-channel correlation and channel balance, and windowed ILD trajectory (placement/movement proxy). It explicitly marks depth, ambience, and source separation as not observable from this limited measurement set.
 

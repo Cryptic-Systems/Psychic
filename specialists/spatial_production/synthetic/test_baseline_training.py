@@ -36,6 +36,9 @@ class BaselineTrainingTests(unittest.TestCase):
                     self.assertEqual(report["target_distribution"]["n"], 4)
                     self.assertEqual(set(report["feature_target_pearson_r"]),
                                      set(result["feature_names"]))
+                    self.assertEqual(set(report["stratified_metrics"]), {
+                        "source_kind", "stereo_width_band", "movement_cycles_band", "source_level_band"
+                    })
             saved = json.loads((root / "metrics.json").read_text())
             self.assertEqual(saved, result)
             self.assertIn("depth", result["not_evaluated"])

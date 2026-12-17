@@ -36,7 +36,7 @@ class BaselineTrainingTests(unittest.TestCase):
             self.assertEqual(saved, result)
             self.assertIn("depth", result["not_evaluated"])
 
-    def test_rejects_target_leakage_and_missing_splits(self):
+    def test_rejects_feature_schema_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.jsonl"
             rows = []

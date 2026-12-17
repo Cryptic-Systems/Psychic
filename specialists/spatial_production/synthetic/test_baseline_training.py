@@ -32,6 +32,10 @@ class BaselineTrainingTests(unittest.TestCase):
                     self.assertEqual(metric["n"], 4)
                     self.assertTrue(metric["mae"] >= 0)
                     self.assertTrue(metric["rmse"] >= 0)
+                    report = result["metrics_by_target"][target][split]
+                    self.assertEqual(report["target_distribution"]["n"], 4)
+                    self.assertEqual(set(report["feature_target_pearson_r"]),
+                                     set(result["feature_names"]))
             saved = json.loads((root / "metrics.json").read_text())
             self.assertEqual(saved, result)
             self.assertIn("depth", result["not_evaluated"])

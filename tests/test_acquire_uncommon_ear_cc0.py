@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 import requests
-from tools.model_training.acquire_uncommon_ear_cc0 import DurableCheckpoint, api_get, artist_key, safe_https_url, verified_track
+from tools.model_training.acquire_uncommon_ear_cc0 import DurableCheckpoint, api_get, artist_key, checkpoint_due, safe_https_url, verified_track
 
 class UncommonEarContractTests(unittest.TestCase):
     def track(self):
@@ -18,6 +18,12 @@ class UncommonEarContractTests(unittest.TestCase):
             "terms":{"commercial":True,"credit":"none","share_alike":False},
         }
 
+
+    def test_discovery_checkpoints_are_batched_with_forced_boundaries(self):
+        self.assertFalse(checkpoint_due(1))
+        self.assertFalse(checkpoint_due(9))
+        self.assertTrue(checkpoint_due(10))
+        self.assertTrue(checkpoint_due(1, force=True))
 
     def test_api_get_retries_rate_limit_with_bounded_wait(self):
         session = Mock()

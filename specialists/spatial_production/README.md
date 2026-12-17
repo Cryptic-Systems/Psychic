@@ -28,17 +28,18 @@ See:
 - [Original pilot sampling plan](annotations/pilot_sampling_plan.md) — retained as historical planning material; not the active data-collection plan.
 - [Original annotation guide](annotations/pilot_annotation_guide.md) — retained for future human perceptual review; not a current synthetic-label specification.
 - [Original reviewer sheet](annotations/pilot_review_sheet.md) — retained for possible later review.
+- [Learning-run readiness plan](synthetic/LEARNING_RUN_PLAN.md) — gates for the first experimental training run.
 
 ## Development sequence
 
 1. **Generator v0.4 implemented:** deterministic harmonic, percussive, and noise source families, independent per-source placement/movement, and construction-truth manifests live in [synthetic/](synthetic/).
-2. **Scenario catalogue expanded:** paired dimension tests, deliberate counterexamples, independent source-placement/movement cases, and mixed procedural source families. The catalogue now contains 27 scenarios.
+2. **Scenario catalogue expanded:** 31 scenarios rendered across three seeds (93 scene records), including paired dimension probes, counterexamples, source-placement/movement cases, mixed procedural source families, spectral-overlap stress cases, frequency-dependent panning, and movement/content confounds.
 3. **Initial DSP probes implemented:** M/S width proxy, inter-channel correlation, channel balance, and windowed ILD trajectory. Depth, ambience, and source separation are explicitly marked not observable by this limited measurement set.
-4. Added controlled harmonic-frequency overlap cases, dry per-source stereo reference exports, frequency-dependent low/high band panning, and a separate coarse recipe-family holdout axis (harmonic/train, percussive/validation, noise/test). This is a narrow synthetic-family split, not evidence of generalization to real recordings or unseen instrument domains.
-5. Validate DSP behavior against construction parameters, characterize failure modes, and calibrate abstention.
-6. Add rights-cleared real-audio robustness testing only when per-recording rights are verified.
-7. Once the baseline is stable, the project owner can perform a later perceptual review. Human judgments remain distinct from synthetic construction truth.
-8. Only after the evidence supports it, define a versioned schema, specialist model, and inference adapter for owner review.
+4. Added dry per-source stereo reference exports, controlled harmonic-frequency overlap cases, frequency-dependent low/high-band panning, temporal source diagnostics, and a separate coarse recipe-family holdout axis (harmonic/train, percussive/validation, noise/test). This narrow synthetic-family split is not evidence of generalization to real recordings or unseen instrument domains.
+5. Expand parameter coverage and validate measurements against controlled construction parameters; characterize confounds, calibration, and abstention before fitting a model.
+6. Run a small, reproducible experimental baseline only after the dataset, split, leakage, and observability gates in the learning-run plan pass. Treat its targets as synthetic construction attributes, not perceptual labels.
+7. Add rights-cleared real-audio robustness testing only when per-recording rights are verified. Human listening review can follow when the owner is ready; human judgments remain separate from synthetic construction truth.
+8. Only after evidence supports it, define a versioned schema, specialist model, and inference adapter for owner review.
 
 ## Non-negotiable safeguards
 
@@ -55,4 +56,4 @@ See:
 
 ## Status discipline
 
-This workspace contains research plans, not a trained or deployed specialist. No spatial model, validated real-audio dataset, or inference adapter is claimed to exist. No human reviewers are required for the initial synthetic benchmark; owner listening review is planned as a later validation step.
+This workspace contains research plans and a validated synthetic/DSP research pipeline, not a trained or deployed specialist. No spatial model, validated real-audio dataset, or inference adapter is claimed to exist. No human reviewers are required for the initial synthetic benchmark; owner listening review is planned as a later validation step.

@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-GENERATOR_VERSION = "0.1.0"
+GENERATOR_VERSION = "0.2.0"
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,9 @@ class SceneConfig:
     reverb_decay_s: float = 0.0      # 0 means dry
     source_spacing_hz: float = 170.0
     source_level_db: float = -6.0
+    source_pan_offsets: tuple[float, ...] = ()
+    source_movement_extents: tuple[float, ...] = ()
+    source_kinds: tuple[str, ...] = ()
 
 
 def _validate(c: SceneConfig) -> None:
@@ -43,6 +46,17 @@ def _validate(c: SceneConfig) -> None:
         raise ValueError("source_count must be between 1 and 8")
     if not -1 <= c.placement_pan <= 1:
         raise ValueError("placement_pan must be in [-1, 1]")
+    if c.source_pan_offsets and len(c.source_pan_offsets) != c.source_count:
+        raise ValueError("source_pan_offsets must be empty or match source_count")
+    if c.source_movement_extents and len(c.source_movement_extents) != c.source_count:
+        raise ValueError("source_movement_extents must be empty or match source_count")
+    if any(not -1 <= x <= 1 for x in c.source_pan_offsets):
+        raise ValueError("each source pan offset must be in [-1, 1]")
+    if any(not 0 <= x <= 1 for x in c.source_movement_extents):
+        raise ValueError("each source movement extent must be in [0, 1]")
+    if c.source_kinds and (len(c.source_kinds) != c.source_count or
+                           any(x not in {"harmonic", "percussive", "noise"} for x in c.source_kinds)):
+        raise ValueError("source_kinds must match source_count and use harmonic, percussive, or noise")
     if not 0 <= c.movement_extent <= 1:
         raise ValueError("movement_extent must be in [0, 1]")
     if c.movement_cycles < 0:
@@ -56,13 +70,21 @@ def _validate(c: SceneConfig) -> None:
 
 
 def _source(sample_index: int, sample_rate: int, duration_s: float,
-            frequency: float, phase: float, noise: random.Random) -> float:
+            frequency: float, phase: float, noise: random.Random,
+            kind: str = "harmonic") -> float:
     t = sample_index / sample_rate
     # A short deterministic harmonic texture with a quiet noise component.
     envelope = min(1.0, t * 8.0) * min(1.0, max(0.0, (duration_s - t) * 2.0))
-    harmonic = (math.sin(2 * math.pi * frequency * t + phase)
-                + 0.28 * math.sin(2 * math.pi * frequency * 2.01 * t + phase * 0.7))
-    return envelope * (0.82 * harmonic + 0.025 * noise.uniform(-1.0, 1.0))
+    if kind == "harmonic":
+        signal = 0.82 * (math.sin(2 * math.pi * frequency * t + phase)
+                         + 0.28 * math.sin(2 * math.pi * frequency * 2.01 * t + phase * 0.7))
+        return envelope * (signal + 0.025 * noise.uniform(-1.0, 1.0))
+    if kind == "percussive":
+        transient = math.exp(-t * 18.0) * noise.uniform(-1.0, 1.0)
+        body = math.sin(2 * math.pi * frequency * t + phase) * math.exp(-t * 5.0)
+        return envelope * (0.62 * transient + 0.38 * body)
+    modulation = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(2 * math.pi * 3.0 * t + phase))
+    return envelope * modulation * noise.uniform(-0.7, 0.7)
 
 
 def _reverb(signal: list[float], sample_rate: int, decay_s: float) -> list[float]:
@@ -98,8 +120,9 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         source_rng = random.Random(config.seed + 1009 * (source_id + 1))
         phase = source_rng.uniform(-math.pi, math.pi)
         freq = base_frequency + source_id * config.source_spacing_hz
+        kind = config.source_kinds[source_id] if config.source_kinds else "harmonic"
         mono_sources.append([
-            _source(i, config.sample_rate, config.duration_s, freq, phase, source_rng)
+            _source(i, config.sample_rate, config.duration_s, freq, phase, source_rng, kind)
             for i in range(n)
         ])
 
@@ -110,7 +133,9 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         # The shared pan trajectory makes movement independently controllable.
         for i, sample in enumerate(src):
             t = i / config.sample_rate
-            pan = config.placement_pan + config.movement_extent * math.sin(
+            base_pan = config.placement_pan + (config.source_pan_offsets[sid] if config.source_pan_offsets else 0.0)
+            movement = config.source_movement_extents[sid] if config.source_movement_extents else config.movement_extent
+            pan = base_pan + movement * math.sin(
                 2 * math.pi * config.movement_cycles * t / config.duration_s
             )
             pan = max(-1.0, min(1.0, pan))
@@ -167,7 +192,8 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
             "synthetic reverb is a deterministic feedback-delay field, not a measured room",
             "width is a controlled delayed side component, not a universal width scale",
             "depth cue is direct-to-generated-reverb balance, not physical distance",
-            "source_count is known mixture construction, not perceptual source separation"
+            "source_count is known mixture construction, not perceptual source separation",
+            "source recipe types are procedural families, not recordings of real instruments"
         ]
     }
     manifest_path = output.with_suffix(output.suffix + ".json")

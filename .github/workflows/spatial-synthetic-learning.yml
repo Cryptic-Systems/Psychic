@@ -41,3 +41,23 @@ jobs:
       - name: Print aggregate metrics only
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-sweep/metrics.json')), indent=2, sort_keys=True))"
+      - name: Generate movement-region holdout scenes
+        run: |
+          python specialists/spatial_production/synthetic/parameter_sweep.py \
+            --output-dir /tmp/psychic-spatial-movement-holdout \
+            --train 300 --validation 100 --test 100 --render \
+            --movement-region-holdout
+      - name: Extract holdout audio-only features
+        run: |
+          python specialists/spatial_production/synthetic/feature_extraction.py \
+            --manifest /tmp/psychic-spatial-movement-holdout/manifest.jsonl \
+            --audio-root /tmp/psychic-spatial-movement-holdout \
+            --output /tmp/psychic-spatial-movement-holdout/features.jsonl
+      - name: Fit movement-region holdout baseline
+        run: |
+          python specialists/spatial_production/synthetic/baseline_training.py \
+            --features /tmp/psychic-spatial-movement-holdout/features.jsonl \
+            --output /tmp/psychic-spatial-movement-holdout/metrics.json
+      - name: Print movement-region holdout metrics only
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-holdout/metrics.json')), indent=2, sort_keys=True))"

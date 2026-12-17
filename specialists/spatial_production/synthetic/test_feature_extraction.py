@@ -65,6 +65,11 @@ class FeatureExtractionTests(unittest.TestCase):
             self.assertEqual(len(rows), 4)
             self.assertNotIn("config", rows[0])
             self.assertNotIn("audio_file", rows[0])
+            self.assertIn("strata", rows[0])
+            self.assertEqual(set(rows[0]["strata"]), {
+                "source_kind", "stereo_width_band", "movement_cycles_band", "source_level_band"
+            })
+            self.assertNotIn("strata", rows[0]["features"])
             self.assertTrue(set(rows[0]["features"]).isdisjoint(rows[0]["targets"]))
 
     def test_rejects_audio_path_escape(self):

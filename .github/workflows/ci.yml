@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Queue newer commits instead of interrupting an active cross-platform validation.
+  cancel-in-progress: false
 
 jobs:
   build-linux:

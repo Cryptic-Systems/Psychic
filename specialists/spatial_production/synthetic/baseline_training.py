@@ -219,7 +219,7 @@ def run_baseline(features_path: str | Path, output_path: str | Path) -> dict:
 
     result = {
         "experiment": "psychic_spatial_synthetic_setting_baseline",
-        "experiment_version": "0.3.0",
+        "experiment_version": "0.3.1",
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
         "model": "standardized_ridge_regression",
         "ridge_lambda": RIDGE_LAMBDA,

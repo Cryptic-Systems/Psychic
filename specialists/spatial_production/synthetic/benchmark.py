@@ -1,4 +1,4 @@
-"""Curated paired and confound scenarios for the synthetic spatial benchmark."""
+"""Paired, confound, overlap, and recipe-held-out synthetic benchmark cases."""
 from __future__ import annotations
 
 import argparse
@@ -8,10 +8,12 @@ from pathlib import Path
 
 try:
     from .generator import SceneConfig, render_scene
-except ImportError:  # Support direct execution from this directory.
+    from .source_references import render_source_references
+except ImportError:
     from generator import SceneConfig, render_scene
+    from source_references import render_source_references
 
-CATALOG_VERSION = "0.1.0"
+CATALOG_VERSION = "0.2.0"
 
 
 def scenarios():
@@ -37,6 +39,13 @@ def scenarios():
         ("source_independent_positions", "source_placement", "treatment", {"source_count": 3, "source_pan_offsets": (-0.7, 0.0, 0.7)}),
         ("source_independent_motion", "source_movement", "treatment", {"source_count": 3, "source_pan_offsets": (-0.6, 0.0, 0.6), "source_movement_extents": (0.0, 0.65, 0.0)}),
         ("source_mixed_recipes", "source_recipe", "treatment", {"source_count": 3, "source_kinds": ("harmonic", "percussive", "noise")}),
+        ("spectral_overlap_wide_control", "spectral_overlap", "control", {"source_count": 2, "source_frequency_offsets_hz": (-260.0, 260.0)}),
+        ("spectral_overlap_near", "spectral_overlap", "treatment", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0)}),
+        ("spectral_overlap_identical", "spectral_overlap", "stress", {"source_count": 2, "source_frequency_offsets_hz": (0.0, 0.0)}),
+        ("spectral_overlap_spatially_split", "spectral_overlap", "counterexample", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0), "source_pan_offsets": (-0.8, 0.8)}),
+        ("recipe_family_train_harmonic", "recipe_family", "train", {"source_count": 2, "source_kinds": ("harmonic", "harmonic")}),
+        ("recipe_family_validation_percussive", "recipe_family", "validation", {"source_count": 2, "source_kinds": ("percussive", "percussive")}),
+        ("recipe_family_test_noise", "recipe_family", "test", {"source_count": 2, "source_kinds": ("noise", "noise")}),
     ]
     return [{"case_id": case_id, "factor": factor, "role": role,
              "config": replace(base, **changes)}
@@ -45,6 +54,16 @@ def scenarios():
 
 def split_for_seed(seed: int) -> str:
     return {101: "train", 202: "validation", 303: "test"}.get(seed, "unassigned")
+
+
+def recipe_split_for_case(case_id: str) -> str:
+    if case_id == "recipe_family_train_harmonic":
+        return "train"
+    if case_id == "recipe_family_validation_percussive":
+        return "validation"
+    if case_id == "recipe_family_test_noise":
+        return "test"
+    return "not_in_recipe_holdout"
 
 
 def build_manifest(output_dir: str | Path, seeds=(101, 202, 303), render=True):
@@ -57,15 +76,25 @@ def build_manifest(output_dir: str | Path, seeds=(101, 202, 303), render=True):
             case_id = item["case_id"]
             wav_name = f"{case_id}__seed-{seed}.wav"
             record = {
-                "catalog_version": CATALOG_VERSION, "case_id": case_id,
-                "factor": item["factor"], "role": item["role"], "seed": seed,
-                "split": split_for_seed(seed), "config": asdict(config),
+                "catalog_version": CATALOG_VERSION,
+                "case_id": case_id,
+                "factor": item["factor"],
+                "role": item["role"],
+                "seed": seed,
+                "seed_split": split_for_seed(seed),
+                "recipe_split": recipe_split_for_case(case_id),
+                "config": asdict(config),
                 "truth_semantics": "construction parameters only; not human perceptual labels",
-                "source_recipe_split": "not_implemented_recipe_holdout",
+                "recipe_holdout_scope": "coarse procedural-family holdout: harmonic/train, percussive/validation, noise/test; mixed families are excluded from this split",
             }
             if render:
                 render_scene(config, root / wav_name)
                 record["audio_file"] = wav_name
+                if item["factor"] in {"source_count", "source_recipe", "spectral_overlap", "recipe_family"}:
+                    ref_dir = root / f"{case_id}__seed-{seed}_references"
+                    refs = render_source_references(config, ref_dir)
+                    record["source_references_dir"] = ref_dir.name
+                    record["source_reference_count"] = len(refs["sources"])
             records.append(record)
     (root / "manifest.jsonl").write_text(
         "".join(json.dumps(r, sort_keys=True) + "\n" for r in records),
@@ -80,7 +109,8 @@ def main():
     args = parser.parse_args()
     records = build_manifest(args.output_dir, render=not args.manifest_only)
     print(json.dumps({"records": len(records), "output_dir": args.output_dir,
-                      "splits": sorted({r["split"] for r in records})}, indent=2))
+                      "seed_splits": sorted({r["seed_split"] for r in records}),
+                      "recipe_splits": sorted({r["recipe_split"] for r in records})}, indent=2))
 
 
 if __name__ == "__main__":

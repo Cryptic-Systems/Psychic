@@ -1,0 +1,44 @@
+name: Spatial Synthetic Learning Run
+
+on:
+  push:
+    branches:
+      - research/spatial-production-stage-a
+    paths:
+      - specialists/spatial_production/synthetic/**
+      - .github/workflows/spatial-synthetic-learning.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-setting-baseline:
+    name: Generate, extract, and fit synthetic baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate local synthetic scenes
+        run: |
+          python specialists/spatial_production/synthetic/parameter_sweep.py \
+            --output-dir /tmp/psychic-spatial-sweep \
+            --train 300 --validation 100 --test 100 --render
+      - name: Extract audio-only features
+        run: |
+          python specialists/spatial_production/synthetic/feature_extraction.py \
+            --manifest /tmp/psychic-spatial-sweep/manifest.jsonl \
+            --audio-root /tmp/psychic-spatial-sweep \
+            --output /tmp/psychic-spatial-sweep/features.jsonl
+      - name: Fit and evaluate baseline
+        run: |
+          python specialists/spatial_production/synthetic/baseline_training.py \
+            --features /tmp/psychic-spatial-sweep/features.jsonl \
+            --output /tmp/psychic-spatial-sweep/metrics.json
+      - name: Print aggregate metrics only
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-sweep/metrics.json')), indent=2, sort_keys=True))"

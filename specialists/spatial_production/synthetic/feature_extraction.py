@@ -15,7 +15,7 @@ try:
 except ImportError:
     from dsp_measurements import measure_stereo
 
-FEATURE_SCHEMA_VERSION = "0.1.0"
+FEATURE_SCHEMA_VERSION = "0.2.0"
 FEATURE_NAMES = (
     "mid_side_energy_ratio_db",
     "interchannel_correlation",
@@ -25,6 +25,8 @@ FEATURE_NAMES = (
     "ild_range_db",
     "ild_mean_absolute_step_db",
     "ild_linear_slope_db_per_s",
+    "pan_position_std",
+    "pan_position_p90_p10_range",
 )
 
 
@@ -32,8 +34,26 @@ def _mean(values):
     return sum(values) / len(values) if values else 0.0
 
 
+def _ild_to_equal_power_pan(ild_db: float) -> float:
+    """Invert the equal-power pan law for a mono source; still only a proxy."""
+    theta = math.atan(10.0 ** (-ild_db / 20.0))
+    return 2.0 * theta / math.pi - 1.0
+
+
+def _percentile(values, fraction):
+    ordered = sorted(values)
+    if not ordered:
+        raise ValueError("cannot compute percentile of an empty sequence")
+    position = (len(ordered) - 1) * fraction
+    lower = int(math.floor(position))
+    upper = int(math.ceil(position))
+    weight = position - lower
+    return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
+
+
 def _summarize_trajectory(points):
     values = [float(point["ild_db"]) for point in points]
+    pan_positions = [_ild_to_equal_power_pan(value) for value in values]
     times = [float(point["start_s"]) for point in points]
     if not values:
         raise ValueError("measurement returned an empty ILD trajectory")
@@ -50,6 +70,8 @@ def _summarize_trajectory(points):
         "ild_range_db": max(values) - min(values),
         "ild_mean_absolute_step_db": _mean(steps),
         "ild_linear_slope_db_per_s": slope,
+        "pan_position_std": math.sqrt(_mean([(x - _mean(pan_positions)) ** 2 for x in pan_positions])),
+        "pan_position_p90_p10_range": _percentile(pan_positions, 0.9) - _percentile(pan_positions, 0.1),
     }
 
 
@@ -73,7 +95,7 @@ def extract_audio_features(audio_path: str | Path, window_s: float = 0.05) -> di
         "sample_rate_hz": measured["sample_rate_hz"],
         "duration_s": measured["duration_s"],
         "features": features,
-        "feature_semantics": "audio-derived engineering proxies; not perceptual judgments",
+        "feature_semantics": "audio-derived engineering proxies; equal-power pan inversion assumes a single mono source without width or content confounds; not perceptual judgments",
     }
 
 

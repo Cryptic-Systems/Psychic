@@ -55,3 +55,16 @@ MAE improvements are constant-baseline MAE minus ridge MAE; positive values favo
 - Relative to Run 001, movement test R² improved from -0.0748 to 0.3816. This is a within-generator renderer-setting recovery result, not evidence of perceived movement detection or real-audio generalization. Base-pan and width results remain broadly similar.
 - No audio, stems, feature corpus, metrics artifact, or model weights were retained in the repository; workflow output contained aggregate metrics only.
 - Next gate: add parameter-region holdouts and factor-stratified diagnostics (source recipe, width, content/dynamics), then compare against a deliberately simple temporal baseline. Do not treat the current random split as OOD validation.
+
+
+## Run 006 — movement-region extrapolation holdout (2026-12-17)
+
+- Workflow: [Spatial Synthetic Learning Run 006](https://github.com/Cryptic-Systems/Psychic/actions/runs/50076915929), completed successfully.
+- Commit: `3ef8f53f5e9c770f5fe6b33c237e472b159a7508`.
+- Two ephemeral 500-scene corpora (300 train / 100 validation / 100 test) were generated, extracted, fit, and evaluated. WAVs, feature rows, and model weights were not retained.
+- Shared-range control reproduced Run 003 movement test performance: R² 0.3816, MAE 0.03724; validation R² 0.6300, MAE 0.02709.
+- Movement-region holdout used disjoint ranges: train [0.00, 0.12], validation [0.12, 0.17], test [0.17, 0.22]. Audit reported zero cross-split config-signature overlap and zero render-seed overlap.
+- Holdout movement test: ridge R² -31.4806, MAE 0.07624, RMSE 0.08659; train-mean constant R² -77.2498, MAE 0.13354. Validation ridge R² -15.1198, MAE 0.05096. Despite lower MAE than the constant, both R² values are strongly negative because prediction error is large relative to the narrow target variance within each held-out band.
+- Base-pan test R² 0.9165, MAE 0.08300; width-transform test R² 0.4054, MAE 0.1651. These remain synthetic renderer-setting results only.
+- Interpretation: movement extent recovery does not extrapolate reliably beyond the training range. Do not promote the current movement regressor. The one-factor holdout is intentionally harsh and reveals a generalization limitation, not perceptual performance.
+- Follow-up: inspect target distributions and per-feature/target correlations on each split, then add source-recipe and width-confound stratification plus a transparent movement heuristic. Preserve not_observable for unsupported real-world or perceptual claims.

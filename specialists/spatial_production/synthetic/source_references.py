@@ -13,9 +13,9 @@ import wave
 from pathlib import Path
 
 try:
-    from .generator import SceneConfig, _source, _validate
+    from .generator import SceneConfig, _source, _validate, source_frequency_hz
 except ImportError:
-    from generator import SceneConfig, _source, _validate
+    from generator import SceneConfig, _source, _validate, source_frequency_hz
 
 
 def render_source_references(config: SceneConfig, output_dir: str | Path) -> dict:
@@ -39,7 +39,7 @@ def render_source_references(config: SceneConfig, output_dir: str | Path) -> dic
     for sid in range(config.source_count):
         source_rng = random.Random(config.seed + 1009 * (sid + 1))
         phase = source_rng.uniform(-math.pi, math.pi)
-        freq = base_frequency + sid * config.source_spacing_hz
+        freq = source_frequency_hz(config, base_frequency, sid)
         kind = config.source_kinds[sid] if config.source_kinds else "harmonic"
         mono = [_source(i, config.sample_rate, config.duration_s, freq, phase,
                         source_rng, kind) for i in range(n)]
@@ -82,7 +82,7 @@ def render_source_references(config: SceneConfig, output_dir: str | Path) -> dic
             "pan_offset": config.source_pan_offsets[sid] if config.source_pan_offsets else 0.0,
             "movement_extent": (config.source_movement_extents[sid]
                                 if config.source_movement_extents else config.movement_extent),
-            "frequency_hz": base_frequency + sid * config.source_spacing_hz
+            "frequency_hz": source_frequency_hz(config, base_frequency, sid)
         })
 
     manifest = {

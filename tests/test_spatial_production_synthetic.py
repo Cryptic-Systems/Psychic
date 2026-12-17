@@ -4,6 +4,8 @@ from specialists.spatial_production.synthetic.test_benchmark import BenchmarkCat
 from specialists.spatial_production.synthetic.test_dsp_measurements import StereoMeasurementTests
 from specialists.spatial_production.synthetic.test_source_references import SourceReferenceTests
 from specialists.spatial_production.synthetic.test_source_diagnostics import SourceDiagnosticsTests
+from specialists.spatial_production.synthetic.test_temporal_diagnostics import TemporalDiagnosticsTests
 
 __all__ = ["SyntheticGeneratorTests", "BenchmarkCatalogTests",
-           "StereoMeasurementTests", "SourceReferenceTests", "SourceDiagnosticsTests"]
+           "StereoMeasurementTests", "SourceReferenceTests",
+           "SourceDiagnosticsTests", "TemporalDiagnosticsTests"]

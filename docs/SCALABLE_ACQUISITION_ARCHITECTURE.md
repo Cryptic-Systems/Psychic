@@ -89,6 +89,9 @@ Progress must be emitted before and after every potentially slow network operati
 
 ### Phase A2b — resumable catalogue discovery
 
+A controlled `test_interrupt_after_discovery_candidates` workflow input can deliberately terminate a run after a chosen number of candidate checkpoints. It is disabled by default. The drill uses the normal durable checkpoint path: record the failed run number, then dispatch a resume using that same checkpoint run number and confirm that already evaluated catalogue entries are not reprocessed.
+
+
 The Uncommon Ear adapter now persists the current catalogue page payload, page offset, next cursor, selected verified candidates, diagnostics and discovery-complete state to the private Hugging Face checkpoint. The page is saved before detail lookups begin, and progress is checkpointed after each candidate is evaluated. A resumed run continues from the saved offset rather than restarting catalogue discovery. Extraction checkpoints remain independently resumable.
 
 This remains a serialized, single-worker implementation. The catalogue page cap and acquisition cap are unchanged; this is recovery hardening, not a throughput increase. End-to-end interruption testing against the live source is still required before Phase A is considered complete.

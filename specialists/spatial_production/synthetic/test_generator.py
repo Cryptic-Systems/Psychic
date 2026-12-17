@@ -4,7 +4,10 @@ import unittest
 import wave
 from pathlib import Path
 
-from generator import SceneConfig, render_scene
+try:
+    from .generator import SceneConfig, render_scene
+except ImportError:
+    from generator import SceneConfig, render_scene
 
 
 class SyntheticGeneratorTests(unittest.TestCase):

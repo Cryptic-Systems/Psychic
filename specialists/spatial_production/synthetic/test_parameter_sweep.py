@@ -32,6 +32,23 @@ class ParameterSweepTests(unittest.TestCase):
             self.assertIn("not perceived",
                           saved[0]["targets"]["base_pan_setting"]["semantics"])
 
+    def test_movement_region_holdout_uses_disjoint_parameter_bands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rows, audit = build_parameter_sweep(
+                tmp, {"train": 30, "validation": 12, "test": 12},
+                render=False, movement_region_holdout=True)
+            values = {
+                split: [row["targets"]["movement_extent_setting"]["value"]
+                        for row in rows if row["split"] == split]
+                for split in ("train", "validation", "test")
+            }
+            self.assertLessEqual(max(values["train"]), 0.12)
+            self.assertGreaterEqual(min(values["validation"]), 0.12)
+            self.assertLessEqual(max(values["validation"]), 0.17)
+            self.assertGreaterEqual(min(values["test"]), 0.17)
+            self.assertTrue(audit["movement_region_holdout"])
+            self.assertEqual(audit["cross_split_configuration_overlap"], 0)
+
     def test_parameter_sweep_is_reproducible(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             rows_a, audit_a = build_parameter_sweep(

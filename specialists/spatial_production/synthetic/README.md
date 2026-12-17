@@ -19,7 +19,7 @@ The parameter sweep defaults to 300 train, 100 validation, and 100 test scenes. 
 
 ## Parameter-sweep dataset (v0.1)
 
-`parameter_sweep.py` creates deterministic, independently sampled **single-source** scenes for recovering four renderer settings: base pan, movement extent, movement cycles, and the synthetic stereo-width transform. It records the complete generator configuration, explicit target units/semantics, a configuration signature, deterministic scene ID, and split assignment.
+`parameter_sweep.py` creates deterministic, independently sampled **single-source** scenes for recovering three supervised renderer settings: base pan, movement extent, and the synthetic stereo-width transform. Movement cycles vary as a nuisance setting, not a target, because the current scalar summary features do not yet establish reliable movement-rate recovery. It records the complete generator configuration, explicit target units/semantics, a configuration signature, deterministic scene ID, and split assignment.
 
 The audit checks unique render seeds and exact configuration signatures across partitions. This is an initial reproducibility and exact-duplicate check, **not yet a strong near-duplicate or out-of-distribution split guarantee**. Train/validation/test draws share the same parameter ranges. Do not interpret held-out scores as broad generalization. The generated targets are construction settings, not perceived placement, movement, or width.
 

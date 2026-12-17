@@ -13,7 +13,7 @@ except ImportError:
     from generator import SceneConfig, render_scene
     from source_references import render_source_references
 
-CATALOG_VERSION = "0.2.0"
+CATALOG_VERSION = "0.3.0"
 
 
 def scenarios():
@@ -43,6 +43,8 @@ def scenarios():
         ("spectral_overlap_near", "spectral_overlap", "treatment", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0)}),
         ("spectral_overlap_identical", "spectral_overlap", "stress", {"source_count": 2, "source_frequency_offsets_hz": (0.0, 0.0)}),
         ("spectral_overlap_spatially_split", "spectral_overlap", "counterexample", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0), "source_pan_offsets": (-0.8, 0.8)}),
+        ("frequency_pan_split_bands", "frequency_dependent_pan", "treatment", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0), "source_pan_low_offsets": (-0.75, 0.75), "source_pan_high_offsets": (0.75, -0.75)}),
+        ("frequency_pan_co_located_control", "frequency_dependent_pan", "control", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0), "source_pan_low_offsets": (0.0, 0.0), "source_pan_high_offsets": (0.0, 0.0)}),
         ("recipe_family_train_harmonic", "recipe_family", "train", {"source_count": 2, "source_kinds": ("harmonic", "harmonic")}),
         ("recipe_family_validation_percussive", "recipe_family", "validation", {"source_count": 2, "source_kinds": ("percussive", "percussive")}),
         ("recipe_family_test_noise", "recipe_family", "test", {"source_count": 2, "source_kinds": ("noise", "noise")}),

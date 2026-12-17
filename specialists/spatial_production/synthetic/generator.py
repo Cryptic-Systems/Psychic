@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-GENERATOR_VERSION = "0.3.0"
+GENERATOR_VERSION = "0.4.0"
 
 
 @dataclass(frozen=True)
@@ -36,6 +36,9 @@ class SceneConfig:
     source_movement_extents: tuple[float, ...] = ()
     source_kinds: tuple[str, ...] = ()
     source_frequency_offsets_hz: tuple[float, ...] = ()
+    source_pan_low_offsets: tuple[float, ...] = ()
+    source_pan_high_offsets: tuple[float, ...] = ()
+    frequency_pan_crossover_hz: float = 700.0
 
 
 def _validate(c: SceneConfig) -> None:
@@ -52,9 +55,17 @@ def _validate(c: SceneConfig) -> None:
         ("source_movement_extents", c.source_movement_extents),
         ("source_kinds", c.source_kinds),
         ("source_frequency_offsets_hz", c.source_frequency_offsets_hz),
+        ("source_pan_low_offsets", c.source_pan_low_offsets),
+        ("source_pan_high_offsets", c.source_pan_high_offsets),
     ):
         if values and len(values) != c.source_count:
             raise ValueError(f"{name} must be empty or match source_count")
+    if bool(c.source_pan_low_offsets) != bool(c.source_pan_high_offsets):
+        raise ValueError("source_pan_low_offsets and source_pan_high_offsets must be set together")
+    if any(not -1 <= x <= 1 for x in c.source_pan_low_offsets + c.source_pan_high_offsets):
+        raise ValueError("frequency-dependent source pan offsets must be in [-1, 1]")
+    if not 40.0 <= c.frequency_pan_crossover_hz <= min(8000.0, c.sample_rate * 0.45):
+        raise ValueError("frequency_pan_crossover_hz must be between 40 Hz and the lower of 8000 Hz or 45% of sample rate")
     if any(not -1 <= x <= 1 for x in c.source_pan_offsets):
         raise ValueError("each source pan offset must be in [-1, 1]")
     if any(not 0 <= x <= 1 for x in c.source_movement_extents):
@@ -148,6 +159,8 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
     right = [0.0] * n
     source_gain = 10 ** (config.source_level_db / 20.0)
     for sid, src in enumerate(mono_sources):
+        low_state = 0.0
+        alpha = 1.0 - math.exp(-2.0 * math.pi * config.frequency_pan_crossover_hz / config.sample_rate)
         for i, sample in enumerate(src):
             t = i / config.sample_rate
             base_pan = config.placement_pan + (config.source_pan_offsets[sid] if config.source_pan_offsets else 0.0)
@@ -156,9 +169,19 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
                 2 * math.pi * config.movement_cycles * t / config.duration_s
             )
             pan = max(-1.0, min(1.0, pan))
-            angle = (pan + 1.0) * math.pi / 4.0
-            left[i] += sample * source_gain * math.cos(angle)
-            right[i] += sample * source_gain * math.sin(angle)
+            if config.source_pan_low_offsets:
+                low_state += alpha * (sample - low_state)
+                high_component = sample - low_state
+                low_pan = max(-1.0, min(1.0, config.placement_pan + config.source_pan_low_offsets[sid]))
+                high_pan = max(-1.0, min(1.0, config.placement_pan + config.source_pan_high_offsets[sid]))
+                low_angle = (low_pan + 1.0) * math.pi / 4.0
+                high_angle = (high_pan + 1.0) * math.pi / 4.0
+                left[i] += source_gain * (low_state * math.cos(low_angle) + high_component * math.cos(high_angle))
+                right[i] += source_gain * (low_state * math.sin(low_angle) + high_component * math.sin(high_angle))
+            else:
+                angle = (pan + 1.0) * math.pi / 4.0
+                left[i] += sample * source_gain * math.cos(angle)
+                right[i] += sample * source_gain * math.sin(angle)
 
     delay = max(1, int(config.sample_rate * 0.0007))
     widened_l, widened_r = left[:], right[:]
@@ -191,7 +214,8 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
 
     construction_truth = asdict(config)
     for key in ("source_pan_offsets", "source_movement_extents", "source_kinds",
-                "source_frequency_offsets_hz"):
+                "source_frequency_offsets_hz", "source_pan_low_offsets",
+                "source_pan_high_offsets"):
         construction_truth[key] = list(construction_truth[key])
     manifest = {
         "schema_version": 1,
@@ -211,7 +235,8 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
             "depth cue is direct-to-generated-reverb balance, not physical distance",
             "source_count is known mixture construction, not perceptual source separation",
             "source recipe types are procedural families, not recordings of real instruments",
-            "frequency overlap controls are simplified harmonic-source probes, not a full masking model"
+            "frequency overlap controls are simplified harmonic-source probes, not a full masking model",
+            "frequency-dependent panning is a one-pole two-band synthetic effect, not a measured production technique"
         ]
     }
     manifest_path = output.with_suffix(output.suffix + ".json")

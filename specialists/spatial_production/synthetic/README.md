@@ -1,4 +1,4 @@
-# Synthetic generator, source references, and DSP probes (v0.4)
+# Synthetic generator, source references, and DSP probes (v0.5)
 
 A standard-library-only procedural stereo-scene generator. It creates original harmonic, percussive, and noise textures, supports per-source placement/movement and explicit frequency offsets, writes stereo PCM16 WAV, and records exact construction parameters in a JSON sidecar. Companion exporters provide dry per-source stereo references for selected benchmark cases.
 
@@ -33,6 +33,10 @@ These parameters are construction truth, not perceptual labels. The generator is
 ## Source references
 
 `source_references.py` exports one stereo reference per source for selected benchmark cases. References preserve configured source pan/movement and use a shared gain, but are pre-width and pre-reverb; they sum to the dry spatialized mixture within PCM quantization, not the final effected mix. Keep references outside the repository.
+
+## Frequency-dependent panning
+
+The generator supports a controlled one-pole two-band pan transform per source. Separate low-band and high-band pan offsets are applied around a configurable crossover (700 Hz by default). This allows counterfactual scenes where similar source spectra occupy opposite low/high spatial positions, compared with co-located controls. It is a deliberately simple synthetic effect, not a claim about production practice or human localization.
 
 ## Pairwise and temporal diagnostics
 

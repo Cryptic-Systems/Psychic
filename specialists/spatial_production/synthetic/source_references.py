@@ -44,6 +44,8 @@ def render_source_references(config: SceneConfig, output_dir: str | Path) -> dic
         mono = [_source(i, config.sample_rate, config.duration_s, freq, phase,
                         source_rng, kind) for i in range(n)]
         left, right = [0.0] * n, [0.0] * n
+        low_state = 0.0
+        alpha = 1.0 - math.exp(-2.0 * math.pi * config.frequency_pan_crossover_hz / config.sample_rate)
         base_pan = config.placement_pan + (
             config.source_pan_offsets[sid] if config.source_pan_offsets else 0.0)
         movement = (config.source_movement_extents[sid]
@@ -52,9 +54,19 @@ def render_source_references(config: SceneConfig, output_dir: str | Path) -> dic
             t = i / config.sample_rate
             pan = max(-1.0, min(1.0, base_pan + movement * math.sin(
                 2 * math.pi * config.movement_cycles * t / config.duration_s)))
-            angle = (pan + 1.0) * math.pi / 4.0
-            left[i] = sample * source_gain * math.cos(angle)
-            right[i] = sample * source_gain * math.sin(angle)
+            if config.source_pan_low_offsets:
+                low_state += alpha * (sample - low_state)
+                high_component = sample - low_state
+                low_pan = max(-1.0, min(1.0, config.placement_pan + config.source_pan_low_offsets[sid]))
+                high_pan = max(-1.0, min(1.0, config.placement_pan + config.source_pan_high_offsets[sid]))
+                low_angle = (low_pan + 1.0) * math.pi / 4.0
+                high_angle = (high_pan + 1.0) * math.pi / 4.0
+                left[i] = source_gain * (low_state * math.cos(low_angle) + high_component * math.cos(high_angle))
+                right[i] = source_gain * (low_state * math.sin(low_angle) + high_component * math.sin(high_angle))
+            else:
+                angle = (pan + 1.0) * math.pi / 4.0
+                left[i] = sample * source_gain * math.cos(angle)
+                right[i] = sample * source_gain * math.sin(angle)
             sum_l[i] += left[i]
             sum_r[i] += right[i]
         tracks.append((left, right))
@@ -86,9 +98,10 @@ def render_source_references(config: SceneConfig, output_dir: str | Path) -> dic
         })
 
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "reference_semantics": "dry pre-width and pre-reverb spatialized source references",
         "sum_semantics": "references sum to the dry spatialized mixture within PCM quantization",
+        "frequency_dependent_pan_semantics": "one-pole low/high two-band synthetic panning when configured; not perceptual ground truth",
         "sample_rate_hz": config.sample_rate,
         "frames": n,
         "shared_linear_gain": scale,

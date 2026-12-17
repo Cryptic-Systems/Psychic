@@ -11,8 +11,10 @@ from pathlib import Path
 
 try:
     from .source_diagnostics import _cosine, _read, _spectral_profile
+    from .movement_evidence import summarize_movement_evidence
 except ImportError:
     from source_diagnostics import _cosine, _read, _spectral_profile
+    from movement_evidence import summarize_movement_evidence
 
 
 def _window_signature(left, right, rate: int, bins: int):
@@ -106,6 +108,11 @@ def analyze_temporal_reference_directory(
             "mean_absolute_ild_step_db": (sum(ild_delta)/len(ild_delta) if ild_delta else None),
             "mean_adjacent_spectral_similarity": (sum(valid_similarity)/len(valid_similarity) if valid_similarity else None),
             "interpretation": "independent spatial/content change proxies; not a movement classifier",
+            "movement_evidence": summarize_movement_evidence({
+                "ild_db_by_window": ild,
+                "rms_by_window": rms,
+                "adjacent_spectral_similarity": adjacent_similarity,
+            }),
         })
 
     pair_results = []

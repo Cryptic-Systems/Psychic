@@ -130,6 +130,46 @@ def write_json(path, payload):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
+class DurableCheckpoint:
+    """Persist acquisition state to the private dataset after each completed track."""
+    def __init__(self, repo_id, run_id, output_dir, token, resume=False):
+        from huggingface_hub import HfApi, hf_hub_download
+        self.repo_id = repo_id
+        self.run_id = str(run_id)
+        if not self.run_id.isdigit():
+            raise ValueError("checkpoint run ID must contain digits only")
+        self.output_dir = output_dir
+        self.token = token
+        self.path = f"pilot/uncommon_ear_checkpoints/run-{self.run_id}/checkpoint.json"
+        self.api = HfApi(token=token)
+        self.hf_hub_download = hf_hub_download
+        self.state = None
+        if resume:
+            local = hf_hub_download(repo_id=repo_id, repo_type="dataset", filename=self.path, token=token)
+            self.state = json.loads(Path(local).read_text(encoding="utf-8"))
+            if self.state.get("schema_version") != 1:
+                raise ValueError("unsupported acquisition checkpoint schema")
+            if not isinstance(self.state.get("selected"), list) or not isinstance(self.state.get("processed_ids"), list):
+                raise ValueError("checkpoint is missing required candidate/progress state")
+            print("Resumed checkpoint run %s: %d/%d tracks processed" % (
+                self.run_id, len(self.state.get("processed_ids", [])),
+                len(self.state.get("selected", []))), flush=True)
+
+    def save(self, state):
+        payload = {"schema_version": 1, **state}
+        local = self.output_dir / "checkpoint.json"
+        write_json(local, payload)
+        self.api.upload_file(
+            path_or_fileobj=str(local), path_in_repo=self.path,
+            repo_id=self.repo_id, repo_type="dataset",
+            commit_message=f"Checkpoint Psychic acquisition run {self.run_id}",
+        )
+        self.state = payload
+        print("Durable checkpoint saved: run=%s; processed=%d/%d" % (
+            self.run_id, len(payload.get("processed_ids", [])),
+            len(payload.get("selected", []))), flush=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--max-tracks", type=int, default=12)
@@ -137,6 +177,9 @@ def main():
     p.add_argument("--audio-dir", type=Path, required=True)
     p.add_argument("--output-dir", type=Path, required=True)
     p.add_argument("--exclude-manifest", type=Path, required=True)
+    p.add_argument("--checkpoint-repo", default="innotrepid/psychic-bass-character-training")
+    p.add_argument("--checkpoint-run-id", required=True)
+    p.add_argument("--resume-checkpoint", action="store_true")
     a = p.parse_args()
     if not 1 <= a.max_tracks <= 100: p.error("--max-tracks must be in [1, 100]")
     if not a.extractor.is_file(): p.error(f"native extractor not found: {a.extractor}")
@@ -150,69 +193,91 @@ def main():
         excluded_ids = set(manifest.get("track_ids", []))
         excluded_hashes = set(manifest.get("audio_sha256s", []))
         excluded_artists = {artist_key(x) for x in manifest.get("artist_names", []) if artist_key(x)}
-    diag, selected, cursor = defaultdict(int), [], None
-    print("Starting CC0 acquisition: target=%d; historical track IDs=%d; audio hashes=%d; artist identities=%d" % (a.max_tracks, len(excluded_ids), len(excluded_hashes), len(excluded_artists)), flush=True)
-    selected_artist_keys = set()
-    while len(selected) < a.max_tracks and diag["search_pages"] < 20:
-        params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"shuffle"}
-        if cursor: params["cursor"] = cursor
-        page = api_get(s, "/search", params); diag["search_pages"] += 1
-        print("Search page %d: %d results; selected=%d/%d" % (diag["search_pages"], len(page.get("tracks", [])), len(selected), a.max_tracks), flush=True)
-        diag["catalog_total"] = int(page.get("total") or 0)
-        for summary in page.get("tracks", []):
-            diag["search_results"] += 1
-            tid = summary.get("id")
-            if not isinstance(tid, str) or not tid: diag["missing_ids"] += 1; continue
-            if f"uncommon-ear:{tid}" in excluded_ids: diag["duplicate_track_id"] += 1; continue
-            if any(str(x.get("id")) == tid for x in selected): diag["duplicate_in_search"] += 1; continue
-            detail = api_get(s, f"/tracks/{tid}")
-            track = detail.get("track", detail)
-            ok, reason = verified_track(track); diag[f"detail_{reason}"] += 1
-            if diag["search_results"] % 10 == 0:
-                print("Catalogue progress: examined=%d; selected=%d/%d; latest_detail=%s" % (diag["search_results"], len(selected), a.max_tracks, reason), flush=True)
-            creator_key = artist_key(track.get("artist"))
-            if ok and creator_key in excluded_artists:
-                diag["historical_artist_excluded"] += 1
-                ok = False
-            if ok and creator_key in selected_artist_keys:
-                diag["duplicate_artist_in_batch"] += 1
-                ok = False
-            if ok:
-                selected.append(track); selected_artist_keys.add(creator_key); diag["selected"] += 1
-            if len(selected) >= a.max_tracks: break
+    checkpoint = DurableCheckpoint(a.checkpoint_repo, a.checkpoint_run_id, a.output_dir, os.environ["HF_WRITE_TOKEN"], resume=a.resume_checkpoint)
+    state = checkpoint.state
+    diag = defaultdict(int)
+    if state:
+        selected = state["selected"]
+        records = state.get("records", [])
+        metadata = state.get("metadata", [])
+        failures = state.get("failures", [])
+        processed_ids = set(state.get("processed_ids", []))
+        diag.update(state.get("diagnostics", {}))
+    else:
+        selected, records, metadata, failures, processed_ids = [], [], [], [], set()
+        print("Starting CC0 acquisition: target=%d; historical track IDs=%d; audio hashes=%d; artist identities=%d" % (a.max_tracks, len(excluded_ids), len(excluded_hashes), len(excluded_artists)), flush=True)
+    selected_artist_keys = {artist_key(x.get("artist")) for x in selected}
+    if not state:
+        cursor = None
+        while len(selected) < a.max_tracks and diag["search_pages"] < 20:
+            params = {"kind":"music","license":"cc0","commercial":"true","share_alike":"false","limit":50,"sort":"shuffle"}
+            if cursor: params["cursor"] = cursor
+            page = api_get(s, "/search", params); diag["search_pages"] += 1
+            print("Search page %d: %d results; selected=%d/%d" % (diag["search_pages"], len(page.get("tracks", [])), len(selected), a.max_tracks), flush=True)
+            diag["catalog_total"] = int(page.get("total") or 0)
+            for summary in page.get("tracks", []):
+                diag["search_results"] += 1
+                tid = summary.get("id")
+                if not isinstance(tid, str) or not tid: diag["missing_ids"] += 1; continue
+                if f"uncommon-ear:{tid}" in excluded_ids: diag["duplicate_track_id"] += 1; continue
+                if any(str(x.get("id")) == tid for x in selected): diag["duplicate_in_search"] += 1; continue
+                detail = api_get(s, f"/tracks/{tid}")
+                track = detail.get("track", detail)
+                ok, reason = verified_track(track); diag[f"detail_{reason}"] += 1
+                if diag["search_results"] % 10 == 0:
+                    print("Catalogue progress: examined=%d; selected=%d/%d; latest_detail=%s" % (diag["search_results"], len(selected), a.max_tracks, reason), flush=True)
+                creator_key = artist_key(track.get("artist"))
+                if ok and creator_key in excluded_artists:
+                    diag["historical_artist_excluded"] += 1
+                    ok = False
+                if ok and creator_key in selected_artist_keys:
+                    diag["duplicate_artist_in_batch"] += 1
+                    ok = False
+                if ok:
+                    selected.append(track); selected_artist_keys.add(creator_key); diag["selected"] += 1
+                if len(selected) >= a.max_tracks: break
+                time.sleep(6.1)
+            cursor = page.get("cursor")
+            if not cursor: break
             time.sleep(6.1)
-        cursor = page.get("cursor")
-        if not cursor: break
-        time.sleep(6.1)
-    print("Catalogue scan complete: selected=%d; beginning feature extraction" % len(selected), flush=True)
-    records, metadata, failures = [], [], []
-    seen_hashes = set(excluded_hashes)
+        checkpoint.save({"selected": selected, "records": records, "metadata": metadata,
+            "failures": failures, "processed_ids": [], "diagnostics": dict(diag)})
+        print("Catalogue scan complete: selected=%d; beginning feature extraction" % len(selected), flush=True)
+    else:
+        print("Loaded %d verified candidates from durable checkpoint" % len(selected), flush=True)
+    seen_hashes = set(excluded_hashes) | {x["audio_sha256"] for x in records}
     for index, track in enumerate(selected, start=1):
+        checkpoint_id = str(track.get("id"))
+        if checkpoint_id in processed_ids:
+            continue
         print("Feature extraction %d/%d: %s — %s" % (index, len(selected), track.get("artist", "unknown"), track.get("title", "untitled")), flush=True)
         try:
             row = extract(track, a.audio_dir, a.extractor, s)
             if row["audio_sha256"] in seen_hashes:
                 diag["duplicate_audio_hash"] += 1
-                continue
-            seen_hashes.add(row["audio_sha256"])
-            row["split"] = split_for_artist(row["artist"])
-            row["track_group_id"] = row["track_id"]
-            row["split_group_id"] = "artist:" + hashlib.sha256(artist_key(row["artist"]).encode()).hexdigest()[:20]
-            records.append(row)
-            tags = track.get("tags") or {}
-            metadata.append({"track_id":row["track_id"],"title":row["title"],"artist":row["artist"],
-                "description":str(track.get("description") or ""),
-                "tags":[str(x) for group in ("genre","mood","use","instrument") for x in (tags.get(group) or [])],
-                "genre_tags":[str(x) for x in (tags.get("genre") or [])],
-                "attribution":str(track.get("credit_line") or ""),"original_page":track["source_page"],
-                "preview_url":str(track.get("preview_url") or ""),
-                "license":"CC0-1.0","license_source":track["source_page"],
-                "metadata_source":"Uncommon Ear track-level verified catalogue record"})
+            else:
+                seen_hashes.add(row["audio_sha256"])
+                row["split"] = split_for_artist(row["artist"])
+                row["track_group_id"] = row["track_id"]
+                row["split_group_id"] = "artist:" + hashlib.sha256(artist_key(row["artist"]).encode()).hexdigest()[:20]
+                records.append(row)
+                tags = track.get("tags") or {}
+                metadata.append({"track_id":row["track_id"],"title":row["title"],"artist":row["artist"],
+                    "description":str(track.get("description") or ""),
+                    "tags":[str(x) for group in ("genre","mood","use","instrument") for x in (tags.get(group) or [])],
+                    "genre_tags":[str(x) for x in (tags.get("genre") or [])],
+                    "attribution":str(track.get("credit_line") or ""),"original_page":track["source_page"],
+                    "preview_url":str(track.get("preview_url") or ""),
+                    "license":"CC0-1.0","license_source":track["source_page"],
+                    "metadata_source":"Uncommon Ear track-level verified catalogue record"})
         except Exception as exc:
             failures.append({"catalog_id":track.get("id"),"error":str(exc)[:500]})
             print("Extraction failed for catalog ID %s: %s" % (track.get("id"), str(exc)[:240]), flush=True)
         else:
             print("Feature extraction complete: %d records retained so far" % len(records), flush=True)
+        processed_ids.add(checkpoint_id)
+        checkpoint.save({"selected": selected, "records": records, "metadata": metadata,
+            "failures": failures, "processed_ids": sorted(processed_ids), "diagnostics": dict(diag)})
         time.sleep(6.1)
     split_by_artist = defaultdict(set)
     for row in records: split_by_artist[row["artist"].casefold().strip()].add(row["split"])

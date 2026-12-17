@@ -8,9 +8,10 @@ from specialists.spatial_production.synthetic.test_temporal_diagnostics import T
 from specialists.spatial_production.synthetic.test_frequency_dependent_pan import FrequencyDependentPanTests
 from specialists.spatial_production.synthetic.test_parameter_sweep import ParameterSweepTests
 from specialists.spatial_production.synthetic.test_feature_extraction import FeatureExtractionTests
+from specialists.spatial_production.synthetic.test_baseline_training import BaselineTrainingTests
 
 __all__ = ["SyntheticGeneratorTests", "BenchmarkCatalogTests",
            "StereoMeasurementTests", "SourceReferenceTests",
            "SourceDiagnosticsTests", "TemporalDiagnosticsTests",
            "FrequencyDependentPanTests", "ParameterSweepTests",
-           "FeatureExtractionTests"]
+           "FeatureExtractionTests", "BaselineTrainingTests"]

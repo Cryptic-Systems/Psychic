@@ -1,0 +1,41 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from benchmark import build_manifest, scenarios, split_for_seed
+
+
+class BenchmarkCatalogTests(unittest.TestCase):
+    def test_catalog_has_controls_treatments_and_counterexamples(self):
+        rows = scenarios()
+        self.assertGreaterEqual(len(rows), 15)
+        roles = {row["role"] for row in rows}
+        self.assertTrue({"control", "treatment", "counterexample"}.issubset(roles))
+
+    def test_seed_splits_are_disjoint_and_explicit(self):
+        self.assertEqual(split_for_seed(101), "train")
+        self.assertEqual(split_for_seed(202), "validation")
+        self.assertEqual(split_for_seed(303), "test")
+        self.assertEqual(split_for_seed(404), "unassigned")
+
+    def test_manifest_only_writes_metadata_not_audio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            records = build_manifest(tmp, render=False)
+            root = Path(tmp)
+            self.assertEqual(len(records), len(scenarios()) * 3)
+            self.assertTrue((root / "manifest.jsonl").exists())
+            self.assertEqual(list(root.glob("*.wav")), [])
+            self.assertEqual({r["split"] for r in records}, {"train", "validation", "test"})
+
+    def test_paired_width_case_changes_only_width(self):
+        rows = {row["case_id"]: row["config"] for row in scenarios()}
+        control = rows["width_mono_control"]
+        treatment = rows["width_wide_treatment"]
+        self.assertEqual(control.seed, treatment.seed)
+        self.assertEqual(control.source_count, treatment.source_count)
+        self.assertEqual(control.placement_pan, treatment.placement_pan)
+        self.assertNotEqual(control.stereo_width, treatment.stereo_width)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -142,7 +142,7 @@ Separate Hugging Face accounts do not create extra compute entitlement and must 
 1. Land this architecture as documentation and agree on the package/manifest contract.
 2. Complete the rhythm/percussion taxonomy pilot and revise its taxonomy if listening reveals ambiguity.
 3. Define and test a rhythm-specific feature schema independently of the bass feature vector.
-4. Create and permission the private rhythm/percussion dataset repository.
+4. Use the existing `Cryptic-Systems/psychic-rhythm-percussion-training` dataset repository (currently public); record its actual visibility in the specialist manifest and apply least-privilege write access for its workflow token.
 5. Build one small, resumable rhythm/percussion pilot from approved sources.
 6. Validate annotation export, provenance, feature reproducibility and artist isolation.
 7. Only then consider a larger corpus and experimental training.

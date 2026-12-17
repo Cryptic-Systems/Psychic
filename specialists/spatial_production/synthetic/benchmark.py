@@ -30,10 +30,10 @@ def scenarios():
         ("depth_wet_dominant", "depth_proxy", "treatment", {"reverb_decay_s": 0.65, "direct_to_reverb_db": 3.0}),
         ("separation_single_source", "source_count", "control", {"source_count": 1}),
         ("separation_dense_sources", "source_count", "treatment", {"source_count": 5, "source_spacing_hz": 55.0}),
-        ("counter_wide_crowded", "counterexample", "wide_but_dense", {"stereo_width": 0.9, "source_count": 6, "source_spacing_hz": 35.0}),
-        ("counter_dry_distinct", "counterexample", "dry_but_spaced", {"reverb_decay_s": 0.0, "source_count": 3, "source_spacing_hz": 650.0}),
-        ("counter_wet_narrow", "counterexample", "wet_but_narrow", {"stereo_width": 0.0, "reverb_decay_s": 0.9, "direct_to_reverb_db": 5.0}),
-        ("counter_static_positioned", "counterexample", "static_but_positioned", {"placement_pan": -0.65, "movement_extent": 0.0}),
+        ("counter_wide_crowded", "counterexample", "counterexample", {"stereo_width": 0.9, "source_count": 6, "source_spacing_hz": 35.0}),
+        ("counter_dry_distinct", "counterexample", "counterexample", {"reverb_decay_s": 0.0, "source_count": 3, "source_spacing_hz": 650.0}),
+        ("counter_wet_narrow", "counterexample", "counterexample", {"stereo_width": 0.0, "reverb_decay_s": 0.9, "direct_to_reverb_db": 5.0}),
+        ("counter_static_positioned", "counterexample", "counterexample", {"placement_pan": -0.65, "movement_extent": 0.0}),
     ]
     return [{"case_id": case_id, "factor": factor, "role": role,
              "config": replace(base, **changes)}

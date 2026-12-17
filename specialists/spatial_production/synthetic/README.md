@@ -8,11 +8,12 @@ From this directory:
 
 ```bash
 python generator.py --output /tmp/psychic_scene.wav --seed 11 --sources 3 --pan -0.25 --movement 0.4 --width 0.7 --reverb-decay 0.9
-python benchmark.py --manifest-only --output-dir /tmp/psychic-spatial-manifest\npython benchmark.py --output-dir /tmp/psychic-spatial
+python benchmark.py --manifest-only --output-dir /tmp/psychic-spatial-manifest
+python benchmark.py --output-dir /tmp/psychic-spatial
 python -m unittest -v
 ```
 
-The WAV and `.wav.json` sidecar are runtime artifacts. Keep them outside the repository; do not commit or upload audio.
+The WAV and JSON sidecars/references are runtime artifacts. Keep them outside the repository; do not commit or upload audio.
 
 ## Controls
 
@@ -20,7 +21,8 @@ The WAV and `.wav.json` sidecar are runtime artifacts. Keep them outside the rep
 - `source_pan_offsets`: optional independent per-source offsets; length must equal source count.
 - `movement_extent`: shared sinusoidal pan excursion.
 - `source_movement_extents`: optional independent per-source movement amounts.
-- `source_kinds`: optional per-source `harmonic`, `percussive`, or `noise` recipe.\n- `source_frequency_offsets_hz`: optional explicit per-source offsets from the seeded base frequency; supports separated, near, and identical harmonic fundamentals.
+- `source_kinds`: optional per-source `harmonic`, `percussive`, or `noise` recipe.
+- `source_frequency_offsets_hz`: optional explicit per-source offsets from the seeded base frequency; supports separated, near, and identical harmonic fundamentals.
 - `stereo_width`: amount of delayed polarity-opposed side component.
 - `reverb_decay_s`: deterministic feedback-delay ambience field; zero is dry.
 - `direct_to_reverb_db`: direct-to-generated-wet balance when reverb is enabled.
@@ -28,7 +30,19 @@ The WAV and `.wav.json` sidecar are runtime artifacts. Keep them outside the rep
 
 The parameters are construction truth, not perceptual labels. This remains a controlled test-signal instrument, not a realistic room or production simulator. Source count does not prove perceptual separability; recipe families are synthetic abstractions, not instrument recordings.
 
-## Source references\n\n`source_references.py` exports one stereo reference per source for selected benchmark cases. These preserve each source's pan/movement and use a shared gain, but are pre-width and pre-reverb; they sum to the dry spatialized mixture within PCM quantization, not the final effected mix. Reference stems are construction truth, not perceptual separation labels. Keep all generated references outside the repository.\n\n## DSP measurements
+## Source references
+
+`source_references.py` exports one stereo reference per source for selected benchmark cases. These preserve each source's pan/movement and use a shared gain, but are pre-width and pre-reverb; they sum to the dry spatialized mixture within PCM quantization, not the final effected mix. Reference stems are construction truth, not perceptual separation labels. Keep all generated references outside the repository.
+
+## Pairwise source diagnostics
+
+`source_diagnostics.py` compares source-reference pairs using:
+- Coarse log-frequency Goertzel profile cosine similarity.
+- Distance between mean windowed inter-channel level differences (ILD).
+
+These are construction-level spectral/spatial proxies. They are not psychoacoustic masking estimates, source-separation scores, or human perceptual judgments. The output explicitly marks perceptual masking and perceptual separation as not observable without validated models or listening.
+
+## DSP measurements
 
 `dsp_measurements.py` reports:
 - M/S side-to-mid energy ratio (width proxy).

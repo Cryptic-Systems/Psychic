@@ -40,3 +40,18 @@ MAE improvements are constant-baseline MAE minus ridge MAE; positive values favo
 - Add near-duplicate diagnostics and a genuinely held-out parameter-region evaluation before the next confirmatory run.
 - Examine width/pan interaction and source-recipe subgroup errors.
 - Keep all raw audio transient and never commit or upload WAVs/stems.
+
+
+## Run 003 — temporal pan features (2026-12-17)
+
+- Workflow: [Spatial Synthetic Learning Run 003](https://github.com/Cryptic-Systems/Psychic/actions/runs/50072329980), completed successfully.
+- Commit: `e8e3a1124cb44dccf0d13a0bd821859138960e40`; feature schema `0.2.0`.
+- Added equal-power pan-law inversion of windowed ILD and two trajectory summaries: pan-position standard deviation and p90–p10 excursion range. The inversion is an engineering approximation, not a perceptual position estimate; it assumes a single mono source and is vulnerable to width, content, and dynamics confounds.
+- Controlled static-vs-moving unit test passed. It verifies that the feature responds to a deliberately moving synthetic source under a matched static control.
+- Test-set results (300 train / 100 validation / 100 test; same generator and overlapping parameter ranges as prior sweep):
+  - Base pan: R² 0.9271, MAE 0.0788; constant MAE 0.3255.
+  - Movement extent: R² 0.3816, MAE 0.0372; constant MAE 0.0586. Validation R² 0.6300, MAE 0.0271.
+  - Width transform: R² 0.4329, MAE 0.1650; constant MAE 0.2288.
+- Relative to Run 001, movement test R² improved from -0.0748 to 0.3816. This is a within-generator renderer-setting recovery result, not evidence of perceived movement detection or real-audio generalization. Base-pan and width results remain broadly similar.
+- No audio, stems, feature corpus, metrics artifact, or model weights were retained in the repository; workflow output contained aggregate metrics only.
+- Next gate: add parameter-region holdouts and factor-stratified diagnostics (source recipe, width, content/dynamics), then compare against a deliberately simple temporal baseline. Do not treat the current random split as OOD validation.

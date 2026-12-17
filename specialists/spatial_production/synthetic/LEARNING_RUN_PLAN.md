@@ -6,30 +6,40 @@ The first run is an engineering experiment: determine whether a small, interpret
 
 ## Current readiness
 
-The catalogue currently has 31 scenarios × 3 seeds = 93 scene records. This is valuable for controlled tests, but it is too small and too scenario-template-bound to support a credible generalization claim. The dedicated recipe-family holdout currently has only one canonical scenario per family. Do not treat it as a robust unseen-family evaluation.
+The controlled catalogue contains 31 scenarios × 3 seeds = 93 scene records. A deterministic parameter-sweep builder now exists and defaults to 300 train, 100 validation, and 100 test **single-source** scenes. It writes metadata only by default and can render WAVs locally on request. Its initial split audit checks exact configuration-signature and render-seed uniqueness. It does not yet provide near-duplicate detection or parameter-region/OOD holdouts; the three partitions share the same parameter ranges.
 
-No trained model, training dataset, model card, or inference adapter exists yet.
+The parameter-sweep generator is implemented and its tests pass CI. However, no rendered training corpus, extracted feature dataset, fitted model, model card, or inference adapter exists yet. The 500-scene default is a starting experiment size, not proof of adequate coverage.
 
 ## Gates before training
 
-1. **Dataset expansion:** add a reproducible parameter-sweep generator with many independently sampled configurations, not merely more copies of the 31 templates. Record generator version, full configuration, deterministic seed, and target semantics for every scene.
-2. **Leakage-resistant splits:** split by complete generation configuration/scene family before feature extraction. Keep near-duplicate parameterizations and paired controls in one partition. Reserve independent seed ranges and parameter regions for validation/test. Do not randomly split windows from the same render across partitions.
-3. **Target contract:** define one target per dimension with explicit units and observability. Construction parameters may be targets only when their mapping to the rendered signal is direct and documented. Never convert them into perceptual labels.
-4. **Feature contract:** version a deterministic feature extractor. Document sample rate, windowing, channel handling, normalization, and missing/invalid feature behavior. Do not feed manifests or file names into the model as predictive features.
-5. **Abstention contract:** depth, ambience, and source separation must remain unavailable when the input evidence cannot support them. A model must be able to emit `not_observable` or uncertainty rather than fabricate a score.
-6. **Baselines:** compare simple per-target baselines (constant predictor, linear/ridge model, and a small tree model if dependencies are justified) against the existing DSP measurements. Keep each dimension independent.
-7. **Evaluation:** report per-dimension error, calibration/coverage where applicable, abstention rate, subgroup performance by recipe family and confound, and confidence intervals across independent seeds. Include counterexample analysis. No single aggregate spatial score.
-8. **Reproducibility and safety:** pin dependencies, record exact commands and seeds, keep generated WAVs/stems local and transient, and commit only code, schemas, and aggregate metrics. Never upload raw audio or stems.
+1. **Dataset generation:** parameter-sweep builder implemented. Next, render a local reproducible corpus, inspect distributions and boundary coverage, and retain only metadata/audits in version control. Expand the sweep if coverage diagnostics show gaps.
+2. **Leakage-resistant splits:** current audit catches exact configuration duplicates and duplicate render seeds. Before model fitting, add near-duplicate/paired-scene grouping or a stronger partition policy, and reserve a genuinely independent parameter-region or generator-seed evaluation. Keep all windows from one render in one partition. Shared parameter ranges mean current held-out partitions are not OOD tests.
+3. **Target contract:** initial targets are base-pan setting, movement-extent setting, movement-cycle setting, and synthetic-width-transform setting. Each is explicitly a renderer setting with units; none is a perceptual placement, movement, or width label. Do not add depth, ambience, or source-separation targets without independent evidence.
+4. **Feature contract:** version a deterministic feature extractor. Document sample rate, windowing, channel handling, normalization, and missing/invalid feature behavior. Do not feed manifests, file names, seeds, or generator settings into the model as predictive features.
+5. **Abstention contract:** depth, ambience, and perceptual source separation must remain unavailable when the input evidence cannot support them. A model must be able to emit `not_observable` or uncertainty rather than fabricate a score.
+6. **Baselines:** compare simple per-target baselines (constant predictor, transparent DSP heuristic, and linear/ridge model; add a small tree only if justified) against one another. Keep each dimension independent.
+7. **Evaluation:** report per-target error, calibration/coverage where applicable, abstention rate, subgroup performance by recipe family and confound, and confidence intervals across independent seeds. Include counterexample analysis. No single aggregate spatial score.
+8. **Reproducibility and safety:** pin dependencies, record exact commands and seeds, keep generated WAVs/stems local and transient, and commit only code, schemas, split audits, and aggregate metrics. Never upload raw audio or stems.
 
 ## First run scope
 
-Start with a narrow supervised baseline for the directly measurable synthetic attributes, such as the generator's applied static pan and movement trajectory settings, plus carefully defined stereo-width transform settings. Treat these as renderer-setting recovery tasks, not perceptual placement, movement, or width judgments.
+Start with a narrow supervised baseline for directly measurable synthetic renderer settings: base pan, movement excursion/cycles, and the synthetic stereo-width transform. Treat these as renderer-setting recovery tasks, not perceptual placement, movement, or width judgments. The initial parameter-sweep builder uses one source per scene to reduce source-interaction confounds.
 
-Keep depth, ambience, and perceptual source separation as explicit abstention targets in this first run. They may be added only after suitable independent measurements and validation exist. Compare against transparent DSP heuristics; the learned model must demonstrate value beyond simply re-encoding an obvious generator parameter.
+Use only audio-derived measurements as predictive inputs. Generator configurations and manifests may supply targets and audit metadata, but must never enter the feature matrix. Compare learned predictions against transparent signal baselines to establish whether a learned model adds value.
+
+Keep depth, ambience, and perceptual source separation as explicit abstention targets in this first run. They may be added only after suitable independent measurements and validation exist.
 
 ## Go/no-go decision
 
-Start the first training run only when gates 1–5 are implemented and tested, the split audit shows no shared render/configuration leakage, and a baseline evaluation script can reproduce the same results from a clean checkout. The first run should be small, logged, and easy to discard. A successful synthetic run earns permission to design a human listening validation—not to claim real-world accuracy or integrate into Psychic.
+Do not fit a model merely because the parameter-sweep tests pass. Start the first small training run only when:
+- a rendered local corpus has been generated from a clean checkout and its manifest/audit revalidated;
+- feature extraction is deterministic, versioned, and excludes configuration/identity leakage;
+- near-duplicate and partition policy is documented and tested;
+- target distributions and rendered-signal coverage are inspected;
+- baseline and evaluation scripts reproduce results from a clean checkout;
+- depth, ambience, and source-separation abstention is enforced.
+
+The first run should be small, logged, and easy to discard. A successful synthetic run earns permission to design a human listening validation—not to claim real-world accuracy or integrate into Psychic.
 
 ## Outputs to retain
 
@@ -37,5 +47,5 @@ Start the first training run only when gates 1–5 are implemented and tested, t
 - Generator and extractor versions
 - Split manifest and leakage audit
 - Training configuration and deterministic seeds
-- Per-dimension evaluation and abstention reports
+- Per-target evaluation, coverage, and abstention reports
 - Model weights only if they are reproducible and useful; never include generated audio/stems

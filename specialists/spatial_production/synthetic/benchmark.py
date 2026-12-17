@@ -45,6 +45,8 @@ def scenarios():
         ("spectral_overlap_spatially_split", "spectral_overlap", "counterexample", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0), "source_pan_offsets": (-0.8, 0.8)}),
         ("frequency_pan_split_bands", "frequency_dependent_pan", "treatment", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0), "source_pan_low_offsets": (-0.75, 0.75), "source_pan_high_offsets": (0.75, -0.75)}),
         ("frequency_pan_co_located_control", "frequency_dependent_pan", "control", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0), "source_pan_low_offsets": (0.0, 0.0), "source_pan_high_offsets": (0.0, 0.0)}),
+        ("movement_content_change_fixed_pan", "movement_confounds", "counterexample", {"source_count": 2, "source_kinds": ("percussive", "noise"), "source_pan_offsets": (-0.55, 0.55), "source_movement_extents": (0.0, 0.0)}),
+        ("movement_constant_content_pan", "movement_confounds", "treatment", {"source_count": 2, "source_kinds": ("harmonic", "harmonic"), "source_pan_offsets": (-0.55, 0.55), "source_movement_extents": (0.0, 0.7)}),
         ("recipe_family_train_harmonic", "recipe_family", "train", {"source_count": 2, "source_kinds": ("harmonic", "harmonic")}),
         ("recipe_family_validation_percussive", "recipe_family", "validation", {"source_count": 2, "source_kinds": ("percussive", "percussive")}),
         ("recipe_family_test_noise", "recipe_family", "test", {"source_count": 2, "source_kinds": ("noise", "noise")}),
@@ -92,7 +94,7 @@ def build_manifest(output_dir: str | Path, seeds=(101, 202, 303), render=True):
             if render:
                 render_scene(config, root / wav_name)
                 record["audio_file"] = wav_name
-                if item["factor"] in {"source_count", "source_recipe", "spectral_overlap", "recipe_family", "frequency_dependent_pan"}:
+                if item["factor"] in {"source_count", "source_recipe", "spectral_overlap", "recipe_family", "frequency_dependent_pan", "movement_confounds"}:
                     ref_dir = root / f"{case_id}__seed-{seed}_references"
                     refs = render_source_references(config, ref_dir)
                     record["source_references_dir"] = ref_dir.name

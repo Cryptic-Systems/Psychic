@@ -11,7 +11,7 @@ except ImportError:
 class BenchmarkCatalogTests(unittest.TestCase):
     def test_catalog_has_controls_treatments_and_counterexamples(self):
         rows = scenarios()
-        self.assertGreaterEqual(len(rows), 25)
+        self.assertGreaterEqual(len(rows), 30)
         self.assertTrue({"control", "treatment", "counterexample"}.issubset(
             {row["role"] for row in rows}))
 
@@ -63,6 +63,14 @@ class BenchmarkCatalogTests(unittest.TestCase):
             refs_dir = Path(tmp) / target["source_references_dir"]
             self.assertEqual(target["source_reference_count"], 2)
             self.assertTrue((refs_dir / "references.json").exists())
+
+    def test_movement_confounds_include_fixed_pan_content_change_and_pan_motion(self):
+        rows = {row["case_id"]: row for row in scenarios()}
+        fixed = rows["movement_content_change_fixed_pan"]["config"]
+        moving = rows["movement_constant_content_pan"]["config"]
+        self.assertEqual(fixed.source_movement_extents, (0.0, 0.0))
+        self.assertNotEqual(fixed.source_kinds, moving.source_kinds)
+        self.assertEqual(moving.source_movement_extents, (0.0, 0.7))
 
     def test_overlap_cases_cover_separated_and_identical_frequencies(self):
         rows = {row["case_id"]: row["config"] for row in scenarios()}

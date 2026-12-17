@@ -81,6 +81,33 @@ def analyze_temporal_reference_directory(
             for start in starts
         ])
 
+    # Per-source trajectories expose two independent causes of apparent change:
+    # spatial ILD movement and changing spectral content/envelope. Neither alone
+    # licenses a perceptual movement judgement.
+    source_tracks = []
+    for row, windows in zip(rows, signatures):
+        ild = [w["mean_ild_db"] for w in windows]
+        rms = [w["rms"] for w in windows]
+        adjacent_similarity = [None]
+        for previous, current in zip(windows, windows[1:]):
+            adjacent_similarity.append(
+                _cosine(previous["profile"], current["profile"])
+                if previous["profile"] is not None and current["profile"] is not None
+                else None)
+        valid_ild = [x for x in ild if x is not None]
+        ild_delta = [abs(b-a) for a, b in zip(valid_ild, valid_ild[1:])]
+        valid_similarity = [x for x in adjacent_similarity if x is not None]
+        source_tracks.append({
+            "source_index": row["source_index"],
+            "ild_db_by_window": ild,
+            "absolute_ild_step_db": ild_delta,
+            "rms_by_window": rms,
+            "adjacent_spectral_similarity": adjacent_similarity,
+            "mean_absolute_ild_step_db": (sum(ild_delta)/len(ild_delta) if ild_delta else None),
+            "mean_adjacent_spectral_similarity": (sum(valid_similarity)/len(valid_similarity) if valid_similarity else None),
+            "interpretation": "independent spatial/content change proxies; not a movement classifier",
+        })
+
     pair_results = []
     for i in range(len(rows)):
         for j in range(i + 1, len(rows)):
@@ -118,10 +145,10 @@ def analyze_temporal_reference_directory(
         "hop_s": hop / common_rate,
         "window_count": len(starts),
         "window_start_s": [start / common_rate for start in starts],
-        "pairs": pair_results,
+        "pairs": pair_results,\n        "source_tracks": source_tracks,
         "observability": {
             "time_varying_spectral_similarity": "windowed_coarse_log_frequency_proxy",
-            "time_varying_spatial_difference": "windowed_broadband_ild_distance_proxy",
+            "time_varying_spatial_difference": "per-source_windowed_broadband_ild_trajectory_proxy",\n            "time_varying_content": "adjacent_window_spectral_similarity_and_rms_proxies",\n            "movement_vs_content_causality": "not_observable_from_proxies_alone",
             "temporal_masking": "not_observable_without_validated_psychoacoustic_model_or_listening",
             "perceptual_source_separation": "not_observable_without_human_validation",
         },
@@ -129,7 +156,7 @@ def analyze_temporal_reference_directory(
             "analysis uses dry pre-width/pre-reverb synthetic references",
             "broadband ILD is not frequency-dependent localization and ignores timing cues",
             "windowed spectral similarity is not a simultaneous masking or audibility model",
-            "source content and envelopes can change both signatures independently of pan",
+            "source content and envelopes can change spectral signatures independently of pan; level changes can make windowed estimates unstable",\n            "an ILD trajectory is a spatial-change proxy, not proof of intentional source movement",\n            "spectral change alongside ILD change is a confound indicator, not a causal decomposition",
             "short or silent windows abstain rather than emit a similarity estimate",
             "synthetic source construction is not human perceptual ground truth",
         ],

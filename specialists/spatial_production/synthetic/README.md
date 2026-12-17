@@ -45,7 +45,7 @@ The generator supports a controlled one-pole two-band pan transform per source. 
 
 These are construction-level engineering proxies. They are not psychoacoustic masking estimates, source-separation scores, or human perceptual judgments. Silent/insufficient windows abstain. Temporal similarity does not establish simultaneous masking or audibility; changing source content can alter both spectral and spatial signatures independently of panning.
 
-## DSP measurements
+The temporal probe also reports per-source windowed ILD trajectories, adjacent-window spectral similarity, and RMS as separate spatial/content-change indicators. Paired benchmark cases hold pan fixed while source recipes vary, and vary pan while harmonic recipes remain stable. This supports confound testing but does not identify causality or justify a perceptual movement label.\n\n## DSP measurements
 
 `dsp_measurements.py` reports M/S side-to-mid energy ratio (width proxy), inter-channel correlation and channel balance, and windowed ILD trajectory (placement/movement proxy). It explicitly marks depth, ambience, and source separation as not observable from this limited measurement set.
 

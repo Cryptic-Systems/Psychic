@@ -32,7 +32,8 @@ See:
 ## Development sequence
 
 1. **Initial generator implemented:** a standard-library-only deterministic stereo-scene renderer and JSON construction-truth manifest live in [synthetic/](synthetic/). This is a first controlled signal instrument, not yet the full benchmark.
-2. Expand the renderer and build a synthetic benchmark with independent dimension controls, combinations, counterexamples, and negative controls.
+2. **Scenario catalogue implemented:** paired width, placement, movement, ambience, depth-proxy, and source-count cases plus explicit confounds; seed-held-out manifests and runtime rendering are available in [synthetic/](synthetic/). Source-recipe holdout remains pending because the renderer currently has one source recipe.
+3. Expand the renderer with distinct source families, per-source independent placement/movement, overlap and masking controls, then add transparent DSP measurements.
 3. Research transparent DSP measurements and validate them against known construction parameters.
 4. Test generalization across held-out generator recipes and seeds.
 5. Add rights-cleared real-audio robustness testing only when per-recording rights are verified.

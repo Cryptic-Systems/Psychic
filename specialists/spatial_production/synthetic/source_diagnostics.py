@@ -76,6 +76,28 @@ def _spatial_signature(left, right, rate: int, window_s: float = 0.1):
     return {"mean_ild_db": mean, "ild_std_db": math.sqrt(variance)}
 
 
+def _frequency_band_ild(left, right, rate: int, crossover_hz: float = 700.0):
+    """Broadband ILD within one-pole low/high bands; still only an engineering proxy."""
+    alpha = 1.0 - math.exp(-2.0 * math.pi * crossover_hz / rate)
+    low_l = low_r = 0.0
+    sums = {"low_l": 0.0, "low_r": 0.0, "high_l": 0.0, "high_r": 0.0}
+    for l, r in zip(left, right):
+        low_l += alpha * (l - low_l)
+        low_r += alpha * (r - low_r)
+        high_l, high_r = l - low_l, r - low_r
+        sums["low_l"] += low_l * low_l
+        sums["low_r"] += low_r * low_r
+        sums["high_l"] += high_l * high_l
+        sums["high_r"] += high_r * high_r
+    result = {}
+    for band in ("low", "high"):
+        a = math.sqrt(sums[band + "_l"] / len(left))
+        b = math.sqrt(sums[band + "_r"] / len(right))
+        result[band + "_ild_db"] = (20.0 * math.log10(max(a, 1e-12) / max(b, 1e-12))
+                                    if max(a, b) > 1e-8 else None)
+    return result
+
+
 def analyze_reference_directory(reference_dir: str | Path) -> dict:
     """Compare all source-reference pairs and return explicitly qualified proxies."""
     root = Path(reference_dir)
@@ -87,7 +109,7 @@ def analyze_reference_directory(reference_dir: str | Path) -> dict:
             "source_index": row["source_index"],
             "recipe": row["recipe"],
             "spectral_profile": _spectral_profile(left, right, rate),
-            "spatial_signature": _spatial_signature(left, right, rate),
+            "spatial_signature": {**_spatial_signature(left, right, rate), **_frequency_band_ild(left, right, rate)},
         })
     pairs = []
     for i in range(len(sources)):
@@ -100,6 +122,8 @@ def analyze_reference_directory(reference_dir: str | Path) -> dict:
                 "spectral_profile_cosine_similarity": _cosine(
                     a["spectral_profile"], b["spectral_profile"]),
                 "mean_ild_distance_db": abs(ma - mb) if ma is not None and mb is not None else None,
+                "low_band_ild_distance_db": abs(a["spatial_signature"]["low_ild_db"] - b["spatial_signature"]["low_ild_db"]) if a["spatial_signature"]["low_ild_db"] is not None and b["spatial_signature"]["low_ild_db"] is not None else None,
+                "high_band_ild_distance_db": abs(a["spatial_signature"]["high_ild_db"] - b["spatial_signature"]["high_ild_db"]) if a["spatial_signature"]["high_ild_db"] is not None and b["spatial_signature"]["high_ild_db"] is not None else None,
                 "interpretation": "construction-level spectral and ILD proxies only",
             })
     return {
@@ -111,12 +135,13 @@ def analyze_reference_directory(reference_dir: str | Path) -> dict:
         "observability": {
             "spectral_overlap": "coarse_log_frequency_profile_similarity_proxy",
             "spatial_distinctness": "mean_windowed_ild_distance_proxy",
+            "frequency_dependent_spatial_difference": "one_pole_low_high_band_ild_proxy",
             "perceptual_masking": "not_observable_without_validated_psychoacoustic_model_or_listening",
             "perceptual_source_separation": "not_observable_without_human_validation",
         },
         "limitations": [
             "Goertzel profile uses a coarse fixed log-frequency grid and is not a masking model",
-            "ILD ignores interaural timing, frequency-dependent panning, and room effects",
+            "ILD ignores interaural timing and room effects; low/high band summaries are coarse and use a fixed one-pole crossover",
             "spectral similarity can be high for sources that remain perceptually distinguishable",
             "diagnostics apply to dry pre-width/pre-reverb synthetic references only",
         ],

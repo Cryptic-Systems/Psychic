@@ -30,6 +30,8 @@ class SourceDiagnosticsTests(unittest.TestCase):
             self.assertTrue(all("mean_ild_distance_db" in p
                                 for p in result["pairs"]))
             json.dumps(result)
+            self.assertIn("low_band_ild_distance_db", result["pairs"][0])
+            self.assertIn("high_band_ild_distance_db", result["pairs"][0])
 
     def test_single_source_has_no_pairs(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -172,8 +172,8 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
             if config.source_pan_low_offsets:
                 low_state += alpha * (sample - low_state)
                 high_component = sample - low_state
-                low_pan = max(-1.0, min(1.0, config.placement_pan + config.source_pan_low_offsets[sid]))
-                high_pan = max(-1.0, min(1.0, config.placement_pan + config.source_pan_high_offsets[sid]))
+                low_pan = max(-1.0, min(1.0, pan + config.source_pan_low_offsets[sid]))
+                high_pan = max(-1.0, min(1.0, pan + config.source_pan_high_offsets[sid]))
                 low_angle = (low_pan + 1.0) * math.pi / 4.0
                 high_angle = (high_pan + 1.0) * math.pi / 4.0
                 left[i] += source_gain * (low_state * math.cos(low_angle) + high_component * math.cos(high_angle))

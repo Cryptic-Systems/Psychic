@@ -89,3 +89,39 @@ MAE improvements are constant-baseline MAE minus ridge MAE; positive values favo
 - Adds per-split, per-target ridge-versus-constant metrics within each stratum. The predictive feature vector remains unchanged; configuration, seeds, and stratum fields are not model inputs.
 - Purpose: identify whether apparent movement-setting recovery is concentrated in particular generator recipes or confounded by width, modulation rate, or level. These are exploratory subgroup diagnostics, not perceptual validation or a substitute for independent generator holdouts.
 - The run will generate WAVs only in the ephemeral runner, print aggregate metrics, and retain no raw audio, stems, feature corpus, or model weights.
+
+
+## Run 008 — nuisance-stratified diagnostics (2026-12-17)
+
+- Workflow: [Spatial Synthetic Learning Run 010](https://github.com/Cryptic-Systems/Psychic/actions/runs/50086460619), completed successfully. (The CI validation for the same commit was run 1420; its retry passed all six jobs.)
+- Commit under test: ce2591464bc83ab058f81778b818b11b3143a821; experiment version 0.3.1; feature schema unchanged at 0.2.0.
+- Two ephemeral 500-scene corpora were evaluated: shared parameter ranges and movement-region holdout. Each used 300 train / 100 validation / 100 test. WAVs and feature rows remained in the runner's temporary directory; only aggregate logs were retained.
+- Nuisance strata (source recipe, synthetic width band, movement-cycle band, source-level band) were audit metadata only and were excluded from model inputs. Subgroup metrics were computed separately for validation and test.
+
+### Shared-range movement-setting results
+
+- Overall test: R² 0.3816, MAE 0.03724; train-mean constant MAE 0.05863. Validation R² 0.6300, MAE 0.02709.
+- Source recipe was the clearest split: harmonic R² 0.8772 / MAE 0.01919 (n=32); noise R² 0.8629 / MAE 0.01864 (n=31); percussive R² -0.2438 / MAE 0.06842 (n=37), with slightly negative MAE improvement over the constant baseline (-0.00338).
+- Synthetic width: narrow R² 0.5837 / MAE 0.03207 (n=39); medium R² 0.4156 / MAE 0.03886 (n=33); wide R² -0.1813 / MAE 0.04251 (n=28). The wide subgroup's MAE improvement over constant was only +0.01310.
+- Source level: quiet R² 0.7156 / MAE 0.02700 (n=30); medium R² 0.5244 / MAE 0.03113 (n=36); loud R² -0.0509 / MAE 0.05274 (n=34), with only +0.00718 MAE improvement over constant.
+- Movement-cycle bands were more similar: fast R² 0.3934 / MAE 0.04133 (n=63); slow R² 0.3277 / MAE 0.03027 (n=37). These are small exploratory subgroups, not confirmatory estimates.
+
+### Movement-region holdout
+
+- Overall test reproduced the extrapolation failure: R² -31.4806, MAE 0.07624, RMSE 0.08659; train-mean constant MAE 0.13354. Validation R² -15.1198, MAE 0.05096.
+- Every reported nuisance subgroup had strongly negative R². Percussive remained the hardest recipe (R² -47.80, MAE 0.10752); harmonic was least poor (R² -15.50, MAE 0.04965). These R² values are especially sensitive to the narrow held-out target variance, but they confirm no reliable extrapolation.
+
+### Interpretation and decision
+
+1. Run 008 explains part of the shared-range movement score: the ridge baseline works substantially better on harmonic/noise textures than on percussive textures, and degrades under wide synthetic width and loud source levels.
+2. The movement-cycle subgroup split alone does not explain the failure; fast and slow groups have comparable, modest performance.
+3. The disjoint movement-region test remains a decisive failure across all strata. Do not promote the movement regressor, even with its positive MAE improvement over a shifted train-mean constant; its very negative R² shows poor fit relative to the held-out target variance.
+4. These are construction-setting results from one procedural generator, not perceived movement detection, psychoacoustic validation, or real-recording generalization. Small subgroup sizes and correlated nuisance factors limit causal interpretation.
+5. No model weights, feature corpus, WAVs, or stems were retained.
+
+### Next gate — movement evidence and abstention
+
+- Add a transparent signal-level movement diagnostic that compares windowed pan-trajectory excursion with content-stability evidence; report both separately rather than collapsing them into a perceptual movement label.
+- Include adversarial controls: fixed pan with changing percussive content/level, moving pan with stable content, width changes, and silent/low-energy windows.
+- Calibrate any decision thresholds on train only, choose operating points on validation, and report held-out test plus movement-region holdout. Include an explicit abstain/insufficient-evidence state.
+- Keep movement-vs-content causality as not observable from proxies alone unless the controlled evidence supports only the narrow synthetic diagnostic claim. Do not use nuisance strata as model features.

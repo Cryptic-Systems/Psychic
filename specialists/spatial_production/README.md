@@ -32,13 +32,13 @@ See:
 ## Development sequence
 
 1. **Generator v0.2 implemented:** deterministic harmonic, percussive, and noise source families, independent per-source placement/movement, and construction-truth manifests live in [synthetic/](synthetic/).
-2. **Scenario catalogue implemented:** paired width, placement, movement, ambience, depth-proxy, and source-count cases plus explicit confounds; seed-held-out manifests and runtime rendering are available in [synthetic/](synthetic/).
-3. Expand the renderer with distinct source families, per-source independent placement/movement, overlap and masking controls, then add transparent DSP measurements.
-3. Research transparent DSP measurements and validate them against known construction parameters.
-4. Add controlled overlap/masking and source-reference exports, then build recipe-held-out evaluation (seed holdout alone is not sufficient).
-5. Validate DSP behavior against construction parameters, characterize failure modes, and calibrate abstention.\n6. Add rights-cleared real-audio robustness testing only when per-recording rights are verified.
-6. Once the baseline is stable, the project owner can perform a later perceptual review. Human judgments remain distinct from synthetic construction truth.
-7. Only after the evidence supports it, define a versioned schema, specialist model, and inference adapter for owner review.
+2. **Scenario catalogue expanded:** paired dimension tests, deliberate counterexamples, independent source-placement/movement cases, and mixed procedural source families. The catalogue now contains 20 scenarios.
+3. **Initial DSP probes implemented:** M/S width proxy, inter-channel correlation, channel balance, and windowed ILD trajectory. Depth, ambience, and source separation are explicitly marked not observable by this limited measurement set.
+4. Add controlled spectral overlap/masking and source-reference exports, then build recipe-held-out evaluation; seed holdout alone is not sufficient.
+5. Validate DSP behavior against construction parameters, characterize failure modes, and calibrate abstention.
+6. Add rights-cleared real-audio robustness testing only when per-recording rights are verified.
+7. Once the baseline is stable, the project owner can perform a later perceptual review. Human judgments remain distinct from synthetic construction truth.
+8. Only after the evidence supports it, define a versioned schema, specialist model, and inference adapter for owner review.
 
 ## Non-negotiable safeguards
 

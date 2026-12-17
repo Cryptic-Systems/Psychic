@@ -40,10 +40,27 @@ class SyntheticGeneratorTests(unittest.TestCase):
                 self.assertEqual(wf.getframerate(), 12000)
                 self.assertEqual(wf.getnframes(), 6000)
 
+    def test_independent_source_motion_and_recipe_families_render(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "independent.wav"
+            config = SceneConfig(duration_s=0.5, source_count=3,
+                source_pan_offsets=(-0.7, 0.0, 0.7),
+                source_movement_extents=(0.0, 0.4, 0.8),
+                source_kinds=("harmonic", "percussive", "noise"))
+            manifest = render_scene(config, path)
+            self.assertEqual(manifest["construction_truth"]["source_pan_offsets"],
+                             [-0.7, 0.0, 0.7])
+            self.assertEqual(manifest["construction_truth"]["source_kinds"],
+                             ["harmonic", "percussive", "noise"])
+            self.assertGreater(path.stat().st_size, 44)
+
     def test_invalid_controls_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
                 render_scene(SceneConfig(stereo_width=1.5), Path(tmp) / "bad.wav")
+            with self.assertRaises(ValueError):
+                render_scene(SceneConfig(source_count=2, source_pan_offsets=(0.1,)),
+                             Path(tmp) / "bad_pan.wav")
 
 
 if __name__ == "__main__":

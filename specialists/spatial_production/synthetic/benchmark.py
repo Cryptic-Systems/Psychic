@@ -61,7 +61,7 @@ def build_manifest(output_dir: str | Path, seeds=(101, 202, 303), render=True):
                 "factor": item["factor"], "role": item["role"], "seed": seed,
                 "split": split_for_seed(seed), "config": asdict(config),
                 "truth_semantics": "construction parameters only; not human perceptual labels",
-                "source_recipe_split": "not_implemented_single_procedural_recipe",
+                "source_recipe_split": "not_implemented_recipe_holdout",
             }
             if render:
                 render_scene(config, root / wav_name)

@@ -49,3 +49,14 @@ Every run should be small, logged, and easy to discard. Synthetic setting recove
 - Training configuration and deterministic seeds
 - Per-target evaluation, coverage, and abstention reports
 - Model weights only if they are reproducible and useful; never include generated audio/stems
+
+
+## Run 008: nuisance-stratified diagnostic phase
+
+Run 007 confirmed that shared-range synthetic recovery is not the same as extrapolation: movement test R² remained 0.382 on the shared-range split but -31.481 on the disjoint movement-region test. Per-feature movement correlations were weak (about 0.19–0.24 in the test partition). Do not promote the movement regressor.
+
+The next phase retains four nuisance strata alongside each extracted row solely for evaluation: procedural source recipe, synthetic width band, movement-cycle band, and source-level band. The model still receives only the fixed audio-derived feature vector. Per-target subgroup reports compare ridge against the train-mean constant baseline and expose subgroup sample counts. These reports are descriptive; small groups must not be overinterpreted, and they do not replace confidence intervals or independent seed/family holdouts.
+
+Run 008 should answer whether the weak movement signal is consistent across source recipes and width/rate/level conditions. If performance collapses in specific strata, investigate the feature confound before changing model families. The next model comparison should include a transparent movement heuristic built from temporal pan trajectory statistics, with thresholds calibrated only on training data and assessed on untouched validation/test data. Any thresholded output must include an uncertainty/abstention region. No DSP threshold becomes a perceptual movement label.
+
+The branch is isolated as `research/spatial-production-stage-b`; no merge to `main`, production adapter, Resonate integration, or shared-platform changes are authorized by this experiment.

@@ -68,3 +68,24 @@ MAE improvements are constant-baseline MAE minus ridge MAE; positive values favo
 - Base-pan test R² 0.9165, MAE 0.08300; width-transform test R² 0.4054, MAE 0.1651. These remain synthetic renderer-setting results only.
 - Interpretation: movement extent recovery does not extrapolate reliably beyond the training range. Do not promote the current movement regressor. The one-factor holdout is intentionally harsh and reveals a generalization limitation, not perceptual performance.
 - Follow-up: inspect target distributions and per-feature/target correlations on each split, then add source-recipe and width-confound stratification plus a transparent movement heuristic. Preserve not_observable for unsupported real-world or perceptual claims.
+
+
+## Run 007 — split diagnostics and movement extrapolation audit (2026-12-17)
+
+- Workflow: [Spatial Synthetic Learning Run 007](https://github.com/Cryptic-Systems/Psychic/actions/runs/50079393569), completed successfully.
+- Commit: `122b6dfb36eebde0bbd12f20d038c495d3a87e8d` (diagnostic implementation); documentation follow-up `c88a1923429223ba69ef4130252b605ccd45828a`.
+- The run reported target distributions and per-feature Pearson correlations for both validation and test partitions, for both shared-range and movement-region holdout corpora.
+- Shared-range results were consistent with Run 003: base-pan test R² 0.9271, movement-extent test R² 0.3816, and width-transform test R² 0.4329. This remains a within-generator random split.
+- Movement-region holdout reproduced the severe extrapolation failure from Run 006: movement test R² -31.4806 and MAE 0.07624 (train-mean constant MAE 0.13354); validation R² -15.1198 and MAE 0.05096. The narrow held-out target bands make R² highly sensitive to small absolute errors; the negative scores still show that prediction error is large relative to within-band variance.
+- On the shared-range movement test split, individual feature/target Pearson correlations were weak (largest absolute values approximately 0.24); pan-position standard deviation r=0.239 and p90–p10 excursion r=0.190. In the movement-region test, the same features were also weak (r=0.239 and r=0.190 respectively), and validation correlations differed, reinforcing that simple linear associations are not stable enough to justify promotion.
+- Base-pan test correlations were dominated by channel balance (r=-0.939), consistent with its strong synthetic recovery signal. Width-transform test correlations were strongest for inter-channel correlation (r=-0.745) and M/S ratio (r=0.585), consistent with partial recovery of this particular synthetic transform.
+- Interpretation: diagnostics do not rescue the movement model. The next experiment must quantify performance across nuisance strata (source recipe, synthetic width, movement cycles, and source level) and compare against an explicit signal-level movement heuristic. These strata are audit metadata only and must never enter the predictive feature vector.
+- No audio, stems, feature corpus, or weights were retained. No perceptual or real-recording claims are supported.
+
+## Run 008 — nuisance-stratified diagnostics (in progress)
+
+- Branch: `research/spatial-production-stage-b`; based on the isolated spatial research branch, not `main`.
+- Adds nuisance-factor strata to extracted feature records as audit metadata only: source recipe, synthetic width band, movement-cycle band, and source-level band.
+- Adds per-split, per-target ridge-versus-constant metrics within each stratum. The predictive feature vector remains unchanged; configuration, seeds, and stratum fields are not model inputs.
+- Purpose: identify whether apparent movement-setting recovery is concentrated in particular generator recipes or confounded by width, modulation rate, or level. These are exploratory subgroup diagnostics, not perceptual validation or a substitute for independent generator holdouts.
+- The run will generate WAVs only in the ephemeral runner, print aggregate metrics, and retain no raw audio, stems, feature corpus, or model weights.

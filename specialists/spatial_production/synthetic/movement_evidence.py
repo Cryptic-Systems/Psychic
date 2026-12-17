@@ -34,7 +34,10 @@ def summarize_movement_evidence(track: dict) -> dict:
     validated. Low-energy or too-short tracks get a specific abstention reason.
     """
     ild = track.get("ild_db_by_window", [])
-    rms = [float(value) for value in track.get("rms_by_window", [])]
+    rms = [
+        float(value) for value in track.get("rms_by_window", [])
+        if value is not None and math.isfinite(float(value)) and float(value) >= 0.0
+    ]
     similarities = [
         float(value) for value in track.get("adjacent_spectral_similarity", [])
         if value is not None and math.isfinite(float(value))
@@ -49,7 +52,7 @@ def summarize_movement_evidence(track: dict) -> dict:
     rms_std = math.sqrt(sum((value-rms_mean)**2 for value in rms) / len(rms)) if rms else 0.0
     rms_cv = rms_std / rms_mean if rms_mean > 1e-12 else None
 
-    if len(pan) < 3 or max(rms, default=0.0) < 1e-8:
+    if len(pan) < 3 or len(rms) < 3 or max(rms, default=0.0) < 1e-8:
         abstention_reason = "insufficient_valid_signal_windows"
     else:
         abstention_reason = "thresholds_not_calibrated"
@@ -71,6 +74,7 @@ def summarize_movement_evidence(track: dict) -> dict:
                 sum(similarities) / len(similarities) if similarities else None
             ),
             "rms_coefficient_of_variation": rms_cv,
+            "valid_rms_windows": len(rms),
             "semantics": "coarse spectral similarity and envelope variability; not a causal content model",
         },
         "diagnostic_state": "abstain",

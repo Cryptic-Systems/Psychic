@@ -28,7 +28,8 @@ See:
 - [Original pilot sampling plan](annotations/pilot_sampling_plan.md) — retained as historical planning material; not the active data-collection plan.
 - [Original annotation guide](annotations/pilot_annotation_guide.md) — retained for future human perceptual review; not a current synthetic-label specification.
 - [Original reviewer sheet](annotations/pilot_review_sheet.md) — retained for possible later review.
-- [Learning-run readiness plan](synthetic/LEARNING_RUN_PLAN.md) — gates for the first experimental training run.
+- [Learning-run readiness plan](synthetic/LEARNING_RUN_PLAN.md) — gates for follow-up experiments and model promotion.
+- [Experiment log](EXPERIMENT_LOG.md) — first 500-scene synthetic ridge baseline and per-target results.
 
 ## Development sequence
 
@@ -37,7 +38,7 @@ See:
 3. **Initial DSP probes implemented:** M/S width proxy, inter-channel correlation, channel balance, and windowed ILD trajectory. Depth, ambience, and source separation are explicitly marked not observable by this limited measurement set.
 4. Added dry per-source stereo reference exports, controlled harmonic-frequency overlap cases, frequency-dependent low/high-band panning, temporal source diagnostics, and a separate coarse recipe-family holdout axis (harmonic/train, percussive/validation, noise/test). This narrow synthetic-family split is not evidence of generalization to real recordings or unseen instrument domains.
 5. **Parameter-sweep builder and audio-only feature extractor implemented and CI-tested:** deterministic single-source scenes with three supervised renderer-setting targets (base pan, movement extent, synthetic width transform); movement cycles remain a nuisance variable. The builder defaults to 300/100/100 splits and metadata-only output. Feature vectors exclude config, IDs, seeds, and paths; targets are stored separately. Exact-signature/render-seed audit exists, while shared split ranges and near-duplicate/OOD checks remain future work.
-6. Next, render a local sweep corpus, inspect coverage and split policy, add near-duplicate/parameter-region holdout checks, and compare transparent DSP baselines before fitting a small experimental model. Keep renderer settings out of model inputs.
+6. **First synthetic learning run completed:** 500 scenes, 300/100/100 split, ephemeral standardized ridge baseline. Test R² was 0.931 for base-pan setting, 0.451 for synthetic width-transform setting, and -0.075 for movement extent. The result is diagnostic only; the current split shares parameter ranges. Next, improve movement features, inspect coverage, add near-duplicate/parameter-region holdout checks, and run a stronger confirmatory experiment. Keep renderer settings out of model inputs.
 7. Add rights-cleared real-audio robustness testing only when per-recording rights are verified. Human listening review can follow when the owner is ready; human judgments remain separate from synthetic construction truth.
 8. Only after evidence supports it, define a versioned schema, specialist model, and inference adapter for owner review.
 
@@ -56,4 +57,4 @@ See:
 
 ## Status discipline
 
-This workspace contains research plans and a validated synthetic/DSP research pipeline, not a trained or deployed specialist. No rendered training corpus, spatial model, validated real-audio dataset, or inference adapter is claimed to exist. No human reviewers are required for the initial synthetic benchmark; owner listening review is planned as a later validation step.
+This workspace contains a validated synthetic/DSP research pipeline and one ephemeral experimental ridge baseline, not a validated or deployed specialist. No persistent rendered training corpus, validated perceptual model, real-audio dataset, or inference adapter is claimed to exist. No human reviewers are required for the initial synthetic benchmark; owner listening review is planned as a later validation step.

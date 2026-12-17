@@ -1,14 +1,15 @@
 import json
+import struct
 import tempfile
 import unittest
 import wave
 from pathlib import Path
 
 try:
-    from .generator import SceneConfig
+    from .generator import SceneConfig, render_scene
     from .source_references import render_source_references
 except ImportError:
-    from generator import SceneConfig
+    from generator import SceneConfig, render_scene
     from source_references import render_source_references
 
 
@@ -36,6 +37,27 @@ class SourceReferenceTests(unittest.TestCase):
             manifest = render_source_references(
                 SceneConfig(duration_s=0.1, source_count=1), tmp)
             self.assertEqual(len(manifest["sources"]), 1)
+
+    def test_reference_sum_reconstructs_dry_spatial_mix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = SceneConfig(seed=22, duration_s=0.3, source_count=3,
+                source_pan_offsets=(-0.6, 0.0, 0.6),
+                source_movement_extents=(0.0, 0.25, 0.0),
+                source_kinds=("harmonic", "percussive", "noise"))
+            mix = Path(tmp) / "mix.wav"
+            refs = Path(tmp) / "refs"
+            render_scene(config, mix)
+            render_source_references(config, refs)
+            with wave.open(str(mix), "rb") as wf:
+                mix_samples = struct.unpack("<" + "h" * (wf.getnframes() * 2),
+                                            wf.readframes(wf.getnframes()))
+            summed = [0] * len(mix_samples)
+            for row in json.loads((refs / "references.json").read_text())["sources"]:
+                with wave.open(str(refs / row["file"]), "rb") as wf:
+                    samples = struct.unpack("<" + "h" * (wf.getnframes() * 2),
+                                             wf.readframes(wf.getnframes()))
+                summed = [a + b for a, b in zip(summed, samples)]
+            self.assertLessEqual(max(abs(a-b) for a, b in zip(mix_samples, summed)), 4)
 
 
 if __name__ == "__main__":

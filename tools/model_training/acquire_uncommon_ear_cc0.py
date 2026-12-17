@@ -10,6 +10,11 @@ import requests
 API = "https://api.uncommonear.com/v1"
 MAX_BYTES = 100 * 1024 * 1024
 MAX_DURATION = 20 * 60
+CHECKPOINT_EVERY_DISCOVERY_CANDIDATES = 10
+
+def checkpoint_due(pending_candidates, *, force=False):
+    """Limit remote checkpoint commits while allowing explicit durability boundaries."""
+    return force or pending_candidates >= CHECKPOINT_EVERY_DISCOVERY_CANDIDATES
 
 def safe_https_url(value):
     if not isinstance(value, str): raise ValueError("missing URL")
@@ -218,13 +223,18 @@ def main():
         print("Starting CC0 acquisition: target=%d; historical track IDs=%d; audio hashes=%d; artist identities=%d" % (a.max_tracks, len(excluded_ids), len(excluded_hashes), len(excluded_artists)), flush=True)
     selected_artist_keys = {artist_key(x.get("artist")) for x in selected}
     discovery_candidates_this_run = 0
-    def persist_discovery():
+    pending_checkpoint_candidates = 0
+    def persist_discovery(*, force=False):
+        nonlocal pending_checkpoint_candidates
+        if not checkpoint_due(pending_checkpoint_candidates, force=force):
+            return
         checkpoint.save({"selected": selected, "records": records, "metadata": metadata,
             "failures": failures, "processed_ids": sorted(processed_ids),
             "diagnostics": dict(diag), "discovery_cursor": cursor,
             "pending_page": pending_page, "pending_page_offset": pending_offset,
             "pending_next_cursor": pending_next_cursor,
             "discovery_complete": discovery_complete})
+        pending_checkpoint_candidates = 0
     if not discovery_complete:
         while len(selected) < a.max_tracks and diag["search_pages"] < 20:
             if pending_page is None:
@@ -238,7 +248,7 @@ def main():
                 diag["catalog_total"] = int(page.get("total") or 0)
                 print("Search page %d: %d results; selected=%d/%d" % (diag["search_pages"], len(pending_page), len(selected), a.max_tracks), flush=True)
                 # Persist the page payload before making any per-track detail requests.
-                persist_discovery()
+                persist_discovery(force=True)
             while pending_offset < len(pending_page) and len(selected) < a.max_tracks:
                 summary = pending_page[pending_offset]
                 tid = summary.get("id")
@@ -269,27 +279,29 @@ def main():
                         diag["selected"] += 1
                     time.sleep(6.1)
                 pending_offset += 1
-                # Checkpoint each candidate: a runner interruption resumes at the next
-                # summary instead of rescanning the catalogue page or losing selections.
-                persist_discovery()
+                # Batch remote commits: a runner interruption may replay at most nine
+                # candidates, while page boundaries and test interruptions force a save.
+                pending_checkpoint_candidates += 1
                 discovery_candidates_this_run += 1
-                if a.test_interrupt_after_discovery_candidates and discovery_candidates_this_run >= a.test_interrupt_after_discovery_candidates:
+                interrupt_now = bool(a.test_interrupt_after_discovery_candidates and discovery_candidates_this_run >= a.test_interrupt_after_discovery_candidates)
+                persist_discovery(force=interrupt_now)
+                if interrupt_now:
                     raise RuntimeError("TEST-ONLY interruption after durable discovery checkpoint; resume using this run number")
             if len(selected) >= a.max_tracks:
                 discovery_complete = True
                 pending_page, pending_next_cursor, pending_offset = None, None, 0
-                persist_discovery()
+                persist_discovery(force=True)
                 break
             cursor = pending_next_cursor
             pending_page, pending_next_cursor, pending_offset = None, None, 0
             if not cursor:
                 discovery_complete = True
-            persist_discovery()
+            persist_discovery(force=True)
             if cursor:
                 time.sleep(6.1)
         if not discovery_complete and (len(selected) >= a.max_tracks or not cursor and pending_page is None or diag["search_pages"] >= 20):
             discovery_complete = True
-            persist_discovery()
+            persist_discovery(force=True)
         print("Catalogue scan %s: selected=%d; beginning feature extraction" % ("complete" if discovery_complete else "paused at page limit", len(selected)), flush=True)
     else:
         print("Loaded %d verified candidates from completed discovery checkpoint" % len(selected), flush=True)

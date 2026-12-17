@@ -60,7 +60,10 @@ def build_parameter_sweep(
     render: bool = False,
     movement_region_holdout: bool = False,
 ) -> tuple[list[dict], dict]:
-    """Write a split-audited JSONL manifest; render WAVs only when requested."""
+    """Write a split-audited JSONL manifest; render WAVs only when requested.
+
+    movement_region_holdout isolates higher movement extents in validation and test.
+    """
     counts = counts or {"train": 300, "validation": 100, "test": 100}
     if set(counts) != set(SPLIT_SEEDS):
         raise ValueError("counts must define train, validation, and test")

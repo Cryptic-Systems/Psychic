@@ -5,8 +5,7 @@ on:
     branches:
       - research/spatial-production-stage-a
     paths:
-      - specialists/spatial_production/synthetic/**
-      - .github/workflows/spatial-synthetic-learning.yml
+      - specialists/spatial_production/synthetic/*.py
   workflow_dispatch:
 
 permissions:

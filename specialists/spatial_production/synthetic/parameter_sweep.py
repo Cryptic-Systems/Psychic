@@ -97,16 +97,18 @@ def build_parameter_sweep(
                         "unit": "normalized_pan_excursion",
                         "semantics": "renderer setting; not perceived movement",
                     },
-                    "movement_cycles_setting": {
-                        "value": config.movement_cycles,
-                        "unit": "cycles_per_scene_duration",
-                        "semantics": "renderer setting; not perceived movement",
-                    },
                     "stereo_width_transform_setting": {
                         "value": config.stereo_width,
                         "unit": "normalized_synthetic_transform_0_to_1",
                         "semantics": "renderer transform; not perceived stereo width",
                     },
+                },
+                "nuisance_settings": {
+                    "movement_cycles": {
+                        "value": config.movement_cycles,
+                        "semantics": "varied nuisance setting; not a supervised target in v0.1",
+                    },
+                    "source_kind": kind,
                 },
                 "truth_semantics": "synthetic construction settings only; not human perceptual labels",
                 "audio_retention": "runtime-only; do not commit or upload",

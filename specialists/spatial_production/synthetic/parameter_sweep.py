@@ -17,11 +17,15 @@ try:
 except ImportError:
     from generator import SceneConfig, render_scene
 
-DATASET_VERSION = "0.1.0"
+DATASET_VERSION = "0.2.0"
 SPLIT_SEEDS = {"train": 17011, "validation": 27011, "test": 37011}
 
 
-def _sample_config(rng: random.Random, used_render_seeds: set[int]) -> SceneConfig:
+def _sample_config(
+    rng: random.Random,
+    used_render_seeds: set[int],
+    movement_range: tuple[float, float] = (0.0, 0.22),
+) -> SceneConfig:
     render_seed = rng.randrange(1, 2_000_000_000)
     while render_seed in used_render_seeds:
         render_seed = rng.randrange(1, 2_000_000_000)
@@ -33,7 +37,7 @@ def _sample_config(rng: random.Random, used_render_seeds: set[int]) -> SceneConf
         duration_s=round(rng.uniform(1.5, 2.5), 4),
         source_count=1,
         placement_pan=round(rng.uniform(-0.7, 0.7), 6),
-        movement_extent=round(rng.uniform(0.0, 0.22), 6),
+        movement_extent=round(rng.uniform(*movement_range), 6),
         movement_cycles=round(rng.uniform(0.5, 2.0), 6),
         stereo_width=round(rng.uniform(0.0, 0.9), 6),
         direct_to_reverb_db=18.0,
@@ -54,6 +58,7 @@ def build_parameter_sweep(
     output_dir: str | Path,
     counts: dict[str, int] | None = None,
     render: bool = False,
+    movement_region_holdout: bool = False,
 ) -> tuple[list[dict], dict]:
     """Write a split-audited JSONL manifest; render WAVs only when requested."""
     counts = counts or {"train": 300, "validation": 100, "test": 100}
@@ -71,7 +76,12 @@ def build_parameter_sweep(
     for split, count in counts.items():
         rng = random.Random(SPLIT_SEEDS[split])
         for index in range(count):
-            config = _sample_config(rng, used_render_seeds)
+            movement_ranges = (
+                {"train": (0.0, 0.12), "validation": (0.12, 0.17), "test": (0.17, 0.22)}
+                if movement_region_holdout else
+                {"train": (0.0, 0.22), "validation": (0.0, 0.22), "test": (0.0, 0.22)}
+            )
+            config = _sample_config(rng, used_render_seeds, movement_ranges[split])
             signature = _signature(config)
             if signature in seen_signatures:
                 raise RuntimeError(
@@ -83,7 +93,7 @@ def build_parameter_sweep(
                 "dataset_version": DATASET_VERSION,
                 "scene_id": scene_id,
                 "split": split,
-                "split_policy": "independent deterministic parameter draws; no render/window crosses splits",
+                "split_policy": ("movement-extent region holdout; train [0.0, 0.12], validation [0.12, 0.17], test [0.17, 0.22]" if movement_region_holdout else "independent deterministic parameter draws; no render/window crosses splits"),
                 "configuration_signature_sha256": signature,
                 "config": asdict(config),
                 "targets": {
@@ -134,6 +144,12 @@ def build_parameter_sweep(
         "cross_split_configuration_overlap": 0,
         "cross_split_render_seed_overlap": 0,
         "audio_rendered": render,
+        "movement_region_holdout": movement_region_holdout,
+        "movement_extent_ranges": (
+            {"train": [0.0, 0.12], "validation": [0.12, 0.17], "test": [0.17, 0.22]}
+            if movement_region_holdout else
+            {"train": [0.0, 0.22], "validation": [0.0, 0.22], "test": [0.0, 0.22]}
+        ),
         "scope": "single-source synthetic renderer-setting recovery; not perceptual evaluation",
     }
     (root / "split_audit.json").write_text(
@@ -148,6 +164,8 @@ def main(argv=None) -> int:
     parser.add_argument("--train", type=int, default=300)
     parser.add_argument("--validation", type=int, default=100)
     parser.add_argument("--test", type=int, default=100)
+    parser.add_argument("--movement-region-holdout", action="store_true",
+                        help="hold out higher movement-extent regions for validation and test")
     parser.add_argument("--render", action="store_true",
                         help="render WAVs locally; otherwise write metadata only")
     args = parser.parse_args(argv)
@@ -155,6 +173,7 @@ def main(argv=None) -> int:
         args.output_dir,
         {"train": args.train, "validation": args.validation, "test": args.test},
         render=args.render,
+        movement_region_holdout=args.movement_region_holdout,
     )
     print(json.dumps(audit, indent=2, sort_keys=True))
     return 0

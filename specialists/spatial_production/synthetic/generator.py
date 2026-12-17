@@ -176,6 +176,9 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
                 int(max(-1.0, min(1.0, r)) * 32767)))
         wf.writeframes(frames)
 
+    construction_truth = asdict(config)
+    for key in ("source_pan_offsets", "source_movement_extents", "source_kinds"):
+        construction_truth[key] = list(construction_truth[key])
     manifest = {
         "schema_version": 1,
         "generator": "psychic_spatial_scene",
@@ -186,7 +189,7 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         "sample_rate_hz": config.sample_rate,
         "frames": n,
         "duration_s": n / config.sample_rate,
-        "construction_truth": asdict(config),
+        "construction_truth": construction_truth,
         "truth_semantics": "generation parameters only; not human perceptual labels",
         "limitations": [
             "synthetic reverb is a deterministic feedback-delay field, not a measured room",

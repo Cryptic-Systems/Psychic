@@ -1,0 +1,42 @@
+# Spatial synthetic experiment log
+
+## Run 001 — initial renderer-setting ridge baseline
+
+- **GitHub Actions run:** [50069200067](https://github.com/Cryptic-Systems/Psychic/actions/runs/50069200067)
+- **Code commit:** `88d5daf3a2803536b7ef707fd69fa49a4381a86e`
+- **Run status:** completed successfully
+- **Scenes:** 500 total — 300 train, 100 validation, 100 test
+- **Renderer:** original single-source synthetic scenes; WAVs existed only in the temporary runner
+- **Features:** eight audio-derived scalar measurements from the stereo signal
+- **Model:** standardized ridge regression, fixed `lambda=1.0`
+- **Comparison:** constant train-mean predictor
+- **Persisted outputs:** aggregate metrics in workflow logs only; no WAVs, stems, feature corpus, or model weights retained
+
+### Held-out metrics
+
+| Synthetic construction target | Split | Ridge MAE | Ridge RMSE | Ridge R² | MAE improvement vs constant |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Base pan setting | Validation | 0.0860 | 0.1112 | 0.9317 | +0.2779 |
+| Base pan setting | Test | 0.0775 | 0.0971 | 0.9308 | +0.2480 |
+| Movement extent setting | Validation | 0.0523 | 0.0627 | 0.0174 | +0.0020 |
+| Movement extent setting | Test | 0.0598 | 0.0693 | -0.0748 | -0.0012 |
+| Synthetic width-transform setting | Validation | 0.1672 | 0.1986 | 0.4645 | +0.0742 |
+| Synthetic width-transform setting | Test | 0.1619 | 0.1906 | 0.4506 | +0.0669 |
+
+MAE improvements are constant-baseline MAE minus ridge MAE; positive values favor ridge. Targets use their declared native construction units, so MAEs should not be compared across targets.
+
+### Interpretation
+
+1. **Base pan:** strong recovery within this synthetic generator and the current random held-out split. This is a renderer-setting recovery result, not human-perceived placement accuracy.
+2. **Width transform:** partial recovery. A substantial error remains; this is not a reliable perceived-width estimator.
+3. **Movement extent:** not learned reliably. Test R² is negative and ridge is marginally worse than the constant baseline. Do not promote this target or describe movement as learned.
+4. The split partitions share parameter ranges and currently check exact configuration/seed uniqueness only. These metrics are not an out-of-distribution or real-audio generalization result.
+5. The experiment did not evaluate human perception, depth, ambience, source separation, or real recordings.
+
+### Next research actions
+
+- Diagnose movement failure with controlled feature ablations and time-resolved pan-trajectory features.
+- Add an independent temporal-frequency measurement before making movement-rate a target.
+- Add near-duplicate diagnostics and a genuinely held-out parameter-region evaluation before the next confirmatory run.
+- Examine width/pan interaction and source-recipe subgroup errors.
+- Keep all raw audio transient and never commit or upload WAVs/stems.

@@ -1,0 +1,104 @@
+"""Export deterministic per-source stereo references for synthetic scenes.
+
+References are dry, pre-width, pre-reverb spatialized source tracks. They are
+not isolated stems from a real recording and are never written into the repo.
+"""
+from __future__ import annotations
+
+import json
+import math
+import random
+import struct
+import wave
+from pathlib import Path
+
+try:
+    from .generator import SceneConfig, _source, _validate
+except ImportError:
+    from generator import SceneConfig, _source, _validate
+
+
+def render_source_references(config: SceneConfig, output_dir: str | Path) -> dict:
+    """Write one stereo PCM16 reference per source with a shared linear gain.
+
+    Each reference preserves the source's configured pan trajectory. References
+    are before the mix-bus width and reverb stages, so they sum to the dry
+    spatialized mix (within PCM quantization), not to the final effected mix.
+    """
+    _validate(config)
+    root = Path(output_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    n = int(round(config.duration_s * config.sample_rate))
+    rng = random.Random(config.seed)
+    base_frequency = 180.0 + rng.uniform(-15.0, 15.0)
+    source_gain = 10 ** (config.source_level_db / 20.0)
+    tracks: list[tuple[list[float], list[float]]] = []
+    sum_l = [0.0] * n
+    sum_r = [0.0] * n
+
+    for sid in range(config.source_count):
+        source_rng = random.Random(config.seed + 1009 * (sid + 1))
+        phase = source_rng.uniform(-math.pi, math.pi)
+        freq = base_frequency + sid * config.source_spacing_hz
+        kind = config.source_kinds[sid] if config.source_kinds else "harmonic"
+        mono = [_source(i, config.sample_rate, config.duration_s, freq, phase,
+                        source_rng, kind) for i in range(n)]
+        left, right = [0.0] * n, [0.0] * n
+        base_pan = config.placement_pan + (
+            config.source_pan_offsets[sid] if config.source_pan_offsets else 0.0)
+        movement = (config.source_movement_extents[sid]
+                    if config.source_movement_extents else config.movement_extent)
+        for i, sample in enumerate(mono):
+            t = i / config.sample_rate
+            pan = max(-1.0, min(1.0, base_pan + movement * math.sin(
+                2 * math.pi * config.movement_cycles * t / config.duration_s)))
+            angle = (pan + 1.0) * math.pi / 4.0
+            left[i] = sample * source_gain * math.cos(angle)
+            right[i] = sample * source_gain * math.sin(angle)
+            sum_l[i] += left[i]
+            sum_r[i] += right[i]
+        tracks.append((left, right))
+
+    peak = max(1e-12, max(max(map(abs, sum_l)), max(map(abs, sum_r))))
+    scale = min(0.98 / peak, 1.0)
+    files = []
+    for sid, (left, right) in enumerate(tracks):
+        name = f"source_{sid:02d}.wav"
+        path = root / name
+        with wave.open(str(path), "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(config.sample_rate)
+            frames = bytearray()
+            for l, r in zip(left, right):
+                frames.extend(struct.pack("<hh",
+                    int(max(-1.0, min(1.0, l * scale)) * 32767),
+                    int(max(-1.0, min(1.0, r * scale)) * 32767)))
+            wf.writeframes(frames)
+        files.append({
+            "source_index": sid,
+            "file": name,
+            "recipe": config.source_kinds[sid] if config.source_kinds else "harmonic",
+            "pan_offset": config.source_pan_offsets[sid] if config.source_pan_offsets else 0.0,
+            "movement_extent": (config.source_movement_extents[sid]
+                                if config.source_movement_extents else config.movement_extent),
+            "frequency_hz": base_frequency + sid * config.source_spacing_hz
+        })
+
+    manifest = {
+        "schema_version": 1,
+        "reference_semantics": "dry pre-width and pre-reverb spatialized source references",
+        "sum_semantics": "references sum to the dry spatialized mixture within PCM quantization",
+        "sample_rate_hz": config.sample_rate,
+        "frames": n,
+        "shared_linear_gain": scale,
+        "sources": files,
+        "limitations": [
+            "references describe synthetic generator sources, not human perceptual objects",
+            "references omit mix-bus width and reverb processing",
+            "reference availability does not itself establish perceptual separability"
+        ]
+    }
+    (root / "references.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return manifest

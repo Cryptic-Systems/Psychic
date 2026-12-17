@@ -55,11 +55,11 @@ def _validate(c: SceneConfig) -> None:
         raise ValueError("source_spacing_hz must be in [20, 2000]")
 
 
-def _source(sample_index: int, sample_rate: int, frequency: float,
-            phase: float, noise: random.Random) -> float:
+def _source(sample_index: int, sample_rate: int, duration_s: float,
+            frequency: float, phase: float, noise: random.Random) -> float:
     t = sample_index / sample_rate
     # A short deterministic harmonic texture with a quiet noise component.
-    envelope = min(1.0, t * 8.0) * min(1.0, max(0.0, (3.0 - t) * 2.0))
+    envelope = min(1.0, t * 8.0) * min(1.0, max(0.0, (duration_s - t) * 2.0))
     harmonic = (math.sin(2 * math.pi * frequency * t + phase)
                 + 0.28 * math.sin(2 * math.pi * frequency * 2.01 * t + phase * 0.7))
     return envelope * (0.82 * harmonic + 0.025 * noise.uniform(-1.0, 1.0))
@@ -99,7 +99,7 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         phase = source_rng.uniform(-math.pi, math.pi)
         freq = base_frequency + source_id * config.source_spacing_hz
         mono_sources.append([
-            _source(i, config.sample_rate, freq, phase, source_rng)
+            _source(i, config.sample_rate, config.duration_s, freq, phase, source_rng)
             for i in range(n)
         ])
 

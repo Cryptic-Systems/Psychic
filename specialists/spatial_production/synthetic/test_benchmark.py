@@ -3,15 +3,15 @@ import unittest
 from pathlib import Path
 
 try:
-    from .benchmark import build_manifest, scenarios, split_for_seed
+    from .benchmark import build_manifest, scenarios, split_for_seed, recipe_split_for_case
 except ImportError:
-    from benchmark import build_manifest, scenarios, split_for_seed
+    from benchmark import build_manifest, scenarios, split_for_seed, recipe_split_for_case
 
 
 class BenchmarkCatalogTests(unittest.TestCase):
     def test_catalog_has_controls_treatments_and_counterexamples(self):
         rows = scenarios()
-        self.assertGreaterEqual(len(rows), 15)
+        self.assertGreaterEqual(len(rows), 25)
         self.assertTrue({"control", "treatment", "counterexample"}.issubset(
             {row["role"] for row in rows}))
 
@@ -21,6 +21,12 @@ class BenchmarkCatalogTests(unittest.TestCase):
         self.assertEqual(split_for_seed(303), "test")
         self.assertEqual(split_for_seed(404), "unassigned")
 
+    def test_recipe_family_holdout_is_explicit(self):
+        self.assertEqual(recipe_split_for_case("recipe_family_train_harmonic"), "train")
+        self.assertEqual(recipe_split_for_case("recipe_family_validation_percussive"), "validation")
+        self.assertEqual(recipe_split_for_case("recipe_family_test_noise"), "test")
+        self.assertEqual(recipe_split_for_case("source_mixed_recipes"), "not_in_recipe_holdout")
+
     def test_manifest_only_writes_metadata_not_audio(self):
         with tempfile.TemporaryDirectory() as tmp:
             records = build_manifest(tmp, render=False)
@@ -28,8 +34,10 @@ class BenchmarkCatalogTests(unittest.TestCase):
             self.assertEqual(len(records), len(scenarios()) * 3)
             self.assertTrue((root / "manifest.jsonl").exists())
             self.assertEqual(list(root.glob("*.wav")), [])
-            self.assertEqual({r["split"] for r in records},
+            self.assertEqual({r["seed_split"] for r in records},
                              {"train", "validation", "test"})
+            self.assertEqual({r["recipe_split"] for r in records},
+                             {"train", "validation", "test", "not_in_recipe_holdout"})
 
     def test_paired_width_case_changes_only_width(self):
         rows = {row["case_id"]: row["config"] for row in scenarios()}
@@ -38,6 +46,13 @@ class BenchmarkCatalogTests(unittest.TestCase):
         self.assertEqual(control.source_count, treatment.source_count)
         self.assertEqual(control.placement_pan, treatment.placement_pan)
         self.assertNotEqual(control.stereo_width, treatment.stereo_width)
+
+    def test_overlap_cases_cover_separated_and_identical_frequencies(self):
+        rows = {row["case_id"]: row["config"] for row in scenarios()}
+        self.assertEqual(rows["spectral_overlap_identical"].source_frequency_offsets_hz,
+                         (0.0, 0.0))
+        self.assertEqual(rows["spectral_overlap_near"].source_frequency_offsets_hz,
+                         (-4.0, 4.0))
 
 
 if __name__ == "__main__":

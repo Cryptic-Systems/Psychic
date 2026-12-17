@@ -52,6 +52,8 @@ class TemporalDiagnosticsTests(unittest.TestCase):
                              moving_result["window_count"])
             self.assertIsNotNone(fixed_track["mean_absolute_ild_step_db"])
             self.assertIsNotNone(moving_track["mean_absolute_ild_step_db"])
+            self.assertGreater(moving_track["mean_absolute_ild_step_db"],
+                                fixed_track["mean_absolute_ild_step_db"] + 0.5)
             self.assertEqual(fixed_track["interpretation"],
                 "independent spatial/content change proxies; not a movement classifier")
             self.assertEqual(moving_result["observability"]["movement_vs_content_causality"],

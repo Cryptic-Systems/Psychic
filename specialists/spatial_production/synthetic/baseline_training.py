@@ -93,6 +93,48 @@ def _predict(row: dict, transform, weights) -> float:
     return sum(a * b for a, b in zip(x, weights))
 
 
+def _target_summary(values: list[float]) -> dict:
+    mean = sum(values) / len(values)
+    variance = sum((value - mean) ** 2 for value in values) / len(values)
+    return {
+        "n": len(values),
+        "min": min(values),
+        "max": max(values),
+        "mean": mean,
+        "std": math.sqrt(variance),
+    }
+
+
+def _pearson(left: list[float], right: list[float]):
+    if len(left) != len(right) or len(left) < 2:
+        return None
+    left_mean = sum(left) / len(left)
+    right_mean = sum(right) / len(right)
+    left_centered = [value - left_mean for value in left]
+    right_centered = [value - right_mean for value in right]
+    left_ss = sum(value * value for value in left_centered)
+    right_ss = sum(value * value for value in right_centered)
+    denominator = math.sqrt(left_ss * right_ss)
+    if denominator < 1e-12:
+        return None
+    return sum(a * b for a, b in zip(left_centered, right_centered)) / denominator
+
+
+def _feature_target_correlations(rows: list[dict], target_name: str) -> dict:
+    target_values = [float(row["targets"][target_name]["value"]) for row in rows]
+    result = {}
+    for feature_name in FEATURE_NAMES:
+        pairs = [
+            (float(row["features"][feature_name]), target)
+            for row, target in zip(rows, target_values)
+            if row["features"][feature_name] is not None
+        ]
+        result[feature_name] = _pearson(
+            [pair[0] for pair in pairs], [pair[1] for pair in pairs]
+        )
+    return result
+
+
 def _metrics(actual: list[float], predicted: list[float]) -> dict:
     errors = [p - y for y, p in zip(actual, predicted)]
     mae = sum(abs(e) for e in errors) / len(errors)
@@ -140,6 +182,8 @@ def run_baseline(features_path: str | Path, output_path: str | Path) -> dict:
             constant = [sum(float(r["targets"][target]["value"]) for r in train)
                         / len(train)] * len(subset)
             reports[target][split_name] = {
+                "target_distribution": _target_summary(actual),
+                "feature_target_pearson_r": _feature_target_correlations(subset, target),
                 "ridge": _metrics(actual, predicted),
                 "train_mean_constant": _metrics(actual, constant),
                 "mae_improvement_over_constant": (
@@ -149,7 +193,7 @@ def run_baseline(features_path: str | Path, output_path: str | Path) -> dict:
 
     result = {
         "experiment": "psychic_spatial_synthetic_setting_baseline",
-        "experiment_version": "0.1.0",
+        "experiment_version": "0.2.0",
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
         "model": "standardized_ridge_regression",
         "ridge_lambda": RIDGE_LAMBDA,

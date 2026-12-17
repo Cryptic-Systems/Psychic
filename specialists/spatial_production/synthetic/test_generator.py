@@ -72,6 +72,9 @@ class SyntheticGeneratorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render_scene(SceneConfig(source_count=2,
                     source_frequency_offsets_hz=(0.0,)), Path(tmp) / "bad_freq.wav")
+            with self.assertRaises(ValueError):
+                render_scene(SceneConfig(source_count=2,
+                    source_frequency_offsets_hz=(-500.0, 0.0)), Path(tmp) / "negative_freq.wav")
 
 
 if __name__ == "__main__":

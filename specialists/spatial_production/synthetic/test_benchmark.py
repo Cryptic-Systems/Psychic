@@ -47,6 +47,15 @@ class BenchmarkCatalogTests(unittest.TestCase):
         self.assertEqual(control.placement_pan, treatment.placement_pan)
         self.assertNotEqual(control.stereo_width, treatment.stereo_width)
 
+    def test_rendered_separation_cases_export_source_references(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            records = build_manifest(tmp, seeds=(101,), render=True)
+            target = next(r for r in records if r["case_id"] == "spectral_overlap_identical")
+            refs_dir = Path(tmp) / target["source_references_dir"]
+            self.assertEqual(target["source_reference_count"], 2)
+            self.assertTrue((refs_dir / "references.json").exists())
+            self.assertEqual(len(list(refs_dir.glob("source_*.wav"))), 2)
+
     def test_overlap_cases_cover_separated_and_identical_frequencies(self):
         rows = {row["case_id"]: row["config"] for row in scenarios()}
         self.assertEqual(rows["spectral_overlap_identical"].source_frequency_offsets_hz,

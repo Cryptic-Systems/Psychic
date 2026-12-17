@@ -60,3 +60,14 @@ The next phase retains four nuisance strata alongside each extracted row solely 
 Run 008 should answer whether the weak movement signal is consistent across source recipes and width/rate/level conditions. If performance collapses in specific strata, investigate the feature confound before changing model families. The next model comparison should include a transparent movement heuristic built from temporal pan trajectory statistics, with thresholds calibrated only on training data and assessed on untouched validation/test data. Any thresholded output must include an uncertainty/abstention region. No DSP threshold becomes a perceptual movement label.
 
 The branch is isolated as `research/spatial-production-stage-b`; no merge to `main`, production adapter, Resonate integration, or shared-platform changes are authorized by this experiment.
+
+
+## Run 009 gate — transparent movement diagnostic
+
+Run 008 found that the shared-range movement regressor's apparent success is uneven: it performs well on harmonic/noise textures but fails on percussive textures, degrades with wide synthetic width and loud levels, and does not extrapolate to a disjoint movement-extent region. Run 009 must not train another unconstrained regressor and call it movement detection.
+
+1. Implement an interpretable signal-level diagnostic with separate outputs for pan-trajectory excursion and content stability. A high excursion with unstable content is ambiguous, not a movement-positive label.
+2. Test controlled counterexamples: fixed-pan percussive content changes, fixed-pan level changes, stable-content moving pan, changing width, and low-energy/silent windows.
+3. Keep all nuisance strata out of predictive inputs. Fit/calibrate thresholds using train only, select operating points on validation, then evaluate once on held-out test and movement-region holdout.
+4. Emit confidence/evidence fields and an explicit abstention state for insufficient or conflicting evidence. Do not promote DSP thresholds to perceptual labels.
+5. Preserve the distinction between renderer construction truth, signal-level measurements, provisional hypotheses, and human judgments. Perceptual movement and causal attribution remain not observable without suitable human evidence.

@@ -36,8 +36,8 @@ See:
 2. **Scenario catalogue expanded:** 31 scenarios rendered across three seeds (93 scene records), including paired dimension probes, counterexamples, source-placement/movement cases, mixed procedural source families, spectral-overlap stress cases, frequency-dependent panning, and movement/content confounds.
 3. **Initial DSP probes implemented:** M/S width proxy, inter-channel correlation, channel balance, and windowed ILD trajectory. Depth, ambience, and source separation are explicitly marked not observable by this limited measurement set.
 4. Added dry per-source stereo reference exports, controlled harmonic-frequency overlap cases, frequency-dependent low/high-band panning, temporal source diagnostics, and a separate coarse recipe-family holdout axis (harmonic/train, percussive/validation, noise/test). This narrow synthetic-family split is not evidence of generalization to real recordings or unseen instrument domains.
-5. Expand parameter coverage and validate measurements against controlled construction parameters; characterize confounds, calibration, and abstention before fitting a model.
-6. Run a small, reproducible experimental baseline only after the dataset, split, leakage, and observability gates in the learning-run plan pass. Treat its targets as synthetic construction attributes, not perceptual labels.
+5. **Parameter-sweep builder implemented and CI-tested:** deterministic single-source scenes with four renderer-setting targets (base pan, movement extent/cycles, synthetic width transform), 300/100/100 default split sizes, metadata-only default, and exact-signature/render-seed audit. The split ranges are shared and near-duplicate/OOD checks remain future work.
+6. Next, render a local sweep corpus, inspect coverage and split policy, build a versioned audio-only feature extractor, and compare transparent DSP baselines before fitting a small experimental model. Keep renderer settings out of model inputs.
 7. Add rights-cleared real-audio robustness testing only when per-recording rights are verified. Human listening review can follow when the owner is ready; human judgments remain separate from synthetic construction truth.
 8. Only after evidence supports it, define a versioned schema, specialist model, and inference adapter for owner review.
 
@@ -56,4 +56,4 @@ See:
 
 ## Status discipline
 
-This workspace contains research plans and a validated synthetic/DSP research pipeline, not a trained or deployed specialist. No spatial model, validated real-audio dataset, or inference adapter is claimed to exist. No human reviewers are required for the initial synthetic benchmark; owner listening review is planned as a later validation step.
+This workspace contains research plans and a validated synthetic/DSP research pipeline, not a trained or deployed specialist. No rendered training corpus, spatial model, validated real-audio dataset, or inference adapter is claimed to exist. No human reviewers are required for the initial synthetic benchmark; owner listening review is planned as a later validation step.

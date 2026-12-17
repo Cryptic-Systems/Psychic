@@ -180,8 +180,11 @@ def main():
     p.add_argument("--checkpoint-repo", default="innotrepid/psychic-bass-character-training")
     p.add_argument("--checkpoint-run-id", required=True)
     p.add_argument("--resume-checkpoint", action="store_true")
+    p.add_argument("--test-interrupt-after-discovery-candidates", type=int, default=0,
+        help="TEST ONLY: stop after this many additional discovery candidates have been checkpointed")
     a = p.parse_args()
     if not 1 <= a.max_tracks <= 100: p.error("--max-tracks must be in [1, 100]")
+    if a.test_interrupt_after_discovery_candidates < 0: p.error("test interruption count cannot be negative")
     if not a.extractor.is_file(): p.error(f"native extractor not found: {a.extractor}")
     key = os.environ.get("UNCOMMON_EAR_API_KEY", "")
     if not key.startswith("ue_"): raise SystemExit("UNCOMMON_EAR_API_KEY is missing or malformed")
@@ -214,6 +217,7 @@ def main():
         discovery_complete = False
         print("Starting CC0 acquisition: target=%d; historical track IDs=%d; audio hashes=%d; artist identities=%d" % (a.max_tracks, len(excluded_ids), len(excluded_hashes), len(excluded_artists)), flush=True)
     selected_artist_keys = {artist_key(x.get("artist")) for x in selected}
+    discovery_candidates_this_run = 0
     def persist_discovery():
         checkpoint.save({"selected": selected, "records": records, "metadata": metadata,
             "failures": failures, "processed_ids": sorted(processed_ids),
@@ -268,6 +272,9 @@ def main():
                 # Checkpoint each candidate: a runner interruption resumes at the next
                 # summary instead of rescanning the catalogue page or losing selections.
                 persist_discovery()
+                discovery_candidates_this_run += 1
+                if a.test_interrupt_after_discovery_candidates and discovery_candidates_this_run >= a.test_interrupt_after_discovery_candidates:
+                    raise RuntimeError("TEST-ONLY interruption after durable discovery checkpoint; resume using this run number")
             if len(selected) >= a.max_tracks:
                 discovery_complete = True
                 pending_page, pending_next_cursor, pending_offset = None, None, 0

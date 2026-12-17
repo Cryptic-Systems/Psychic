@@ -52,7 +52,7 @@ class SyntheticGeneratorTests(unittest.TestCase):
                              [-0.7, 0.0, 0.7])
             self.assertEqual(manifest["construction_truth"]["source_kinds"],
                              ["harmonic", "percussive", "noise"])
-            self.assertGreater(path.stat().st_size, 44)
+            self.assertGreater(path.stat().st_size, 44)\n\n    def test_explicit_frequency_offsets_allow_identical_sources(self):\n        with tempfile.TemporaryDirectory() as tmp:\n            path = Path(tmp) / "overlap.wav"\n            manifest = render_scene(SceneConfig(duration_s=0.25, source_count=2,\n                source_frequency_offsets_hz=(0.0, 0.0)), path)\n            self.assertEqual(manifest["construction_truth"]["source_frequency_offsets_hz"],\n                             [0.0, 0.0])
 
     def test_invalid_controls_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

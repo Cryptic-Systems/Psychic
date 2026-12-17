@@ -108,7 +108,7 @@ def build_parameter_sweep(
                         "value": config.movement_cycles,
                         "semantics": "varied nuisance setting; not a supervised target in v0.1",
                     },
-                    "source_kind": kind,
+                    "source_kind": config.source_kinds[0],
                 },
                 "truth_semantics": "synthetic construction settings only; not human perceptual labels",
                 "audio_retention": "runtime-only; do not commit or upload",

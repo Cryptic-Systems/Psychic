@@ -2,15 +2,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from benchmark import build_manifest, scenarios, split_for_seed
+try:
+    from .benchmark import build_manifest, scenarios, split_for_seed
+except ImportError:
+    from benchmark import build_manifest, scenarios, split_for_seed
 
 
 class BenchmarkCatalogTests(unittest.TestCase):
     def test_catalog_has_controls_treatments_and_counterexamples(self):
         rows = scenarios()
         self.assertGreaterEqual(len(rows), 15)
-        roles = {row["role"] for row in rows}
-        self.assertTrue({"control", "treatment", "counterexample"}.issubset(roles))
+        self.assertTrue({"control", "treatment", "counterexample"}.issubset(
+            {row["role"] for row in rows}))
 
     def test_seed_splits_are_disjoint_and_explicit(self):
         self.assertEqual(split_for_seed(101), "train")
@@ -25,12 +28,12 @@ class BenchmarkCatalogTests(unittest.TestCase):
             self.assertEqual(len(records), len(scenarios()) * 3)
             self.assertTrue((root / "manifest.jsonl").exists())
             self.assertEqual(list(root.glob("*.wav")), [])
-            self.assertEqual({r["split"] for r in records}, {"train", "validation", "test"})
+            self.assertEqual({r["split"] for r in records},
+                             {"train", "validation", "test"})
 
     def test_paired_width_case_changes_only_width(self):
         rows = {row["case_id"]: row["config"] for row in scenarios()}
-        control = rows["width_mono_control"]
-        treatment = rows["width_wide_treatment"]
+        control, treatment = rows["width_mono_control"], rows["width_wide_treatment"]
         self.assertEqual(control.seed, treatment.seed)
         self.assertEqual(control.source_count, treatment.source_count)
         self.assertEqual(control.placement_pan, treatment.placement_pan)

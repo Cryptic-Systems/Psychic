@@ -28,7 +28,26 @@ class FeatureExtractionTests(unittest.TestCase):
             for value in result["features"].values():
                 if value is not None:
                     self.assertTrue(abs(value) < float("inf"))
-            self.assertEqual(result["feature_schema_version"], "0.1.0")
+            self.assertEqual(result["feature_schema_version"], "0.2.0")
+
+    def test_equal_power_pan_excursion_separates_static_and_moving_controls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            static_wav = root / "static.wav"
+            moving_wav = root / "moving.wav"
+            common = dict(seed=41, sample_rate=12000, duration_s=2.0,
+                          source_count=1, placement_pan=0.0,
+                          stereo_width=0.0, reverb_decay_s=0.0,
+                          source_level_db=-6.0, source_kinds=("harmonic",))
+            render_scene(SceneConfig(**common, movement_extent=0.0), static_wav)
+            render_scene(SceneConfig(**common, movement_extent=0.2,
+                                     movement_cycles=1.0), moving_wav)
+            static = extract_audio_features(static_wav)["features"]
+            moving = extract_audio_features(moving_wav)["features"]
+            self.assertLess(static["pan_position_p90_p10_range"], 0.04)
+            self.assertGreater(moving["pan_position_p90_p10_range"],
+                               static["pan_position_p90_p10_range"] + 0.08)
+            self.assertGreater(moving["pan_position_std"], static["pan_position_std"])
 
     def test_dataset_extraction_keeps_targets_separate_and_drops_config(self):
         with tempfile.TemporaryDirectory() as tmp:

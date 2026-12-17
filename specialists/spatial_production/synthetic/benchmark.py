@@ -39,7 +39,7 @@ def scenarios():
         ("source_independent_positions", "source_placement", "treatment", {"source_count": 3, "source_pan_offsets": (-0.7, 0.0, 0.7)}),
         ("source_independent_motion", "source_movement", "treatment", {"source_count": 3, "source_pan_offsets": (-0.6, 0.0, 0.6), "source_movement_extents": (0.0, 0.65, 0.0)}),
         ("source_mixed_recipes", "source_recipe", "treatment", {"source_count": 3, "source_kinds": ("harmonic", "percussive", "noise")}),
-        ("spectral_overlap_wide_control", "spectral_overlap", "control", {"source_count": 2, "source_frequency_offsets_hz": (-260.0, 260.0)}),
+        ("spectral_overlap_wide_control", "spectral_overlap", "control", {"source_count": 2, "source_frequency_offsets_hz": (-80.0, 80.0)}),
         ("spectral_overlap_near", "spectral_overlap", "treatment", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0)}),
         ("spectral_overlap_identical", "spectral_overlap", "stress", {"source_count": 2, "source_frequency_offsets_hz": (0.0, 0.0)}),
         ("spectral_overlap_spatially_split", "spectral_overlap", "counterexample", {"source_count": 2, "source_frequency_offsets_hz": (-4.0, 4.0), "source_pan_offsets": (-0.8, 0.8)}),

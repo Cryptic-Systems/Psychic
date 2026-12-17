@@ -82,6 +82,30 @@ class TemporalDiagnosticsTests(unittest.TestCase):
         self.assertIsNone(result["movement_label"])
         self.assertIsNone(result["spatial_change_evidence"]["pan_position_p90_p10_range"])
 
+    def test_invalid_rms_windows_are_filtered_and_force_abstention(self):
+        result = summarize_movement_evidence({
+            "ild_db_by_window": [0.0, 1.0, 2.0, 3.0],
+            "rms_by_window": [float("nan"), float("inf"), -1.0],
+            "adjacent_spectral_similarity": [0.9, 0.8, 0.7],
+        })
+        self.assertEqual(result["diagnostic_state"], "abstain")
+        self.assertEqual(result["abstention_reason"], "insufficient_valid_signal_windows")
+        self.assertEqual(result["content_change_evidence"]["valid_rms_windows"], 0)
+        self.assertIsNone(result["content_change_evidence"]["rms_coefficient_of_variation"])
+
+    def test_fixed_pan_content_and_level_changes_never_emit_movement_label(self):
+        result = summarize_movement_evidence({
+            "ild_db_by_window": [2.0, 2.0, 2.0, 2.0, 2.0],
+            "rms_by_window": [0.02, 0.08, 0.01, 0.09, 0.02],
+            "adjacent_spectral_similarity": [None, 0.2, 0.3, 0.15, 0.25],
+        })
+        self.assertEqual(result["diagnostic_state"], "abstain")
+        self.assertIsNone(result["movement_label"])
+        self.assertEqual(
+            result["spatial_change_evidence"]["pan_position_p90_p10_range"], 0.0)
+        self.assertIsNotNone(
+            result["content_change_evidence"]["rms_coefficient_of_variation"])
+
     def test_rejects_window_longer_than_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
             refs = Path(tmp) / "refs"

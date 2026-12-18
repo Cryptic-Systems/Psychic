@@ -320,6 +320,30 @@ int main() {
     assert(signature_distance(amplitude_signature_high,
                               mixture_high_signature) > 0.05);
 
+    // A compact late-tail/early-response ratio is another shape diagnostic.
+    // It is not a perceptual metric; it summarizes recovery curvature over
+    // the selected delay window and should be interpreted only with that window.
+    const double recovery_tail_ratio_low =
+        recovery_low_signature[2] / recovery_low_signature[0];
+    const double recovery_tail_ratio_high =
+        recovery_high_signature[2] / recovery_high_signature[0];
+    const double mixture_tail_ratio_low =
+        mixture_low_signature[2] / mixture_low_signature[0];
+    const double mixture_tail_ratio_high =
+        mixture_high_signature[2] / mixture_high_signature[0];
+    const double amplitude_tail_ratio_low =
+        amplitude_signature_low[2] / amplitude_signature_low[0];
+    const double amplitude_tail_ratio_high =
+        amplitude_signature_high[2] / amplitude_signature_high[0];
+    assert(recovery_tail_ratio_high > recovery_tail_ratio_low);
+    assert(mixture_tail_ratio_high > mixture_tail_ratio_low);
+    assert(std::abs(amplitude_tail_ratio_high -
+                    amplitude_tail_ratio_low) < 1.0e-12);
+    // The chosen illustrative settings produce distinct high-level tail
+    // ratios; this is a numerical contrast, not a claim of universal separation.
+    assert(std::abs(recovery_tail_ratio_high -
+                    mixture_tail_ratio_high) > 0.02);
+
     ForwardMaskingConfig invalid_level_config = level_config;
     invalid_level_config.level_reference_power = 0.0;
     assert(!estimate_forward_masking(ForwardMaskingInput{1.0, 0.01, 0.04},

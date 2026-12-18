@@ -1,0 +1,85 @@
+# Psychoacoustic FFT Selection — Evaluation Plan v0.1
+
+Status: candidate shortlist and benchmark protocol. No FFT dependency is selected or vendored by this document.
+
+## Decision constraints
+
+The transform implementation must satisfy all of the following before adoption:
+
+1. Supported desktop and mobile targets in the existing CI matrix.
+2. Explicit, reviewable license compatible with Psychic's distribution model; pin an exact upstream version/commit and retain required notices.
+3. No heap allocation, planning, locks, lazy initialization, or hidden first-use work in the processing/analysis hot path. Setup and plan creation occur before streaming.
+4. Caller-owned, preallocated input/output/work buffers, or a demonstrated allocation-free execution API.
+5. Correct single- and double-precision strategy consistent with the engine's `DSP_USE_DOUBLE` configurations. Do not silently downcast or mix normalization conventions.
+6. Defined real-input one-sided spectrum behaviour, normalization, and treatment of DC/Nyquist bins.
+7. Deterministic behaviour within documented floating-point tolerances across repeated runs and supported compiler configurations.
+8. Benchmarks for representative transform sizes, channel counts, sample rates, and target architectures.
+9. Numerical agreement against an independent slow reference implementation for impulse, DC, bin-centred sine, off-bin sine, and broadband noise.
+10. No dependency that introduces unacceptable binary size, build complexity, or platform-specific maintenance.
+
+## Candidates to investigate
+
+| Candidate | Why evaluate it | Risks / questions to verify |
+|---|---|---|
+| PFFFT | Small C implementation; SIMD-oriented; attractive for fixed-size real-time transforms. | Supported transform lengths and precision; SIMD/compiler coverage; caller work-buffer requirements; exact license and notices; performance on ARM and x86. |
+| KissFFT | Compact C implementation and straightforward integration surface; useful portable baseline. | Scalar/SIMD performance; exact precision configuration; allocation behaviour of plan/configuration versus execution; exact license and notices. |
+| PocketFFT | Portable C++ implementation with broad transform support; useful as a correctness/performance comparator. | Header/build footprint; temporary allocation behaviour in the chosen API; compiler support; exact license and notices. |
+| Platform-native transforms (e.g. Accelerate/vDSP) | May offer excellent performance on specific platforms. | Would create divergent numerical paths and maintenance; not a portable primary implementation. Evaluate only as optional platform-specific acceleration after a portable baseline exists. |
+| Small in-tree radix-2 reference FFT | No third-party runtime dependency; useful as a deterministic test oracle for power-of-two cases. | Must not become the production default without independent review, extensive correctness tests, and performance evidence. |
+
+The table is a research shortlist, not a license or safety approval. Verify current upstream license text, version, API guarantees, and build instructions directly before any code is vendored or linked.
+
+## Benchmark protocol
+
+Benchmark transform execution separately from setup and separately from the Bark aggregation stage.
+
+For each candidate/configuration, record:
+- transform length, hop length, window length, sample rate, channel count, precision;
+- plan/setup time and persistent memory;
+- caller work-buffer size;
+- execution median, p95, p99, maximum observed, and coefficient of variation over a fixed long run;
+- cycles or elapsed time per sample where reliable;
+- cold-start versus warmed execution;
+- allocation count and bytes during repeated execution;
+- numerical error versus reference (max absolute, RMS error, and integrated-power error);
+- output determinism and denormal/subnormal behaviour;
+- compiler, optimization flags, CPU architecture, OS, and CI runner identity.
+
+Do not describe the maximum observed duration as a formal worst-case execution-time proof. CI timing is comparative evidence on hosted runners; device-specific profiling and stress tests remain necessary.
+
+## Initial transform sizes to compare
+
+Do not freeze one size until latency and low-frequency resolution are considered together. Benchmark a modest grid, for example:
+- 256, 512, 1024, 2048, and 4096 point transforms;
+- 25%, 50%, and 75% overlap where supported by the analysis scheduling design;
+- mono and stereo;
+- 44.1, 48, 88.2, and 96 kHz where supported by the product.
+
+These are evaluation points, not a commitment to all configurations. The chosen analysis window/hop must be tied to an explicit feature-age and latency budget.
+
+## Correctness reference
+
+Implement a deliberately slow DFT in test-only code for small vectors. Use it to validate FFT output independently of the production candidate. For every test vector, document the forward-transform sign convention and normalization.
+
+Required fixtures:
+- impulse: flat magnitude spectrum;
+- constant/DC input: energy only at DC;
+- bin-centred sine: energy concentrated at expected bin(s);
+- off-bin sine: leakage pattern is stable and energy conserved;
+- Nyquist-frequency alternating sequence: correct Nyquist-bin handling;
+- silence: finite zero energy, with dB floor applied only at conversion;
+- seeded noise: Parseval/integrated-power agreement within a declared tolerance.
+
+The Bark feature extractor must consume a normalized power spectrum contract, not FFT-library-specific raw magnitudes.
+
+## Selection gate
+
+Select a production FFT only after:
+1. upstream license and provenance are verified;
+2. allocation-free execution is demonstrated by instrumentation;
+3. numerical tests pass against the reference DFT and Parseval checks;
+4. the candidate builds on every supported CI target;
+5. representative performance and memory results are recorded;
+6. the selected transform/window/hop combination meets the agreed feature-age budget.
+
+Until then, the Bark mapper remains independent of any FFT library and no FFT dependency is added to the build.

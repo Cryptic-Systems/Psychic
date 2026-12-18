@@ -157,13 +157,28 @@ void numerical_edges_and_grid_rejection() {
            PeaqReferenceStatus::valid);
     for (double value : matrix) assert(std::isfinite(value) && value >= 0.0);
 
+    // A very large but finite energy is still representable on this
+    // quarter-Bark fixture; do not mistake "large" for overflow.
     energies[4].value = 1e250;
-    matrix.assign(1, 123.0);
     assert(peaq_spreading_matrix(g, energies, matrix) ==
+           PeaqReferenceStatus::valid);
+    for (double value : matrix) assert(std::isfinite(value) && value >= 0.0);
+
+    // Exercise the numerical-failure path with valid, deliberately extreme
+    // grid geometry that makes the level-dependent exponent overflow.
+    auto extreme_grid = grid_fixture();
+    extreme_grid.bark_step = 100.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        extreme_grid.bark_centres[i] = 100.0 * static_cast<double>(i);
+        extreme_grid.centre_frequencies_hz[i] = 1000.0;
+        energies[i].value = 1e250;
+    }
+    matrix.assign(1, 123.0);
+    assert(peaq_spreading_matrix(extreme_grid, energies, matrix) ==
            PeaqReferenceStatus::numerical_failure);
     assert(matrix.empty());
 
-    energies[4].value = 1.0;
+    energies.assign(n, PeaqCalibratedEnergyInput{1.0});
     g.bark_centres[7] += 0.01;
     assert(peaq_spreading_matrix(g, energies, matrix) ==
            PeaqReferenceStatus::invalid_input);

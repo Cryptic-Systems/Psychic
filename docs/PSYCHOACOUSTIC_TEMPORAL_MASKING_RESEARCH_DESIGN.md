@@ -53,6 +53,16 @@ Do not select T_b or the shape from generic textbook ranges alone. The support a
 
 The evaluator must not interpret these functions directly as audibility or detection probability. Initially they produce a candidate excess-masking contribution in a clearly declared linear-power or dB threshold domain. Conversion to a detection-threshold prediction requires perceptual data and a separately documented mapping.
 
+## First forward-kernel prototype
+
+The initial offline implementation is in `tests/psychoacoustic_forward_masking.h/.cpp`. It evaluates a fixed-capacity mixture of up to four exponential recovery terms:
+
+    K(t) = sum_k w_k * exp(-t / tau_k).
+
+The caller supplies non-negative weights whose sum cannot exceed one, positive time constants, a finite support limit, non-negative masker power, and a non-negative masker-to-probe gap. The output is a normalized kernel value and a contribution in the caller's same linear-power domain. Inputs beyond declared support return an explicit `outside_support` status with zero contribution.
+
+This prototype intentionally does not model masker duration, level-dependent recovery, frequency spread, multiple-masker integration, or a perceptual threshold. It does not infer calibrated values. Its tests establish deterministic evaluation, finite/range validation, monotonic decay for the configured positive mixture, and support handling only. These are software/model-shape checks, not psychoacoustic validation.
+
 ## Accumulation and nonlinearity
 
 Evaluate at least two candidate accumulation orders offline:

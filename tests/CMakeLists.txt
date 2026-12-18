@@ -627,3 +627,19 @@ else()
 endif()
 add_test(NAME psychoacoustic_harmonicity_tests
     COMMAND psychoacoustic_harmonicity_tests)
+
+
+# Synthetic PSD grid-sensitivity sweep for the research harmonicity estimator.
+# This quantifies bin quantization only; it is not a window/leakage experiment.
+add_executable(psychoacoustic_harmonicity_resolution_tests
+    psychoacoustic_harmonicity.cpp
+    psychoacoustic_harmonicity_resolution_tests.cpp)
+target_include_directories(psychoacoustic_harmonicity_resolution_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_harmonicity_resolution_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_harmonicity_resolution_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_harmonicity_resolution_tests
+    COMMAND psychoacoustic_harmonicity_resolution_tests)

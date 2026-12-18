@@ -807,3 +807,19 @@ else()
 endif()
 add_test(NAME psychoacoustic_temporal_boundary_uncertainty_tests
     COMMAND psychoacoustic_temporal_boundary_uncertainty_tests)
+
+# Deterministic interval propagation through the forward masking kernel.
+add_executable(psychoacoustic_forward_masking_bounds_tests
+    psychoacoustic_forward_masking.cpp
+    psychoacoustic_temporal_boundary_uncertainty.cpp
+    psychoacoustic_forward_masking_bounds.cpp
+    psychoacoustic_forward_masking_bounds_tests.cpp)
+target_include_directories(psychoacoustic_forward_masking_bounds_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_forward_masking_bounds_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_forward_masking_bounds_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_forward_masking_bounds_tests
+    COMMAND psychoacoustic_forward_masking_bounds_tests)

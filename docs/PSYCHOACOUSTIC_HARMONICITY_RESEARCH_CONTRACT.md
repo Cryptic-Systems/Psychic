@@ -42,8 +42,9 @@ The bounded search has at most 128 × 64 candidates, each checking at most 64 ha
 - Deterministic peak cap and bounded candidate search.
 - The baseline fixtures exercise one FFT resolution, one off-bin fundamental, and one simple broadband pedestal; they are not comprehensive noise-floor or window sweeps.
 - A separate deterministic grid-sensitivity fixture tests ideal quantized peak locations at 48 kHz with FFT sizes 2048, 4096, 8192, 16384, and 32768. It requires all five harmonic peaks to match and limits fundamental error to one bin width at each resolution.
-- The resolution fixture models quantization of ideal PSD peak bins only. It does not compute a time-domain FFT, apply a window, or model spectral leakage/main-lobe width; its tolerance must not be interpreted as real-world pitch accuracy.
-- Later work: controlled window/leakage fixtures through an actual FFT path, seeded noise-floor sweeps, inharmonicity sweeps, and comparison with published listening data.
+- A separate time-domain fixture synthesizes a five-partial 223.4 Hz signal and processes it through the isolated test-side KISS FFT at 48 kHz, using rectangular and Hann windows at FFT sizes 2048, 4096, 8192, and 16384. It requires at least four matched harmonics and a fundamental error within two bins.
+- The window fixture is a deterministic estimator-regression check, not a perceptual test. It does not establish a universally optimal window, calibrated amplitude accuracy, or robustness to arbitrary transients/noise. Its two-bin tolerance is a test acceptance bound, not a measured confidence interval.
+- Later work: seeded noise-floor sweeps, inharmonicity sweeps, transient sensitivity, and comparison with published listening data.
 
 ## Integration boundary
 

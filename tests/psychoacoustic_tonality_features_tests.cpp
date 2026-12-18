@@ -1,5 +1,6 @@
 #include "psychoacoustic_tonality_features.h"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
@@ -108,6 +109,9 @@ int main() {
     BarkBandMap wrong_map = map;
     wrong_map.sample_rate_hz = 44100.0;
     assert(!extract_bark_tonality_features(view, wrong_map, config, result));
+    BarkBandMap malformed_map = map;
+    malformed_map.bands[band].lower_hz += 1.0;
+    assert(!extract_bark_tonality_features(view, malformed_map, config, result));
     config.psd_floor = 0.0;
     assert(!extract_bark_tonality_features(view, map, config, result));
     return 0;

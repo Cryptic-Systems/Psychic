@@ -25,37 +25,38 @@ double raw_power(const PeaqSpreadingGrid& g, std::size_t i,
         (-24.0-230.0/g.centre_frequencies_hz[l]+2.0*std::log10(e))*delta;
     return std::pow(10.0, db/10.0);
 }
-bool build(const PeaqSpreadingGrid& g,
+PeaqReferenceStatus build(const PeaqSpreadingGrid& g,
            const std::vector<PeaqCalibratedEnergyInput>& energies,
            std::vector<double>& matrix) {
-    if (!valid_grid(g) || energies.size()!=g.bark_centres.size()) return false;
+    if (!valid_grid(g) || energies.size()!=g.bark_centres.size())
+        return PeaqReferenceStatus::invalid_input;
     const std::size_t n=energies.size();
     std::vector<double> candidate(n*n,0.0);
     for (std::size_t l=0;l<n;++l) {
         const double e=energies[l].value;
-        if (!std::isfinite(e) || e<=0.0) return false;
+        if (!std::isfinite(e) || e<=0.0) return PeaqReferenceStatus::invalid_input;
         double area=0.0;
         for (std::size_t i=0;i<n;++i) {
             const double v=raw_power(g,i,l,e);
-            if (!std::isfinite(v) || v<0.0) return false;
+            if (!std::isfinite(v) || v<0.0) return PeaqReferenceStatus::numerical_failure;
             area += v*g.bark_step;
         }
-        if (!std::isfinite(area) || area<=0.0) return false;
+        if (!std::isfinite(area) || area<=0.0) return PeaqReferenceStatus::numerical_failure;
         for (std::size_t i=0;i<n;++i) {
             const double v=raw_power(g,i,l,e)/area;
-            if (!std::isfinite(v) || v<0.0) return false;
+            if (!std::isfinite(v) || v<0.0) return PeaqReferenceStatus::numerical_failure;
             candidate[i*n+l]=v;
         }
     }
     matrix.swap(candidate);
-    return true;
+    return PeaqReferenceStatus::valid;
 }
 }
 PeaqReferenceStatus peaq_spreading_matrix(const PeaqSpreadingGrid& g,
  const std::vector<PeaqCalibratedEnergyInput>& e,std::vector<double>& out) noexcept {
     out.clear();
-    try { if (!build(g,e,out)) { out.clear(); return PeaqReferenceStatus::invalid_input; }
-        return PeaqReferenceStatus::valid;
+    try { const auto status = build(g,e,out); if (status != PeaqReferenceStatus::valid) { out.clear(); return status; }
+        return status;
     } catch (...) { out.clear(); return PeaqReferenceStatus::numerical_failure; }
 }
 PeaqReferenceStatus peaq_excitation_pattern(const PeaqSpreadingGrid& g,
@@ -63,12 +64,13 @@ PeaqReferenceStatus peaq_excitation_pattern(const PeaqSpreadingGrid& g,
     out.status=PeaqReferenceStatus::invalid_input; out.values.clear();
     try {
         std::vector<double> s;
-        if (!build(g,e,s)) return PeaqReferenceStatus::invalid_input;
+        const auto input_status = build(g,e,s);
+        if (input_status != PeaqReferenceStatus::valid) return input_status;
         const std::size_t n=e.size();
         std::vector<PeaqCalibratedEnergyInput> unit(n);
         for (auto& x:unit) x.value=1.0;
         std::vector<double> s0;
-        if (!build(g,unit,s0)) return PeaqReferenceStatus::numerical_failure;
+        if (build(g,unit,s0) != PeaqReferenceStatus::valid) return PeaqReferenceStatus::numerical_failure;
         std::vector<double> b(n,0.0), result(n,0.0);
         for (std::size_t i=0;i<n;++i) {
             double sum=0.0;

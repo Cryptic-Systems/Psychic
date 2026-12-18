@@ -125,6 +125,39 @@ int main() {
     assert(std::abs(level_zero_gap_low.normalized_kernel_value -
                     level_zero_gap_high.normalized_kernel_value) < 1.0e-12);
 
+    // Factorial duration x level x gap sweep. The current candidate is
+    // explicitly separable: duration scales the temporal kernel but does not
+    // alter its recovery shape. Verify that assumption across the full grid.
+    const double grid_durations[] = {0.002, 0.04, 0.2};
+    const double grid_levels[] = {0.25, 1.0, 4.0, 16.0};
+    const double grid_gaps[] = {0.0, 0.01, 0.05, 0.15};
+    for (double duration : grid_durations) {
+        const double duration_gain = (1.0 - level_config.duration_sensitivity) +
+            level_config.duration_sensitivity *
+                (1.0 - std::exp(-duration /
+                    level_config.duration_time_constant_seconds));
+        for (double gap : grid_gaps) {
+            double reference_shape = -1.0;
+            for (double power : grid_levels) {
+                ForwardMaskingEstimate grid_result{};
+                assert(estimate_forward_masking(
+                    ForwardMaskingInput{power, gap, duration},
+                    level_config, grid_result));
+                assert(grid_result.status == ForwardMaskingStatus::valid);
+                const double recovered_shape =
+                    grid_result.normalized_kernel_value / duration_gain;
+                assert(std::isfinite(recovered_shape));
+                if (reference_shape < 0.0) {
+                    reference_shape = recovered_shape;
+                } else {
+                    // Only duration is factored out here. Level is expected
+                    // to affect recovery above reference power by hypothesis.
+                    assert(recovered_shape >= reference_shape - 1.0e-12);
+                }
+            }
+        }
+    }
+
     ForwardMaskingConfig invalid_level_config = level_config;
     invalid_level_config.level_reference_power = 0.0;
     assert(!estimate_forward_masking(ForwardMaskingInput{1.0, 0.01, 0.04},

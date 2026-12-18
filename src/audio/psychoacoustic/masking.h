@@ -25,6 +25,16 @@ struct BarkMaskingResult {
     std::uint32_t valid_mask = 0;
 };
 
+// Builds a research candidate from the published Schroeder Bark-domain
+// spreading curve. Each nominal band is represented at its Bark center
+// (i + 0.5); separation is target_maskee minus source_masker. The dB curve is
+// converted to relative linear-power weights with 10^(dB/10).
+//
+// This is an equation-derived candidate, not an absolute hearing threshold,
+// acoustic calibration, or perceptually validated preset. It leaves the
+// absolute threshold and masker offset at zero. No allocation or I/O.
+bool make_schroeder_spreading_candidate(MaskingModelConfig& output) noexcept;
+
 // Computes a static, simultaneous-masking threshold estimate. The matrix is
 // directional: weights[target_maskee][source_masker]. The result is the
 // maximum of absolute_threshold_power and offset-adjusted summed excitation.

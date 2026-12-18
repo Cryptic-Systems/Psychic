@@ -55,5 +55,117 @@ void deterministic_and_fail_closed() {
     assert(peaq_excitation_pattern(g,e,b)==PeaqReferenceStatus::invalid_input);
     assert(b.values.empty());
 }
+
+double oracle_raw_power(const PeaqSpreadingGrid& g, std::size_t target,
+                        std::size_t masker, double energy) {
+    const double dz = g.bark_centres[target] - g.bark_centres[masker];
+    const double slope_db_per_bark = target <= masker
+        ? 27.0
+        : -24.0 - 230.0 / g.centre_frequencies_hz[masker]
+              + 2.0 * std::log10(energy);
+    const double response_db = slope_db_per_bark * dz;
+    return std::exp(response_db * std::log(10.0) / 10.0);
 }
-int main() { unit_area(); flat_unit_reference(); level_changes_upward_shape(); deterministic_and_fail_closed(); std::cout<<"PEAQ-style research reference tests passed\n"; }
+
+std::vector<double> independent_matrix_oracle(
+    const PeaqSpreadingGrid& g,
+    const std::vector<PeaqCalibratedEnergyInput>& energies) {
+    const std::size_t n = energies.size();
+    std::vector<double> result(n * n, 0.0);
+    for (std::size_t source = 0; source < n; ++source) {
+        double integral = 0.0;
+        for (std::size_t target = 0; target < n; ++target)
+            integral += oracle_raw_power(g, target, source,
+                                         energies[source].value) * g.bark_step;
+        for (std::size_t target = 0; target < n; ++target)
+            result[target * n + source] =
+                oracle_raw_power(g, target, source, energies[source].value) /
+                integral;
+    }
+    return result;
+}
+
+std::vector<double> independent_excitation_oracle(
+    const PeaqSpreadingGrid& g,
+    const std::vector<PeaqCalibratedEnergyInput>& energies) {
+    const std::size_t n = energies.size();
+    const auto spreading = independent_matrix_oracle(g, energies);
+    std::vector<PeaqCalibratedEnergyInput> unit(n);
+    for (auto& item : unit) item.value = 1.0;
+    const auto reference = independent_matrix_oracle(g, unit);
+    std::vector<double> result(n, 0.0);
+    constexpr double p = 0.4;
+    for (std::size_t target = 0; target < n; ++target) {
+        double numerator_sum = 0.0;
+        double reference_sum = 0.0;
+        for (std::size_t source = 0; source < n; ++source) {
+            const double term = energies[source].value *
+                                spreading[target * n + source];
+            numerator_sum += std::pow(term, p);
+            reference_sum += std::pow(reference[target * n + source], p);
+        }
+        result[target] = std::pow(numerator_sum / reference_sum, 1.0 / p);
+    }
+    return result;
+}
+
+void independent_oracle_cross_check() {
+    const auto g = grid_fixture();
+    const std::size_t n = g.bark_centres.size();
+    const double profiles[][3] = {
+        {0.001, 0.1, 1.0},
+        {0.03, 0.7, 8.0},
+        {0.2, 2.0, 30.0}
+    };
+    for (const auto& profile : profiles) {
+        std::vector<PeaqCalibratedEnergyInput> energies(n);
+        for (std::size_t i = 0; i < n; ++i)
+            energies[i].value = profile[i % 3] * (1.0 + 0.015 * i);
+
+        std::vector<double> actual_matrix;
+        assert(peaq_spreading_matrix(g, energies, actual_matrix) ==
+               PeaqReferenceStatus::valid);
+        const auto expected_matrix = independent_matrix_oracle(g, energies);
+        assert(actual_matrix.size() == expected_matrix.size());
+        for (std::size_t i = 0; i < actual_matrix.size(); ++i)
+            assert(std::abs(actual_matrix[i] - expected_matrix[i]) <=
+                   2e-13 * std::max(1.0, std::abs(expected_matrix[i])));
+
+        PeaqExcitationPattern actual;
+        assert(peaq_excitation_pattern(g, energies, actual) ==
+               PeaqReferenceStatus::valid);
+        const auto expected_excitation =
+            independent_excitation_oracle(g, energies);
+        for (std::size_t i = 0; i < n; ++i)
+            assert(std::abs(actual.values[i] - expected_excitation[i]) <=
+                   2e-12 * std::max(1.0, std::abs(expected_excitation[i])));
+    }
+}
+
+void numerical_edges_and_grid_rejection() {
+    auto g = grid_fixture();
+    const std::size_t n = g.bark_centres.size();
+    std::vector<PeaqCalibratedEnergyInput> energies(n);
+    for (auto& item : energies) item.value = 1.0;
+
+    energies[4].value = 1e-250;
+    std::vector<double> matrix;
+    assert(peaq_spreading_matrix(g, energies, matrix) ==
+           PeaqReferenceStatus::valid);
+    for (double value : matrix) assert(std::isfinite(value) && value >= 0.0);
+
+    energies[4].value = 1e250;
+    matrix.assign(1, 123.0);
+    assert(peaq_spreading_matrix(g, energies, matrix) ==
+           PeaqReferenceStatus::numerical_failure);
+    assert(matrix.empty());
+
+    energies[4].value = 1.0;
+    g.bark_centres[7] += 0.01;
+    assert(peaq_spreading_matrix(g, energies, matrix) ==
+           PeaqReferenceStatus::invalid_input);
+    assert(matrix.empty());
+}
+
+}
+int main() { unit_area(); flat_unit_reference(); level_changes_upward_shape(); deterministic_and_fail_closed(); independent_oracle_cross_check(); numerical_edges_and_grid_rejection(); std::cout<<"PEAQ-style research reference tests passed\n"; }

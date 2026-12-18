@@ -50,12 +50,21 @@ struct BarkGrid final {
     std::array<double, kMaxSpreadingBands> centre_frequencies_hz{};
 };
 
+enum class CalibrationEvidenceStatus : std::uint8_t {
+    absent,
+    valid,
+    stale,
+    incompatible,
+    unconfirmed
+};
+
 template <LevelDomain Domain>
 struct MaskerDescriptor final {
     std::size_t source_index = 0;
     TaggedLevel<Domain> level{};
     bool source_valid = false;
-    bool calibration_valid = false;
+    CalibrationEvidenceStatus calibration_status =
+        CalibrationEvidenceStatus::absent;
 };
 
 template <LevelDomain InputDomain, LevelDomain OutputDomain>
@@ -68,6 +77,7 @@ struct ModelContract final {
     double minimum_level = 0.0;
     double maximum_level = 0.0;
     bool requires_calibration = false;
+    std::uint64_t expected_calibration_profile_id = 0;
 };
 
 template <LevelDomain OutputDomain>
@@ -98,8 +108,11 @@ ContractStatus validate_single_masker_request(
     }
     if (!masker.source_valid) return ContractStatus::not_observable;
     if (model.requires_calibration &&
-        (!masker.calibration_valid ||
-         masker.level.calibration_profile_id == 0)) {
+        (masker.calibration_status != CalibrationEvidenceStatus::valid ||
+         masker.level.calibration_profile_id == 0 ||
+         model.expected_calibration_profile_id == 0 ||
+         masker.level.calibration_profile_id !=
+             model.expected_calibration_profile_id)) {
         return ContractStatus::invalid_calibration;
     }
     const double frequency = grid.centre_frequencies_hz[masker.source_index];

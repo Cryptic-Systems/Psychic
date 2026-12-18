@@ -164,3 +164,15 @@ No synthetic test can establish human detection thresholds. Future perceptual ca
 The independent offline implementation is in `tests/psychoacoustic_backward_masking.h/.cpp`. Its input interval is explicitly the non-negative time from probe offset to the later masker onset; negative intervals and simultaneous overlap are not accepted by this component and remain routed to the simultaneous-masking path. It evaluates a fixed-capacity mixture of up to four independently configured exponential terms over a caller-declared finite support. The coefficients and time constants are independent of the forward kernel, and no symmetry or shared decay parameter is imposed.
 
 The first tests cover zero-gap gain, monotonic decay over the configured interval, exact support-boundary inclusion, outside-support abstention, zero masker energy, malformed/non-finite parameters, deterministic repeatability, and independent parameter mutation. This establishes a bounded software candidate and timing contract only. It does not select a backward-masking time range or shape from listener data, imply a universal pre-masking duration, or predict audibility. The short support in the test is an illustrative sweep bound, not a calibrated perceptual limit.
+
+
+## Backward-masking multi-masker accumulation experiment
+
+The offline accumulator in `tests/psychoacoustic_backward_masking_accumulation.h/.cpp` compares two explicitly different candidate orders using a fixed capacity of eight masker contributions:
+
+1. Sum contributions in linear power, then apply a reference-normalized compressive power law.
+2. Apply the same compressive mapping to each contribution, then sum in linear power.
+
+The exponent is constrained to (0, 1], and exponent 1 is the linear identity for both orders. The reference power and all contributions must share the same caller-declared linear-power domain. The implementation never adds dB values. It uses log-domain evaluation for the compressive mapping and explicitly rejects overflow rather than clipping.
+
+The test builds several independent backward-masker contributions from the temporal kernel, excludes a masker outside the temporal support, and compares each accumulation order against a separately written scalar oracle. It also checks that the two orders differ for a selected nonlinear example, converge to linear addition at exponent one, remain permutation invariant, handle zero contributions, reject malformed inputs, and report overflow. This is a numerical implementation comparison only. It does not select the biologically correct order, establish cross-masker additivity, model frequency interactions, or calibrate the compression exponent. The next model-selection step requires measured or literature-matched data and should retain both candidates if evidence cannot distinguish them.

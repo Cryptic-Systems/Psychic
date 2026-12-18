@@ -748,3 +748,18 @@ else()
 endif()
 add_test(NAME psychoacoustic_backward_masking_tests
     COMMAND psychoacoustic_backward_masking_tests)
+
+# Offline backward-masking accumulation order comparison and oracle tests.
+add_executable(psychoacoustic_backward_masking_accumulation_tests
+    psychoacoustic_backward_masking.cpp
+    psychoacoustic_backward_masking_accumulation.cpp
+    psychoacoustic_backward_masking_accumulation_tests.cpp)
+target_include_directories(psychoacoustic_backward_masking_accumulation_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_backward_masking_accumulation_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_backward_masking_accumulation_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_backward_masking_accumulation_tests
+    COMMAND psychoacoustic_backward_masking_accumulation_tests)

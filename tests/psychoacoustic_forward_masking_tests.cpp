@@ -127,32 +127,41 @@ int main() {
 
     // Factorial duration x level x gap sweep. The current candidate is
     // explicitly separable: duration scales the temporal kernel but does not
-    // alter its recovery shape. Verify that assumption across the full grid.
+    // alter its recovery shape. Verify this across all three axes.
     const double grid_durations[] = {0.002, 0.04, 0.2};
     const double grid_levels[] = {0.25, 1.0, 4.0, 16.0};
     const double grid_gaps[] = {0.0, 0.01, 0.05, 0.15};
-    for (double duration : grid_durations) {
+    double duration_reference[4][4]{};
+    for (std::size_t duration_index = 0;
+         duration_index < sizeof(grid_durations) / sizeof(grid_durations[0]);
+         ++duration_index) {
+        const double duration = grid_durations[duration_index];
         const double duration_gain = (1.0 - level_config.duration_sensitivity) +
             level_config.duration_sensitivity *
                 (1.0 - std::exp(-duration /
                     level_config.duration_time_constant_seconds));
-        for (double gap : grid_gaps) {
-            double reference_shape = -1.0;
-            for (double power : grid_levels) {
+        for (std::size_t gap_index = 0;
+             gap_index < sizeof(grid_gaps) / sizeof(grid_gaps[0]); ++gap_index) {
+            double previous_level_shape = -1.0;
+            for (std::size_t level_index = 0;
+                 level_index < sizeof(grid_levels) / sizeof(grid_levels[0]);
+                 ++level_index) {
                 ForwardMaskingEstimate grid_result{};
                 assert(estimate_forward_masking(
-                    ForwardMaskingInput{power, gap, duration},
+                    ForwardMaskingInput{grid_levels[level_index],
+                                        grid_gaps[gap_index], duration},
                     level_config, grid_result));
                 assert(grid_result.status == ForwardMaskingStatus::valid);
                 const double recovered_shape =
                     grid_result.normalized_kernel_value / duration_gain;
                 assert(std::isfinite(recovered_shape));
-                if (reference_shape < 0.0) {
-                    reference_shape = recovered_shape;
+                assert(recovered_shape >= previous_level_shape - 1.0e-12);
+                previous_level_shape = recovered_shape;
+                if (duration_index == 0u) {
+                    duration_reference[level_index][gap_index] = recovered_shape;
                 } else {
-                    // Only duration is factored out here. Level is expected
-                    // to affect recovery above reference power by hypothesis.
-                    assert(recovered_shape >= reference_shape - 1.0e-12);
+                    assert(std::abs(recovered_shape -
+                        duration_reference[level_index][gap_index]) < 1.0e-12);
                 }
             }
         }

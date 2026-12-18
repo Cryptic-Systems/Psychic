@@ -1,12 +1,12 @@
 # Psychoacoustic Calibration Validation Matrix
 
-Status: test-design contract only. No SPL conversion, profile parser, device-state monitor, or runtime calibration API is implemented here.
+Status: validation contract. A pure host-side digital-level and explicit-profile conversion layer is implemented; profile parsing, device-state monitoring, runtime publication, and callback integration remain unimplemented.
 
 Branch: research/psychoacoustic-foundation
 
 ## 1. Purpose and acceptance boundary
 
-This matrix turns the acoustic calibration contract into independently testable requirements. It precedes implementation of any conversion from normalized Bark-band power to dB SPL.
+This matrix turns the acoustic calibration contract into independently testable requirements. The initial pure conversion/profile-validation subset is implemented and covered by psychoacoustic_calibration_tests; the remaining integration and metrology gates are still open.
 
 The system must fail closed for SPL-dependent calculations. If calibration is absent, invalid, stale, incompatible, outside measured frequency coverage, or too uncertain, the affected result is unavailable / not_observable. It must never silently substitute dBFS, a generic device offset, or a partially calibrated value.
 

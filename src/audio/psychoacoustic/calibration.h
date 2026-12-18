@@ -109,6 +109,11 @@ struct CalibratedBandLevel {
     CalibrationStatus status = CalibrationStatus::unavailable;
 };
 
+struct CalibratedDigitalBandLevel {
+    double dbfs_power = 0.0;
+    CalibrationStatus status = CalibrationStatus::unavailable;
+};
+
 // Derives a correction from an explicit reference pair. No device preset or
 // assumed acoustic level is introduced.
 bool derive_calibration_correction(double reference_spl_db,
@@ -127,7 +132,7 @@ CalibrationStatus validate_acoustic_calibration_profile(
 // Zero power is reported as unavailable rather than a fabricated SPL floor.
 // Inverse mapping for a supplied SPL value. The returned DigitalLevel::dbfs
 // field is a mean-square power dBFS value; no linear-power floor is applied.
-DigitalLevel spl_to_bark_band_power_dbfs(
+CalibratedDigitalBandLevel spl_to_bark_band_power_dbfs(
     double spl_db,
     std::size_t channel,
     std::size_t band,

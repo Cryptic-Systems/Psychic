@@ -150,10 +150,12 @@ void test_profile_and_conversion() {
         calibrate_bark_band_power_to_spl(0.01, 0, 3, profile, context);
     assert(left.status == CalibrationStatus::valid);
     assert(near(left.spl_db, 74.0));
-    const DigitalLevel inverse =
+    const CalibratedDigitalBandLevel inverse =
         spl_to_bark_band_power_dbfs(74.0, 0, 3, profile, context);
-    assert(inverse.status == DigitalLevelStatus::valid);
-    assert(near(inverse.dbfs, -20.0));
+    assert(inverse.status == CalibrationStatus::valid);
+    assert(near(inverse.dbfs_power, -20.0));
+    assert(spl_to_bark_band_power_dbfs(74.0, 0, 5, profile, context).status ==
+           CalibrationStatus::insufficient_frequency_coverage);
 
     // Channel and band corrections remain isolated.
     const CalibratedBandLevel right =

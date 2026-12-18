@@ -456,6 +456,16 @@ else()
 endif()
 add_test(NAME psychoacoustic_bark_tests COMMAND psychoacoustic_bark_tests)
 
+# Deterministic directional Bark masking threshold tests.
+add_executable(psychoacoustic_masking_tests psychoacoustic_masking_tests.cpp)
+target_include_directories(psychoacoustic_masking_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(psychoacoustic_masking_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_masking_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_masking_tests COMMAND psychoacoustic_masking_tests)
+
 # Independent O(N^2) DFT oracle and one-sided power/Parseval contract tests.
 # This remains test-only; it is not a production transform implementation.
 add_executable(psychoacoustic_spectrum_reference_tests psychoacoustic_spectrum_reference_tests.cpp)

@@ -25,7 +25,7 @@ Branch: `research/psychoacoustic-foundation`
 2. No profile serialization, parser, signature, storage, or schema migration exists.
 3. No physical calibration procedure or measured calibration preset is included. Test corrections are synthetic arithmetic fixtures only.
 4. No frequency interpolation is implemented. A band is either explicitly covered with its own supplied correction or unavailable.
-5. Uncertainty metadata is validated and compared against the profile's declared acceptance limit. It is not propagated through the conversion and is not combined using RSS or another assumed rule.
+5. Uncertainty metadata is validated and compared against an explicit consumer-supplied acceptance limit with matching uncertainty semantics. A standard uncertainty is not silently compared with an expanded or bounded uncertainty. It is not propagated through the conversion and is not combined using RSS or another assumed rule.
 6. No calibration uncertainty is attached to the returned SPL number yet; downstream use must not interpret the output as metrologically complete.
 7. The API does not activate the Bosi–Goldberg level-dependent spreading candidate or modify any audio signal.
 8. The API is a pure host-side operation and is not designed for audio-callback use.

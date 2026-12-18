@@ -121,5 +121,5 @@ No callback integration or production feature flag is added until the analyzer's
 1. Confirm supported sample rates and actual callback block-size range from engine/backend configuration.
 2. Select FFT implementation and verify its license, portability, allocation behaviour, and deterministic configuration.
 3. Benchmark candidate FFT/window/hop combinations against latency and low-frequency resolution requirements.
-4. Freeze the bin-to-band integration rule and normalization tests.
+4. ~~Freeze the bin-to-band integration rule and normalization tests.~~ Initial rule implemented: integrate one-sided mean-square bin power over half-width endpoint and full-width interior Voronoi cells, distributing by fractional overlap into nominal Bark bands. Preserve energy above Bark 24 in an explicit unmapped-power output. This assumes piecewise-constant power density within each FFT-bin cell; it is an integration convention, not a psychoacoustic truth claim. Validate against independent spectral oracles and add boundary-focused tests before relying on it.
 5. Choose and test a bounded SPSC/publication implementation; do not assume the existing ring's reset or atomics satisfy every target.

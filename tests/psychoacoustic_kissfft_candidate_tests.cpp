@@ -103,7 +103,7 @@ void run_size(std::size_t n) {
         input[i] = 0.5 * std::sin(2.0 * kPi * tone_bin * i / n);
     check_transform(plan, input, bins, n <= 256);
     assert(std::abs((bins[tone_bin].r * bins[tone_bin].r
-                   + bins[tone_bin].i * bins[tone_bin].i) / (n * n) - 0.125) < 1e-10);
+                   + bins[tone_bin].i * bins[tone_bin].i) / (n * n) - 0.0625) < 1e-10);
 
     for (std::size_t i = 0; i < n; ++i)
         input[i] = 0.4 * std::sin(2.0 * kPi * (tone_bin + 0.37) * i / n + 0.2);

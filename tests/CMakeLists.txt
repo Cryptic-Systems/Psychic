@@ -578,3 +578,20 @@ else()
 endif()
 add_test(NAME psychoacoustic_spreading_contract_tests
     COMMAND psychoacoustic_spreading_contract_tests)
+
+ 
+# Research-only fixed-memory PEAQ-style adapter. The adapter and its vector
+# oracle remain test-side and are deliberately not linked into dsp_engine.
+add_executable(psychoacoustic_peaq_bounded_adapter_tests
+    psychoacoustic_peaq_reference.cpp
+    psychoacoustic_peaq_bounded_adapter_tests.cpp)
+target_include_directories(psychoacoustic_peaq_bounded_adapter_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_peaq_bounded_adapter_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_peaq_bounded_adapter_tests PRIVATE
+        -fexceptions -fno-rtti -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_peaq_bounded_adapter_tests
+    COMMAND psychoacoustic_peaq_bounded_adapter_tests)

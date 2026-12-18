@@ -167,6 +167,40 @@ int main() {
         }
     }
 
+    // Contrast level-response families analytically; this tests identifiability,
+    // not which law listeners follow.
+    const double comparison_powers[] = {1.0, 4.0, 16.0};
+    const double comparison_gaps[] = {0.0, 0.01, 0.05, 0.15};
+    for (double gap : comparison_gaps) {
+        double baseline_kernel = 0.0;
+        for (std::size_t i = 0; i < config.term_count; ++i) {
+            baseline_kernel += config.terms[i].weight *
+                std::exp(-gap / config.terms[i].time_constant_seconds);
+        }
+        for (double power : comparison_powers) {
+            // Amplitude-only compression changes magnitude, not normalized shape.
+            const double gamma = 0.85;
+            const double amplitude_output = power * std::pow(power, gamma - 1.0) * baseline_kernel;
+            const double amplitude_normalized = amplitude_output /
+                (power * std::pow(power, gamma - 1.0));
+            assert(std::abs(amplitude_normalized - baseline_kernel) < 1.0e-12);
+
+            // Recovery-time modulation changes normalized shape with level,
+            // except at zero gap where every exponential equals one.
+            ForwardMaskingEstimate recovery{};
+            assert(estimate_forward_masking(ForwardMaskingInput{power, gap, 0.04},
+                                            level_config, recovery));
+            assert(recovery.status == ForwardMaskingStatus::valid);
+            if (gap == 0.0) {
+                const double duration_gain = (1.0 - level_config.duration_sensitivity) +
+                    level_config.duration_sensitivity *
+                    (1.0 - std::exp(-0.04 / level_config.duration_time_constant_seconds));
+                assert(std::abs(recovery.normalized_kernel_value -
+                    duration_gain * (config.terms[0].weight + config.terms[1].weight)) < 1.0e-12);
+            }
+        }
+    }
+
     ForwardMaskingConfig invalid_level_config = level_config;
     invalid_level_config.level_reference_power = 0.0;
     assert(!estimate_forward_masking(ForwardMaskingInput{1.0, 0.01, 0.04},

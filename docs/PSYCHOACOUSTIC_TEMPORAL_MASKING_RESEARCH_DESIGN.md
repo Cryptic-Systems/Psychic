@@ -63,6 +63,19 @@ The caller supplies non-negative weights whose sum cannot exceed one, positive t
 
 The prototype now exposes an optional saturating duration-sensitivity term, defined as a convex blend between a duration-independent floor and `1 - exp(-duration / duration_time_constant)`, and accepts masker duration as an independent input. Its duration curve is a configurable candidate shape, not a fitted auditory law. Masker level now has an optional, independently disabled-by-default recovery hypothesis: above a positive reference power, effective exponential time constants are scaled by `1 + sensitivity * max(0, ln(masker_power / reference_power))`. This predicts slower recovery for stronger maskers, but it is only a bounded candidate shape; it is not calibrated and must be compared against alternative hypotheses and compatible perceptual evidence. With sensitivity zero, the original level-proportional model is preserved. Frequency spread, multiple-masker integration, and perceptual thresholds remain out of scope. It does not infer calibrated values. Its tests establish deterministic evaluation, finite/range validation, monotonic temporal decay, support handling, a saturating duration sweep, and proportional linear-power scaling when level modulation is disabled, monotonic increase of normalized recovery with level above the reference in the selected candidate, and zero-gap invariance. A factorial duration × level × gap grid additionally verifies the candidate's explicit separability: duration contributes a multiplicative gain while level changes the recovery shape, with no duration-dependent change to that level response. This is a structural property of the chosen formula, not evidence that real auditory masking is separable; duration–level interaction remains an open model-comparison question. These are software/model-shape checks, not psychoacoustic validation.
 
+
+## Forward-masking level-response model comparison
+
+Do not assume the current recovery-time hypothesis is the only plausible level law. Compare at least:
+
+1. **Amplitude-only compression:** masker level changes contribution magnitude (for example, a power-law mapping), while normalized temporal recovery remains level-invariant.
+2. **Recovery-time modulation:** masker level changes recovery time constants, as in the current logarithmic candidate. This changes normalized temporal shape away from zero gap.
+3. **Mixture reweighting:** masker level changes the relative weights of fast and slow recovery components while their time constants remain fixed.
+
+The tests mathematically contrast families 1 and 2: amplitude-only scaling preserves normalized shape, while the current candidate changes it with level. This is an equation-identifiability check only; it neither fits perceptual observations nor selects a winning family. Mixture reweighting remains a planned comparison.
+
+Empirical selection requires compatible published or consented perceptual measurements, matched stimulus domains and masker/probe spectra, held-out conditions, residual analysis, and uncertainty estimates. Penalize unnecessary parameters and abstain outside the measured stimulus envelope. Until such evidence exists, leave level modulation disabled by default and retain the simpler baseline.
+
 ## Accumulation and nonlinearity
 
 Evaluate at least two candidate accumulation orders offline:

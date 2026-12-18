@@ -778,3 +778,17 @@ else()
 endif()
 add_test(NAME psychoacoustic_forward_masking_accumulation_tests
     COMMAND psychoacoustic_forward_masking_accumulation_tests)
+
+# Half-open interval routing for forward/backward/simultaneous masking.
+add_executable(psychoacoustic_temporal_routing_tests
+    psychoacoustic_temporal_routing.cpp
+    psychoacoustic_temporal_routing_tests.cpp)
+target_include_directories(psychoacoustic_temporal_routing_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_temporal_routing_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_temporal_routing_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_temporal_routing_tests
+    COMMAND psychoacoustic_temporal_routing_tests)

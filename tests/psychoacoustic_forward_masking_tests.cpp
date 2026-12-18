@@ -344,6 +344,60 @@ int main() {
     assert(std::abs(recovery_tail_ratio_high -
                     mixture_tail_ratio_high) > 0.02);
 
+    // Identifiability boundary: when level sensitivity is disabled, the
+    // recovery-time family collapses to the same normalized signature as
+    // amplitude-only compression. This is exact structural ambiguity.
+    ForwardMaskingConfig no_level_recovery = level_config;
+    no_level_recovery.level_recovery_sensitivity = 0.0;
+    std::array<double, 3> no_recovery_level_signature{};
+    for (std::size_t i = 0; i < 3u; ++i) {
+        ForwardMaskingEstimate estimate{};
+        assert(estimate_forward_masking(
+            ForwardMaskingInput{16.0, signature_gaps[i], 0.04},
+            no_level_recovery, estimate));
+        assert(estimate.status == ForwardMaskingStatus::valid);
+        no_recovery_level_signature[i] =
+            estimate.normalized_kernel_value / duration_gain_for_signature;
+    }
+    assert(signature_distance(no_recovery_level_signature,
+                              amplitude_signature_high) < 1.0e-12);
+
+    // The mixture family has the same ambiguity when its slow-component
+    // weight does not change with level: its normalized signature is fixed.
+    const double constant_mixture_slow_weight = 0.40;
+    const double constant_mixture_fast_weight =
+        mixture_total_weight - constant_mixture_slow_weight;
+    std::array<double, 3> constant_mixture_low{}, constant_mixture_high{};
+    for (std::size_t i = 0; i < 3u; ++i) {
+        const double kernel =
+            constant_mixture_fast_weight *
+                std::exp(-signature_gaps[i] / mixture_fast_tau) +
+            constant_mixture_slow_weight *
+                std::exp(-signature_gaps[i] / mixture_slow_tau);
+        constant_mixture_low[i] = kernel / mixture_total_weight;
+        constant_mixture_high[i] = kernel / mixture_total_weight;
+    }
+    assert(signature_distance(constant_mixture_low,
+                              constant_mixture_high) < 1.0e-12);
+
+    // Weak level sensitivity can fall below a declared numerical comparison
+    // tolerance. This tolerance is a software diagnostic, not a listener/noise
+    // threshold; real distinguishability needs measured uncertainty.
+    ForwardMaskingConfig weak_level_recovery = level_config;
+    weak_level_recovery.level_recovery_sensitivity = 0.001;
+    std::array<double, 3> weak_recovery_signature{};
+    for (std::size_t i = 0; i < 3u; ++i) {
+        ForwardMaskingEstimate estimate{};
+        assert(estimate_forward_masking(
+            ForwardMaskingInput{16.0, signature_gaps[i], 0.04},
+            weak_level_recovery, estimate));
+        assert(estimate.status == ForwardMaskingStatus::valid);
+        weak_recovery_signature[i] =
+            estimate.normalized_kernel_value / duration_gain_for_signature;
+    }
+    assert(signature_distance(weak_recovery_signature,
+                              amplitude_signature_high) < 0.01);
+
     ForwardMaskingConfig invalid_level_config = level_config;
     invalid_level_config.level_reference_power = 0.0;
     assert(!estimate_forward_masking(ForwardMaskingInput{1.0, 0.01, 0.04},

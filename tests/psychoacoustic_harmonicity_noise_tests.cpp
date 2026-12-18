@@ -58,7 +58,7 @@ std::vector<double> make_noisy_signal(std::size_t size, double snr_db) {
         double noise = 0.0;
         for (unsigned int i = 0; i < 12u; ++i)
             noise += uniform_signed(state);
-        noise /= std::sqrt(12.0);
+        noise /= 2.0; // Sum of 12 U[-1,1] values has standard deviation 2.
         sample += noise * noise_rms;
     }
     return samples;

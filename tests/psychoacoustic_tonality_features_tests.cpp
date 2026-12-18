@@ -50,7 +50,7 @@ int main() {
     TonalityFeatureFrame result{};
     TonalityFeatureConfig config{};
     assert(extract_bark_tonality_features(view, map, config, result));
-    const auto& flat_feature = result.bands[band];
+    const auto flat_feature = result.bands[band];
     assert(flat_feature.status == TonalityFeatureStatus::valid);
     assert(near(flat_feature.partial_spectral_flatness, 1.0));
     assert(near(flat_feature.peak_prominence_db, 0.0));
@@ -91,7 +91,8 @@ int main() {
 
     // Too few bins abstains instead of manufacturing a descriptor.
     config.minimum_bins = 10000u;
-    assert(!extract_bark_tonality_features(view, map, config, result));
+    assert(extract_bark_tonality_features(view, map, config, result));
+    assert(result.bands[band].status == TonalityFeatureStatus::insufficient_bins);
     config.minimum_bins = 4u;
 
     // Invalid PSD fails closed and resets the entire output.

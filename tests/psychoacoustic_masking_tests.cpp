@@ -355,6 +355,21 @@ int main() {
     assert(near(result.masking_threshold_power[3], 5.0));
     assert(near(result.masking_threshold_power[4], 80.0));
 
+    // Per-source adjustments are dB power gains applied before summation.
+    MaskingModelConfig source_adjusted{};
+    source_adjusted.spreading_weights[3 * kBarkBandCount + 2] = 0.25;
+    source_adjusted.spreading_weights[4 * kBarkBandCount + 2] = 1.0;
+    source_adjusted.spreading_weights[4 * kBarkBandCount + 3] = 2.0;
+    source_adjusted.masker_strength_db[2] = 3.0;
+    source_adjusted.masker_strength_db[3] = -6.0;
+    BarkMaskingResult adjusted_result{};
+    assert(compute_bark_masking_threshold(input, source_adjusted, adjusted_result));
+    assert(near(adjusted_result.excitation_power[3], 2.0 * 0.25 * std::pow(10.0, 3.0 / 10.0)));
+    const double expected_adjusted_target4 = 2.0 * std::pow(10.0, 3.0 / 10.0) +
+        3.0 * 2.0 * std::pow(10.0, -6.0 / 10.0);
+    assert(near(adjusted_result.excitation_power[4], expected_adjusted_target4));
+    assert(near(adjusted_result.masking_threshold_power[4], expected_adjusted_target4));
+
     // Absolute threshold dominates when no masker contributes.
     MaskingModelConfig absolute_only{};
     absolute_only.absolute_threshold_power[3] = 0.75;
@@ -391,6 +406,12 @@ int main() {
     config.spreading_weights[0] = 0.0;
     config.masker_offset_db = std::numeric_limits<double>::infinity();
     assert(!compute_bark_masking_threshold(input, config, result));
+    config.masker_offset_db = 0.0;
+    config.masker_strength_db[7] = std::numeric_limits<double>::quiet_NaN();
+    assert(!compute_bark_masking_threshold(input, config, result));
+    config.masker_strength_db[7] = 4000.0;
+    assert(!compute_bark_masking_threshold(input, config, result));
+    config.masker_strength_db[7] = 0.0;
 
     config.masker_offset_db = 0.0;
     input.power[2] = -1.0;

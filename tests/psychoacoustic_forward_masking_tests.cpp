@@ -404,6 +404,111 @@ int main() {
                                      invalid_level_config, invalid));
     assert(invalid.status == ForwardMaskingStatus::invalid_input);
 
+
+    // Finite-window parameter fitting: allow a two-component mixture model to
+    // optimize its own fast/slow time constants and level-dependent weights
+    // against synthetic recovery-time data. Fit only the training grid; delay
+    // and level holdouts are evaluated afterward.
+    const double fit_training_levels[] = {1.0, 4.0, 16.0};
+    const double fit_training_gaps[] = {0.005, 0.02, 0.06, 0.12};
+    const double fit_holdout_levels[] = {2.0, 8.0};
+    const double fit_holdout_gaps[] = {0.035, 0.09};
+    auto recovery_target = [](double power, double gap) {
+        const double scale = 1.0 + 0.25 * std::max(0.0, std::log(power));
+        return 0.6 * std::exp(-gap / (0.02 * scale)) +
+               0.3 * std::exp(-gap / (0.08 * scale));
+    };
+    auto fitted_mixture = [](double power, double gap,
+                             double fast_tau, double slow_tau,
+                             double slow_weight_at_reference,
+                             double slow_weight_at_high_level) {
+        const double level_coordinate = std::max(0.0, std::min(1.0,
+            std::log2(power) / 4.0));
+        const double slow_weight = slow_weight_at_reference +
+            level_coordinate * (slow_weight_at_high_level -
+                                slow_weight_at_reference);
+        const double fast_weight = 0.9 - slow_weight;
+        return fast_weight * std::exp(-gap / fast_tau) +
+               slow_weight * std::exp(-gap / slow_tau);
+    };
+
+    double best_fit_error = std::numeric_limits<double>::infinity();
+    double best_fast_tau = 0.0;
+    double best_slow_tau = 0.0;
+    double best_slow_weight_low = 0.0;
+    double best_slow_weight_high = 0.0;
+    for (std::size_t fast_index = 0; fast_index < 22u; ++fast_index) {
+        const double fast_tau = 0.008 + 0.002 * fast_index;
+        for (std::size_t slow_index = 0; slow_index < 31u; ++slow_index) {
+            const double slow_tau = 0.05 + 0.005 * slow_index;
+            if (slow_tau <= fast_tau) {
+                continue;
+            }
+            for (std::size_t low_weight_index = 0;
+                 low_weight_index < 11u; ++low_weight_index) {
+                const double low_weight = 0.1 + 0.05 * low_weight_index;
+                for (std::size_t high_weight_index = 0;
+                     high_weight_index < 15u; ++high_weight_index) {
+                    const double high_weight = 0.1 + 0.05 * high_weight_index;
+                    if (high_weight < low_weight) {
+                        continue;
+                    }
+                    double squared_error = 0.0;
+                    std::size_t observations = 0u;
+                    for (double power : fit_training_levels) {
+                        for (double gap : fit_training_gaps) {
+                            const double prediction = fitted_mixture(
+                                power, gap, fast_tau, slow_tau,
+                                low_weight, high_weight);
+                            const double difference =
+                                prediction - recovery_target(power, gap);
+                            squared_error += difference * difference;
+                            ++observations;
+                        }
+                    }
+                    const double mean_squared_error =
+                        squared_error / static_cast<double>(observations);
+                    if (mean_squared_error < best_fit_error) {
+                        best_fit_error = mean_squared_error;
+                        best_fast_tau = fast_tau;
+                        best_slow_tau = slow_tau;
+                        best_slow_weight_low = low_weight;
+                        best_slow_weight_high = high_weight;
+                    }
+                }
+            }
+        }
+    }
+    assert(std::isfinite(best_fit_error));
+    assert(best_slow_tau > best_fast_tau);
+    assert(best_slow_weight_high >= best_slow_weight_low);
+    assert(std::sqrt(best_fit_error) < 0.01);
+
+    double holdout_squared_error = 0.0;
+    double holdout_maximum_error = 0.0;
+    std::size_t holdout_observations = 0u;
+    for (double power : fit_holdout_levels) {
+        for (double gap : fit_holdout_gaps) {
+            const double prediction = fitted_mixture(
+                power, gap, best_fast_tau, best_slow_tau,
+                best_slow_weight_low, best_slow_weight_high);
+            const double difference =
+                prediction - recovery_target(power, gap);
+            holdout_squared_error += difference * difference;
+            holdout_maximum_error = std::max(
+                holdout_maximum_error, std::abs(difference));
+            ++holdout_observations;
+        }
+    }
+    const double holdout_rmse = std::sqrt(
+        holdout_squared_error / static_cast<double>(holdout_observations));
+    assert(holdout_rmse < 0.01);
+    assert(holdout_maximum_error < 0.01);
+    std::printf("Mixture fit to recovery-time synthetic target: "
+                "train RMSE=%.6f, held-out RMSE=%.6f, max held-out=%.6f\\n",
+                std::sqrt(best_fit_error), holdout_rmse,
+                holdout_maximum_error);
+
     std::puts("Forward masking kernel tests passed.");
     return 0;
 }

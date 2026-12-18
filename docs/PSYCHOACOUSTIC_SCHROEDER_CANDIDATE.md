@@ -29,3 +29,11 @@ No absolute threshold is populated because the current analyzer's normalized dig
 ## Independent direct-equation verification
 
 The masking test also evaluates the Schroeder equation directly for each target/masker pair in a test-only reference helper. It does not read the generated matrix. The reference is compared against matrix-based excitation for single-masker, sparse, dense deterministic, and partially valid synthetic spectra. Invalid-band storage is deliberately populated to verify that validity bits, rather than stale array contents, govern the sum. Because this comparison uses the same documented Bark-center sampling convention, it verifies implementation consistency and matrix orientation; it does not measure finite-band discretization error or perceptual accuracy.
+
+## Finite-band integrated candidate
+
+A second builder, `make_schroeder_spreading_band_integrated_candidate`, averages the linear-power Schroeder response over both the unit-width target maskee Bark interval and the unit-width source masker Bark interval. It assumes uniform distribution within each band and uses fixed 8-point Gauss-Legendre quadrature in each dimension. The matrix retains the existing row-major [target][source] orientation. It does not modify the original point-sampled builder.
+
+The test suite independently checks all 576 entries against a 64-by-64 composite midpoint integration oracle. This different numerical method provides a discretization cross-check; its finite grid has its own approximation error, so the test uses a stated tolerance. Selected entries also have fixed regression values. The diagonal is lower than the centre-sampled value because the average includes nonzero Bark separations within the two finite intervals.
+
+This construction is an explicit uniform-within-band averaging convention, not evidence that real masker energy is uniformly distributed in Bark. It does not handle partial Nyquist bands, level/tonality adaptation, absolute hearing threshold, or perceptual calibration. Keep it diagnostic/shadow-only.

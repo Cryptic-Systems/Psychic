@@ -1,0 +1,73 @@
+# Level-Dependent Spreading Research — Candidate Evaluation
+
+Status: literature review and design gate only. No level-dependent preset or implementation is approved.
+
+## Objective
+
+Evaluate whether a source masker should use a spreading profile that changes with masker level, rather than the current level-independent Schroeder curve. This work must remain outside the audio callback. No coefficients are inferred from normalized PCM power alone, and no candidate is treated as perceptual truth merely because its equation can be reproduced.
+
+## Candidate A — two-slope Bark-domain spreading
+
+Bosi and Goldberg, *Introduction to Digital Audio Coding and Standards*, chapter 7, describe a first-approximation triangular spreading function derived from narrow-band-noise masking data:
+
+\[
+10\log_{10} F(\Delta z,L_M)
+=
+\left[-27+0.37\max(L_M-40,0)\,\theta(\Delta z)\right]|\Delta z|
+\]
+
+where \(\Delta z=z_{maskee}-z_{masker}\), \(L_M\) is masker sound-pressure level in dB SPL, and \(\theta\) is zero for negative \(\Delta z\) and one for positive \(\Delta z\). In this convention, positive separation means the maskee is above the masker in frequency. The high-frequency-side slope therefore becomes shallower as masker SPL increases, while the opposite side retains the -27 dB/Bark slope in this approximation.
+
+Source: Marina Bosi and Richard E. Goldberg, *Introduction to Digital Audio Coding and Standards*, chapter 7, “Psychoacoustic Models for Audio Coding,” especially the section describing the two-slope spreading function and its level dependence. A searchable source excerpt is available at https://www.pce-fet.com/common/library/books/34/1314_%5BMarina_Bosi%2C__Richard_E._Goldberg__%28auth.%29%5D_Intro%28b-ok.org%29.pdf#page=200. The equation is presented there as a first approximation, not a complete auditory model.
+
+### Important constraints
+
+- The equation requires masker level in dB SPL. Current Psychic Bark powers are normalized digital mean-square values; they cannot be substituted for SPL.
+- A device-specific electroacoustic calibration is required before deriving \(L_M\) from digital samples. Without it, this candidate must abstain from level-dependent evaluation.
+- The step-function convention at exactly zero separation must be explicitly defined in code and tests; the same-band case should be handled as the centre/peak convention rather than accidentally assigned a side slope.
+- The published triangular approximation is based on narrow-band-noise masking observations. It must not be assumed valid for tonal maskers, arbitrary music, transient maskers, or all listening conditions.
+- The equation specifies a dB spreading contribution. Conversion to the current linear-power accumulation model requires a carefully documented reference and normalization. Do not silently exponentiate and call the result a calibrated energy transfer matrix.
+
+## Candidate B — frequency- and level-dependent triangular spreading
+
+The NTIA WASPAA 1995 paper examines multiple spreading functions, including a frequency- and level-dependent triangular model. Its reported form for a masker at frequency \(f\), level \(L\), and Bark displacement \(\Delta\) is:
+
+\[
+E_i(b+\Delta)=
+\begin{cases}
+L+25\Delta, & \Delta\leq 0,\\
+L-(24-0.2L+230/f)\Delta, & \Delta\geq 0.
+\end{cases}
+\]
+
+The source describes \(L\) as masker level in dB SPL and \(f\) as masker frequency in Hz. The formula is asymmetric and its high-frequency slope depends on both level and masker frequency. The same paper discusses tonal/noise analysis and alternative spreading functions; that context matters when comparing it with a simple per-band gain.
+
+Source: “waspaa95.PDF,” NTIA publication, *Proceedings of the 1995 IEEE Workshop on Applications of Signal Processing to Audio and Acoustics*, available at https://its.ntia.gov/publications/download/waspaa95.pdf.
+
+This candidate is not selected. Its frequency dependence and assumptions must be checked against the original paper's full definitions, units, and normalization before any implementation.
+
+## Why the existing per-masker adjustment is not yet a level-dependent model
+
+The new `masker_strength_db[24]` field is only an explicit input hook. It scales the source contribution before summation. It does not change the shape of the spreading curve with Bark separation. A true level-dependent spreading model changes the contribution as a function of both source masker level and target-minus-source Bark separation.
+
+Therefore:
+- Do not populate `masker_strength_db` from a guessed function of normalized digital power.
+- Do not describe the adjustment vector as a level-dependent spreading model.
+- Preserve both Schroeder candidates as fixed, level-independent baselines.
+- A future implementation should calculate or select a per-masker profile on the analysis worker, with bounded work and no callback allocation or synchronization.
+
+## Required gates before implementation
+
+1. Obtain and record the complete primary-source equation, definitions, experimental masker class, frequency range, level range, and listening conditions.
+2. Resolve SPL calibration. If unavailable, mark level-dependent output unavailable; do not substitute dBFS.
+3. Decide whether the API needs a per-masker level plus a spreading function, a per-masker 24-element row, or a compact parameterization. The representation must preserve the equation's asymmetry and frequency dependence where required.
+4. Define the exact zero-separation convention, finite-band integration method, dB-to-linear conversion, and normalization.
+5. Write a slow independent reference that evaluates the source equation directly, not through the production helper.
+6. Test monotonicity and expected broadening/narrowing over the source's valid SPL domain, plus edge cases and invalid calibration.
+7. Compare candidate A, candidate B, and fixed Schroeder on synthetic narrow-band-noise profiles. These are equation-behaviour tests, not perceptual validation.
+8. Keep tonal/noise classification separate and uncertain until an independently validated estimator exists.
+9. Keep the feature diagnostic/shadow-only. No production EQ, gain, headroom, or masking decisions may depend on it.
+
+## Current decision
+
+Proceed with source verification and API design only. Do not implement either level-dependent equation yet. The missing acoustic SPL calibration is a hard blocker for feeding actual Psychic digital signals into these equations with meaningful level values. We can still build the independent mathematical reference and verify equation properties using explicitly labelled hypothetical SPL inputs, but those tests must not be presented as listening-system calibration or perceptual validation.

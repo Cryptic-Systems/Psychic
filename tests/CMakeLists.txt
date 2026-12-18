@@ -563,3 +563,18 @@ else()
     target_compile_options(psychoacoustic_peaq_reference_tests PRIVATE -fexceptions -fno-rtti -fno-fast-math)
 endif()
 add_test(NAME psychoacoustic_peaq_reference_tests COMMAND psychoacoustic_peaq_reference_tests)
+
+
+# Research-only, fixed-capacity spreading contract: tagged level domains,
+# model/Bark identity validation, and fail-closed calibration checks.
+add_executable(psychoacoustic_spreading_contract_tests
+    psychoacoustic_spreading_contract_tests.cpp)
+target_include_directories(psychoacoustic_spreading_contract_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_spreading_contract_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_spreading_contract_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_spreading_contract_tests
+    COMMAND psychoacoustic_spreading_contract_tests)

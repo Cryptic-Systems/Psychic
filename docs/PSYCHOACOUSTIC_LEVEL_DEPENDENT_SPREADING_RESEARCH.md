@@ -18,7 +18,7 @@ Bosi and Goldberg, *Introduction to Digital Audio Coding and Standards*, chapter
 
 where \(\Delta z=z_{maskee}-z_{masker}\), \(L_M\) is masker sound-pressure level in dB SPL, and \(\theta\) is zero for negative \(\Delta z\) and one for positive \(\Delta z\). In this convention, positive separation means the maskee is above the masker in frequency. The high-frequency-side slope therefore becomes shallower as masker SPL increases, while the opposite side retains the -27 dB/Bark slope in this approximation.
 
-Source: Marina Bosi and Richard E. Goldberg, *Introduction to Digital Audio Coding and Standards*, chapter 7, “Psychoacoustic Models for Audio Coding,” especially the section describing the two-slope spreading function and its level dependence. A searchable source excerpt is available at https://www.pce-fet.com/common/library/books/34/1314_%5BMarina_Bosi%2C__Richard_E._Goldberg__%28auth.%29%5D_Intro%28b-ok.org%29.pdf#page=200. The equation is presented there as a first approximation, not a complete auditory model.
+Source attribution: Marina Bosi and Richard E. Goldberg, *Introduction to Digital Audio Coding and Standards* (Springer, 2003), chapter 7, “Psychoacoustic Models for Audio Coding.” The publisher record confirms the book, authors, and edition metadata: https://link.springer.com/book/10.1007/978-1-4615-0327-9. A separate technical thesis reproduces this two-slope parameterization and explicitly identifies masker level in dB SPL: https://repository.gatech.edu/server/api/core/bitstreams/938ab386-490b-488c-a44d-fb651696853e/content#page=23. The publisher preview is access-restricted, so the equation should be treated as a literature-derived candidate pending direct page-level verification against an authorized copy. It is presented as a first approximation, not a complete auditory model.
 
 ### Important constraints
 
@@ -68,6 +68,14 @@ Therefore:
 8. Keep tonal/noise classification separate and uncertain until an independently validated estimator exists.
 9. Keep the feature diagnostic/shadow-only. No production EQ, gain, headroom, or masking decisions may depend on it.
 
+## Independent mathematical reference (test-only)
+
+`tests/psychoacoustic_level_dependent_reference_tests.cpp` now contains a deliberately isolated direct implementation of Candidate A's published equation. It has no dependency on production masking code and accepts only explicitly hypothetical dB SPL values. CMake registers it as `psychoacoustic_level_dependent_reference_tests`.
+
+The checks cover fixed downward-side slope, the 40 dB SPL breakpoint, the level-dependent upward-side slope, zero-separation peak convention, linear-in-Bark dB behavior for fixed level, and the dB-to-linear-power ratio conversion. Checkpoints at hypothetical masker levels 20, 40, 60, 80, and 100 dB SPL verify the equation's directional behavior. These are algebraic regression checks only; they do not establish the source model's full experimental validity range, acoustic calibration, perceptual accuracy, or applicability to Psychic audio.
+
+No production API, runtime coefficient generation, SPL estimator, preset, or audio-path behavior has been added.
+
 ## Current decision
 
-Proceed with source verification and API design only. Do not implement either level-dependent equation yet. The missing acoustic SPL calibration is a hard blocker for feeding actual Psychic digital signals into these equations with meaningful level values. We can still build the independent mathematical reference and verify equation properties using explicitly labelled hypothetical SPL inputs, but those tests must not be presented as listening-system calibration or perceptual validation.
+Continue source verification and mathematical/API design only. Do not implement either level-dependent equation in the live masking engine. The missing acoustic SPL calibration is a hard blocker for feeding actual Psychic digital signals into these equations with meaningful level values. The independent oracle may be extended with additional equation checks using explicitly labelled hypothetical SPL inputs, but those tests must not be presented as listening-system calibration or perceptual validation.

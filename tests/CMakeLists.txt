@@ -682,3 +682,22 @@ else()
 endif()
 add_test(NAME psychoacoustic_harmonicity_noise_tests
     COMMAND psychoacoustic_harmonicity_noise_tests)
+
+
+# Stiff-string-inspired inharmonicity sweep for harmonic-comb estimator.
+# Actual time-domain synthesis and test-side FFT; no production linkage.
+add_executable(psychoacoustic_harmonicity_inharmonicity_tests
+    psychoacoustic_harmonicity.cpp
+    psychoacoustic_harmonicity_inharmonicity_tests.cpp)
+target_include_directories(psychoacoustic_harmonicity_inharmonicity_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/kissfft)
+target_link_libraries(psychoacoustic_harmonicity_inharmonicity_tests PRIVATE
+    psychoacoustic_kissfft_candidate)
+if(MSVC)
+    target_compile_options(psychoacoustic_harmonicity_inharmonicity_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_harmonicity_inharmonicity_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_harmonicity_inharmonicity_tests
+    COMMAND psychoacoustic_harmonicity_inharmonicity_tests)

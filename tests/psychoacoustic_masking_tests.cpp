@@ -55,8 +55,56 @@ void verify_schroeder_against_direct_reference(
     }
 }
 
+// Independent finite-band oracle: composite midpoint integration, deliberately
+// different from the production builder's Gauss-Legendre quadrature.
+double midpoint_band_average(std::size_t target, std::size_t masker) {
+    constexpr std::size_t subdivisions = 64;
+    double sum = 0.0;
+    for (std::size_t ti = 0; ti < subdivisions; ++ti) {
+        const double target_bark = static_cast<double>(target) +
+            (static_cast<double>(ti) + 0.5) / static_cast<double>(subdivisions);
+        for (std::size_t si = 0; si < subdivisions; ++si) {
+            const double masker_bark = static_cast<double>(masker) +
+                (static_cast<double>(si) + 0.5) / static_cast<double>(subdivisions);
+            const double shifted = (target_bark - masker_bark) + 0.474;
+            const double curve_db = 15.81 + 7.5 * shifted -
+                17.5 * std::sqrt(1.0 + shifted * shifted);
+            sum += std::pow(10.0, curve_db / 10.0);
+        }
+    }
+    return sum / static_cast<double>(subdivisions * subdivisions);
+}
+
+void verify_band_integrated_candidate() {
+    MaskingModelConfig integrated{};
+    assert(make_schroeder_spreading_band_integrated_candidate(integrated));
+    MaskingModelConfig repeated{};
+    assert(make_schroeder_spreading_band_integrated_candidate(repeated));
+    for (std::size_t target = 0; target < kBarkBandCount; ++target) {
+        for (std::size_t masker = 0; masker < kBarkBandCount; ++masker) {
+            const std::size_t index = target * kBarkBandCount + masker;
+            const double value = integrated.spreading_weights[index];
+            assert(std::isfinite(value) && value >= 0.0);
+            assert(near(value, repeated.spreading_weights[index]));
+            assert(near(value, midpoint_band_average(target, masker), 4e-5));
+        }
+    }
+    for (double threshold : integrated.absolute_threshold_power) assert(threshold == 0.0);
+    assert(integrated.masker_offset_db == 0.0);
+
+    // Finite-band averaging lowers the diagonal relative to centre sampling,
+    // and preserves the curve's directional asymmetry.
+    assert(near(integrated.spreading_weights[5 * kBarkBandCount + 5],
+                0.8134737442356921, 1e-12));
+    const double positive = integrated.spreading_weights[6 * kBarkBandCount + 5];
+    const double negative = integrated.spreading_weights[5 * kBarkBandCount + 6];
+    assert(positive > negative);
+    assert(near(positive, 0.4166221926192776, 1e-12));
+    assert(near(negative, 0.2635618647797052, 1e-12));
+}
+
 int main() {
-    // Literature-derived Schroeder candidate: deterministic, directional,
+    verify_band_integrated_candidate();\n\n    // Literature-derived Schroeder candidate: deterministic, directional,
     // relative-power only, with no absolute threshold or tonality offset.
     MaskingModelConfig schroeder{};
     assert(make_schroeder_spreading_candidate(schroeder));

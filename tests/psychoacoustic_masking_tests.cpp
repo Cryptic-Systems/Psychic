@@ -14,6 +14,48 @@ bool near(double a, double b, double tolerance = 1e-12) {
 }
 
 int main() {
+    // Literature-derived Schroeder candidate: deterministic, directional,
+    // relative-power only, with no absolute threshold or tonality offset.
+    MaskingModelConfig schroeder{};
+    assert(make_schroeder_spreading_candidate(schroeder));
+    MaskingModelConfig schroeder_again{};
+    assert(make_schroeder_spreading_candidate(schroeder_again));
+    for (std::size_t i = 0; i < schroeder.spreading_weights.size(); ++i) {
+        const double weight = schroeder.spreading_weights[i];
+        assert(std::isfinite(weight));
+        assert(weight >= 0.0 && weight <= 1.001);
+        assert(near(weight, schroeder_again.spreading_weights[i]));
+    }
+    for (double threshold : schroeder.absolute_threshold_power) {
+        assert(threshold == 0.0);
+    }
+    assert(schroeder.masker_offset_db == 0.0);
+
+    // Rounded published constants put the zero-separation response very
+    // close to unity, not mathematically exactly unity.
+    assert(near(schroeder.spreading_weights[5 * kBarkBandCount + 5],
+                0.9996802095863313, 1e-12));
+    // The curve is directional: +1 Bark and -1 Bark have different weights.
+    const double plus_one =
+        schroeder.spreading_weights[6 * kBarkBandCount + 5];
+    const double minus_one =
+        schroeder.spreading_weights[5 * kBarkBandCount + 6];
+    assert(near(plus_one, 0.3710212142562937, 1e-12));
+    assert(near(minus_one, 0.16187264342925944, 1e-12));
+    assert(plus_one > minus_one);
+
+    // An isolated masker contributes through the generated matrix using the
+    // documented [target maskee][source masker] orientation.
+    BarkBandPower single_masker{};
+    single_masker.valid_mask = std::uint32_t{1} << 5;
+    single_masker.power[5] = 0.25;
+    BarkMaskingResult generated_result{};
+    assert(compute_bark_masking_threshold(single_masker, schroeder,
+                                          generated_result));
+    assert(generated_result.valid_mask == single_masker.valid_mask);
+    assert(near(generated_result.excitation_power[5],
+                0.25 * schroeder.spreading_weights[5 * kBarkBandCount + 5]));
+
     BarkBandPower input{};
     input.valid_mask = (std::uint32_t{1} << 2) |
                        (std::uint32_t{1} << 3) |
@@ -41,7 +83,7 @@ int main() {
     assert(near(result.excitation_power[3], 0.5));
     assert(near(result.excitation_power[4], 8.0));
     // +10 dB is a 10x power multiplier.
-    assert(near(result.masking_threshold_power[2], 15.0)); // excitation > ATH
+    assert(near(result.masking_threshold_power[2], 15.0));
     assert(near(result.masking_threshold_power[3], 5.0));
     assert(near(result.masking_threshold_power[4], 80.0));
 
@@ -68,13 +110,11 @@ int main() {
     assert(compute_bark_masking_threshold(partial, partial_config, partial_result));
     assert(near(partial_result.excitation_power[3], 1.0));
 
-    // Zero offset is identity in the power domain.
     config.masker_offset_db = 0.0;
     BarkMaskingResult zero_offset{};
     assert(compute_bark_masking_threshold(input, config, zero_offset));
     assert(near(zero_offset.masking_threshold_power[3], 0.5));
 
-    // Malformed configuration and feature values fail closed.
     config.spreading_weights[0] = -1.0;
     assert(!compute_bark_masking_threshold(input, config, result));
     assert(result.valid_mask == 0u);

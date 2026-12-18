@@ -150,6 +150,10 @@ void test_profile_and_conversion() {
         calibrate_bark_band_power_to_spl(0.01, 0, 3, profile, context);
     assert(left.status == CalibrationStatus::valid);
     assert(near(left.spl_db, 74.0));
+    const DigitalLevel inverse =
+        spl_to_bark_band_power_dbfs(74.0, 0, 3, profile, context);
+    assert(inverse.status == DigitalLevelStatus::valid);
+    assert(near(inverse.dbfs, -20.0));
 
     // Channel and band corrections remain isolated.
     const CalibratedBandLevel right =
@@ -223,6 +227,13 @@ void test_fail_closed_validation() {
     profile.route_id.fill('\0');
     assert(validate_acoustic_calibration_profile(profile, context) ==
            CalibrationStatus::invalid_measurement);
+
+    profile = valid_profile;
+    context = make_context();
+    profile.correction_db[0][3] = std::numeric_limits<double>::max();
+    const CalibratedBandLevel overflow =
+        calibrate_bark_band_power_to_spl(1.0e308, 0, 3, profile, context);
+    assert(overflow.status == CalibrationStatus::invalid_measurement);
 
     profile = valid_profile;
     context = make_context();

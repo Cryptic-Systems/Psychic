@@ -73,14 +73,14 @@ No consumer may interpret an invalid band as silence. No consumer may use a part
 
 ## Masking model boundary
 
-The later deterministic masker will be a separate pure calculation over validated Bark-band energies. Its contract must distinguish:
+The deterministic masker is implemented as a separate pure calculation over validated Bark-band energies in `src/audio/psychoacoustic/masking.{h,cpp}`. `MaskingModelConfig` requires caller-supplied energy-domain spreading weights and absolute-threshold power values. The matrix is directional: `weight[target_maskee][source_masker]`. The calculation sums valid masker contributions in linear power, applies a configurable dB offset as a power multiplier, and takes the maximum of that result and the supplied absolute threshold. Unsupported target bands remain invalid. No coefficient preset is provided: the implementation is a mathematical engine, not a calibrated perceptual model. Its contract distinguishes:
 - excitation/spreading estimate;
 - absolute-threshold contribution, if included;
 - masking threshold;
 - masker-to-maskee relationship and directionality;
 - configurable offsets and calibration parameters.
 
-A spreading matrix is not, by itself, a complete psychoacoustic model. Any ISO/MPEG-derived coefficients must have their exact source, equations, assumptions, units, and licensing/provenance documented. Do not claim standards compliance from a similar-looking slope table. Tonality/noisiness treatment, absolute threshold of hearing, temporal masking, and binaural effects are separate model decisions and are not silently implied by a static 24x24 matrix.
+A spreading matrix is not, by itself, a complete psychoacoustic model. The current implementation is static simultaneous masking only; it does not model temporal masking, tonality/noisiness-dependent masker strength, binaural effects, or loudness. Coefficients and absolute thresholds must be sourced, versioned, unit-checked, and validated before a perceptual accuracy claim. Any ISO/MPEG-derived coefficients must have their exact source, equations, assumptions, units, and licensing/provenance documented. Do not claim standards compliance from a similar-looking slope table. Tonality/noisiness treatment, absolute threshold of hearing, temporal masking, and binaural effects are separate model decisions and are not silently implied by a static 24x24 matrix.
 
 Masking output is initially diagnostic/shadow-mode only. It must not automatically alter auto-bass, EQ, gain, or the shared headroom budget in this stage. Perceptual masking and peak/headroom constraints are distinct quantities.
 

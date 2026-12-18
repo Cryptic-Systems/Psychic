@@ -35,6 +35,14 @@ struct BarkMaskingResult {
 // absolute threshold and masker offset at zero. No allocation or I/O.
 bool make_schroeder_spreading_candidate(MaskingModelConfig& output) noexcept;
 
+// Builds a finite-band candidate by averaging the Schroeder linear-power
+// spreading curve over each pair of unit-width Bark intervals. Uniform
+// within-band weighting is assumed; this is still a research candidate, not
+// a calibrated or perceptually validated preset. Absolute threshold and
+// masker offset remain zero. No allocation or I/O.
+bool make_schroeder_spreading_band_integrated_candidate(
+    MaskingModelConfig& output) noexcept;
+
 // Computes a static, simultaneous-masking threshold estimate. The matrix is
 // directional: weights[target_maskee][source_masker]. The result is the
 // maximum of absolute_threshold_power and offset-adjusted summed excitation.

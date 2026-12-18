@@ -9,6 +9,8 @@ namespace psychic::psychoacoustic::research {
 // Fixed-capacity research adapter; offline/worker-side only. Not linked into
 // dsp_engine and not certified for an audio callback.
 constexpr double kPeaqPowerExponent = 0.4;
+constexpr std::uint32_t kPeaqSpreadingFamilyId = 0x50454151u;
+constexpr std::uint32_t kPeaqSpreadingVersion = 1;
 
 struct PeaqBoundedOutput final {
     ContractStatus status = ContractStatus::invalid_model;
@@ -37,6 +39,11 @@ inline ContractStatus compute_peaq_bounded(
                      kMaxSpreadingBands>& maskers,
     PeaqBoundedOutput& output) noexcept {
     output = {};
+    if (model.family_id != kPeaqSpreadingFamilyId ||
+        model.version != kPeaqSpreadingVersion || !model.requires_calibration ||
+        model.expected_calibration_profile_id == 0 ||
+        model.mapping != BarkMapping::peaq_asinh_650)
+        return output.status = ContractStatus::invalid_model;
     if (grid.count < 2 || grid.count > kMaxSpreadingBands)
         return output.status = ContractStatus::invalid_geometry;
 

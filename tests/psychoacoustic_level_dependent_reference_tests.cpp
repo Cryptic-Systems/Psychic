@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <initializer_list>
 
 // Test-only mathematical oracle for the two-slope level-dependent Bark
 // approximation documented in PSYCHOACOUSTIC_LEVEL_DEPENDENT_SPREADING_RESEARCH.md.

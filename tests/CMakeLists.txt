@@ -465,3 +465,38 @@ else()
     target_compile_options(psychoacoustic_spectrum_reference_tests PRIVATE -fno-fast-math)
 endif()
 add_test(NAME psychoacoustic_spectrum_reference_tests COMMAND psychoacoustic_spectrum_reference_tests)
+
+# Pinned KISS FFT candidate, isolated to tests; no production DSP linkage.
+add_library(psychoacoustic_kissfft_candidate STATIC
+    third_party/kissfft/kiss_fft.c
+    third_party/kissfft/kiss_fftr.c)
+target_include_directories(psychoacoustic_kissfft_candidate PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/kissfft)
+target_compile_definitions(psychoacoustic_kissfft_candidate
+    PUBLIC kiss_fft_scalar=double
+    PRIVATE
+        KISS_FFT_MALLOC=psycho_fft_test_alloc
+        KISS_FFT_FREE=psycho_fft_test_free)
+if(MSVC)
+    target_compile_options(psychoacoustic_kissfft_candidate PRIVATE
+        /fp:precise
+        /FI${CMAKE_CURRENT_SOURCE_DIR}/third_party/kissfft/kiss_fft_test_allocator.h)
+else()
+    target_compile_options(psychoacoustic_kissfft_candidate PRIVATE
+        -fno-fast-math
+        -fno-strict-aliasing
+        -include ${CMAKE_CURRENT_SOURCE_DIR}/third_party/kissfft/kiss_fft_test_allocator.h)
+endif()
+
+add_executable(psychoacoustic_kissfft_candidate_tests
+    psychoacoustic_kissfft_candidate_tests.cpp)
+target_link_libraries(psychoacoustic_kissfft_candidate_tests PRIVATE
+    psychoacoustic_kissfft_candidate)
+if(MSVC)
+    target_compile_options(psychoacoustic_kissfft_candidate_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_kissfft_candidate_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_kissfft_candidate_tests
+    COMMAND psychoacoustic_kissfft_candidate_tests)
+

@@ -94,3 +94,38 @@ This is a numerical integration and equation-behaviour test only. The uniform-wi
 ## Current decision
 
 Continue source verification and mathematical/API design only. Do not implement either level-dependent equation in the live masking engine. The missing acoustic SPL calibration is a hard blocker for feeding actual Psychic digital signals into these equations with meaningful level values. The independent oracle may be extended with additional equation checks using explicitly labelled hypothetical SPL inputs, but those tests must not be presented as listening-system calibration or perceptual validation.
+
+
+## Candidate C — PEAQ FFT-ear-model frequency spreading (reference architecture)
+
+A more complete comparison point is the FFT-based ear model described in ITU-R Recommendation BS.1387 (PEAQ) and examined in P. Kabal, *An Examination and Interpretation of ITU-R BS.1387: Perceptual Evaluation of Audio Quality* (McGill University, version 2, 2003-12-08). Kabal explicitly notes that parts of BS.1387 are underspecified and that additional interpretation is required; this report is an implementation analysis, not a substitute for the normative recommendation.
+
+The PEAQ FFT-ear-model formulation is materially richer than Candidate A:
+
+- It uses a level- and frequency-dependent triangular spreading function. In Kabal's discrete Bark formulation, the lower-side slope is fixed, while the upper-side slope depends on masker centre frequency and masker energy.
+- Each masker spreading function is normalized to unit area in the power domain.
+- The spread response is accumulated in a 0.4-power domain, then raised back by (1/0.4).
+- A further target-band normalization is applied so a flat unit-energy input remains flat after spreading.
+- The broader ear model also includes outer/middle-ear weighting, internal noise, and temporal spreading. These stages are distinct from the frequency-spreading kernel and should not be silently conflated with it.
+
+The equations are documented in Kabal's Sections 2.8 and Appendix B, especially Eqs. (19)–(24) and (166)–(170). The report states that the source Bark energy is level-dependent, and that the positive-separation slope also depends on masker centre frequency. It also describes the 0.4-power combination and both normalization stages. Source: https://www.mmsp.ece.mcgill.ca/Documents/Reports/2002/KabalR2002v2.pdf
+
+### Why PEAQ is not a drop-in Psychic preset
+
+PEAQ's FFT ear model uses a different analysis contract: 48 kHz input, 2048-sample frames with 50% advance in the described model, a PEAQ-specific Bark mapping (z=7,\mathrm{asinh}(f/650)), and fractional critical bands of 0.25 Bark (Basic) or 0.5 Bark (Advanced). Psychic currently uses a Zwicker Bark mapping and 24 nominal one-Bark bands. The frequency scales, band geometry, level reference, model exponents, and normalization therefore cannot be transplanted as a 24×24 matrix without a deliberate derivation and validation.
+
+PEAQ is an objective audio-quality measurement model, not a universal perceptual masking oracle. Kabal also documents ambiguities in BS.1387 and interpretation differences. Its value here is as a well-described comparison architecture and a source of testable design questions—not as proof that reproducing the equations will produce perceptually accurate masking for Psychic's intended tasks.
+
+### Consequence for the design
+
+Do not implement Candidate C by copying its coefficients into `MaskingModelConfig.spreading_weights`. If Psychic pursues this family, first specify which parts are in scope (frequency spreading only, or the larger ear-model stages), define a valid SPL/energy reference, reconcile the Bark coordinate and band discretization, implement both normalizations, and independently verify the nonlinear 0.4-power accumulation. The computation must remain on the analysis worker and diagnostic/shadow-only until validated.
+
+Candidate C is therefore a reference architecture for further study, not an approved production or research preset. No PEAQ code or coefficients have been added to Psychic.
+
+## Updated source-audit decision
+
+Candidate A's two-slope equation is corroborated in Marina Bosi's university lecture material, which attributes it to reference [41] and describes it as a first approximation derived from narrow-band-noise masking data. This improves equation-level provenance, but the lecture's reference [41] must still be resolved to its primary experimental source before treating the approximation's experimental domain as fully established. The lecture also explicitly notes that masking-curve shape depends on masker frequency and whether the masker is tonal or noise-like, and that noise-like maskers can produce greater masking.
+
+Candidate C provides a separately documented, richer level-/frequency-dependent alternative, but it uses a different Bark mapping, band grid, nonlinear summation, and normalization. It is not interchangeable with Candidate A. Candidate B (NTIA WASPAA 1995) remains a third distinct family and needs its own complete source/definition audit.
+
+**Current decision:** do not add a level-dependent runtime model yet. The calibration layer now provides a fail-closed host-side conversion boundary, but no real electroacoustic calibration profile or device-state integration exists. The next technical gate is a source-and-model comparison with explicit input/output units, reference level, frequency scale, masker class, normalization, and valid domain. Only after that comparison should we select a model family and design its API. All candidates remain research-only.

@@ -74,6 +74,9 @@ void domain_and_geometry_fail_closed() {
     BarkGrid grid{};
     grid.mapping = BarkMapping::zwicker_psychic;
     grid.count = 1;
+    grid.centres[0] = 1.0;
+    grid.lower_edges[0] = 0.5;
+    grid.upper_edges[0] = 1.5;
     grid.centre_frequencies_hz[0] = 1000.0;
 
     MaskerDescriptor<LevelDomain::peaq_calibrated_energy> masker{};

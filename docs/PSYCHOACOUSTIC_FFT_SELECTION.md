@@ -137,3 +137,10 @@ stress remain open gates.
 No production FFT dependency has been added. The next gate is cross-platform
 CI for this candidate spike, followed by reproducible execution benchmarks
 against the reference and a second candidate if the results justify it.
+
+The current CI workflow configures Android with `DSP_BUILD_TESTS=OFF`, so this
+test-only candidate is exercised by the desktop test jobs but is not currently
+compiled by the Android job. Android candidate validation remains explicitly
+open. Both new psychoacoustic test executables undefine `NDEBUG` before
+including `<cassert>`, so their checks remain active in the Release CI
+configuration.

@@ -21,8 +21,8 @@ bool valid_grid(const PeaqSpreadingGrid& g) noexcept {
 double raw_power(const PeaqSpreadingGrid& g, std::size_t i,
                  std::size_t l, double e) noexcept {
     const double delta = g.bark_centres[i]-g.bark_centres[l];
-    const double db = i <= l ? 27.0*delta*g.bark_step :
-        (-24.0-230.0/g.centre_frequencies_hz[l]+2.0*std::log10(e))*delta*g.bark_step;
+    const double db = i <= l ? 27.0*delta :
+        (-24.0-230.0/g.centre_frequencies_hz[l]+2.0*std::log10(e))*delta;
     return std::pow(10.0, db/10.0);
 }
 bool build(const PeaqSpreadingGrid& g,

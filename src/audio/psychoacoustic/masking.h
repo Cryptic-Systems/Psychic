@@ -14,6 +14,10 @@ namespace dsp::psychoacoustic {
 struct MaskingModelConfig {
     std::array<double, kBarkBandCount * kBarkBandCount> spreading_weights{};
     std::array<double, kBarkBandCount> absolute_threshold_power{};
+    // Optional per-source-masker power adjustments in dB. Zero means no
+    // adjustment. A future calibrated estimator may populate these values;
+    // this module does not infer them from signal level.
+    std::array<double, kBarkBandCount> masker_strength_db{};
     double masker_offset_db = 0.0;
 };
 

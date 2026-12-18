@@ -181,6 +181,34 @@ CalibrationStatus validate_acoustic_calibration_profile(
     return CalibrationStatus::valid;
 }
 
+DigitalLevel spl_to_bark_band_power_dbfs(
+    double spl_db,
+    std::size_t channel,
+    std::size_t band,
+    const AcousticCalibrationProfile& profile,
+    const CalibrationRuntimeContext& context) noexcept {
+    if (!std::isfinite(spl_db) || channel >= context.channel_count ||
+        channel >= kCalibrationMaxChannels || band >= kBarkBandCount) {
+        return {0.0, DigitalLevelStatus::invalid_input};
+    }
+
+    if (validate_acoustic_calibration_profile(profile, context) !=
+        CalibrationStatus::valid) {
+        return {0.0, DigitalLevelStatus::invalid_input};
+    }
+
+    const std::uint32_t band_bit = std::uint32_t{1} << band;
+    if ((profile.covered_bands[channel] & band_bit) == 0u) {
+        return {0.0, DigitalLevelStatus::invalid_input};
+    }
+
+    const double dbfs = spl_db - profile.correction_db[channel][band];
+    if (!std::isfinite(dbfs)) {
+        return {0.0, DigitalLevelStatus::invalid_input};
+    }
+    return {dbfs, DigitalLevelStatus::valid};
+}
+
 CalibratedBandLevel calibrate_bark_band_power_to_spl(
     double band_mean_square_power,
     std::size_t channel,

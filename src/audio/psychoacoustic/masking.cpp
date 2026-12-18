@@ -21,6 +21,15 @@ bool compute_bark_masking_threshold(const BarkBandPower& input,
     const double masker_gain = std::pow(10.0, config.masker_offset_db / 10.0);
     if (!std::isfinite(masker_gain) || masker_gain < 0.0) return false;
 
+    std::array<double, kBarkBandCount> masker_strength_gain{};
+    for (std::size_t masker = 0; masker < kBarkBandCount; ++masker) {
+        const double strength_db = config.masker_strength_db[masker];
+        if (!std::isfinite(strength_db)) return false;
+        masker_strength_gain[masker] = std::pow(10.0, strength_db / 10.0);
+        if (!std::isfinite(masker_strength_gain[masker]) ||
+            masker_strength_gain[masker] < 0.0) return false;
+    }
+
     for (std::size_t i = 0; i < kBarkBandCount; ++i) {
         const double energy = input.power[i];
         const double absolute_threshold = config.absolute_threshold_power[i];
@@ -42,7 +51,7 @@ bool compute_bark_masking_threshold(const BarkBandPower& input,
             const std::uint32_t masker_bit = std::uint32_t{1} << masker;
             if ((input.valid_mask & masker_bit) == 0u) continue;
             const double contribution =
-                input.power[masker] *
+                input.power[masker] * masker_strength_gain[masker] *
                 config.spreading_weights[target * kBarkBandCount + masker];
             excitation += contribution;
             if (!std::isfinite(excitation)) return false;

@@ -22,7 +22,12 @@ bool estimate_forward_masking(
         !std::isfinite(config.duration_sensitivity) ||
         config.duration_sensitivity < 0.0 || config.duration_sensitivity > 1.0 ||
         !std::isfinite(config.duration_time_constant_seconds) ||
-        config.duration_time_constant_seconds <= 0.0) {
+        config.duration_time_constant_seconds <= 0.0 ||
+        !std::isfinite(config.level_recovery_sensitivity) ||
+        config.level_recovery_sensitivity < 0.0 ||
+        config.level_recovery_sensitivity > 1.0 ||
+        !std::isfinite(config.level_reference_power) ||
+        config.level_reference_power <= 0.0) {
         output.status = ForwardMaskingStatus::invalid_input;
         return false;
     }
@@ -48,11 +53,21 @@ bool estimate_forward_masking(
         return true;
     }
 
+    double level_log_ratio = 0.0;
+    if (input.masker_power > 0.0) {
+        level_log_ratio = std::log(input.masker_power) -
+                          std::log(config.level_reference_power);
+    }
+    const double level_excess = level_log_ratio > 0.0 ? level_log_ratio : 0.0;
+    const double recovery_scale =
+        1.0 + config.level_recovery_sensitivity * level_excess;
+
     double kernel = 0.0;
     for (std::size_t i = 0; i < config.term_count; ++i) {
         const ForwardMaskingTerm& term = config.terms[i];
         kernel += term.weight * std::exp(
-            -input.masker_to_probe_gap_seconds / term.time_constant_seconds);
+            -input.masker_to_probe_gap_seconds /
+            (term.time_constant_seconds * recovery_scale));
     }
     const double duration_fraction = 1.0 - std::exp(
         -input.masker_duration_seconds / config.duration_time_constant_seconds);
@@ -60,7 +75,8 @@ bool estimate_forward_masking(
         config.duration_sensitivity * duration_fraction;
     kernel *= duration_gain;
     const double contribution = input.masker_power * kernel;
-    if (!std::isfinite(kernel) || !std::isfinite(contribution) ||
+    if (!std::isfinite(recovery_scale) || recovery_scale < 1.0 ||
+        !std::isfinite(kernel) || !std::isfinite(contribution) ||
         kernel < 0.0 || kernel > 1.0 || contribution < 0.0) {
         output.status = ForwardMaskingStatus::numerical_failure;
         return false;

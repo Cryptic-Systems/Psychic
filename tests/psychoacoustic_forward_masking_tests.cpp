@@ -99,6 +99,38 @@ int main() {
     assert(!estimate_forward_masking(invalid_duration, duration_config, invalid));
     assert(invalid.status == ForwardMaskingStatus::invalid_input);
 
+    // Candidate level-dependent recovery: above the reference power, stronger
+    // maskers lengthen effective recovery constants. This is a hypothesis sweep.
+    ForwardMaskingConfig level_config = duration_config;
+    level_config.level_recovery_sensitivity = 0.25;
+    level_config.level_reference_power = 1.0;
+    const double masker_levels[] = {0.25, 1.0, 4.0, 16.0};
+    double previous_level_kernel = -1.0;
+    for (double masker_level : masker_levels) {
+        ForwardMaskingInput level_input{masker_level, 0.05, 0.04};
+        ForwardMaskingEstimate level_result{};
+        assert(estimate_forward_masking(level_input, level_config, level_result));
+        assert(level_result.status == ForwardMaskingStatus::valid);
+        assert(level_result.normalized_kernel_value >= previous_level_kernel);
+        previous_level_kernel = level_result.normalized_kernel_value;
+    }
+    assert(previous_level_kernel > 0.0);
+
+    // At zero gap, level modulation changes no temporal recovery factor.
+    ForwardMaskingEstimate level_zero_gap_low{}, level_zero_gap_high{};
+    assert(estimate_forward_masking(ForwardMaskingInput{1.0, 0.0, 0.04},
+                                    level_config, level_zero_gap_low));
+    assert(estimate_forward_masking(ForwardMaskingInput{16.0, 0.0, 0.04},
+                                    level_config, level_zero_gap_high));
+    assert(std::abs(level_zero_gap_low.normalized_kernel_value -
+                    level_zero_gap_high.normalized_kernel_value) < 1.0e-12);
+
+    ForwardMaskingConfig invalid_level_config = level_config;
+    invalid_level_config.level_reference_power = 0.0;
+    assert(!estimate_forward_masking(ForwardMaskingInput{1.0, 0.01, 0.04},
+                                     invalid_level_config, invalid));
+    assert(invalid.status == ForwardMaskingStatus::invalid_input);
+
     std::puts("Forward masking kernel tests passed.");
     return 0;
 }

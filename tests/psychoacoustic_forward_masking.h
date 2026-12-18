@@ -28,6 +28,9 @@ struct ForwardMaskingConfig {
     // Optional saturating duration sensitivity; zero preserves the original kernel.
     double duration_sensitivity = 0.0;
     double duration_time_constant_seconds = 0.05;
+    // Candidate level-dependent recovery; zero disables level modulation.
+    double level_recovery_sensitivity = 0.0;
+    double level_reference_power = 1.0;
 };
 
 struct ForwardMaskingInput {

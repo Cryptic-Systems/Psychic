@@ -125,6 +125,15 @@ CalibrationStatus validate_acoustic_calibration_profile(
 // Converts one channel/band digital mean-square power to SPL only after the
 // entire profile/runtime context validates and that exact band is covered.
 // Zero power is reported as unavailable rather than a fabricated SPL floor.
+// Inverse mapping for a supplied SPL value. The returned DigitalLevel::dbfs
+// field is a mean-square power dBFS value; no linear-power floor is applied.
+DigitalLevel spl_to_bark_band_power_dbfs(
+    double spl_db,
+    std::size_t channel,
+    std::size_t band,
+    const AcousticCalibrationProfile& profile,
+    const CalibrationRuntimeContext& context) noexcept;
+
 CalibratedBandLevel calibrate_bark_band_power_to_spl(
     double band_mean_square_power,
     std::size_t channel,

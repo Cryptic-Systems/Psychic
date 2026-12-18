@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <numeric>
@@ -30,6 +31,7 @@ double percentile(std::vector<double> values, double p) {
 }
 
 void run_case(std::size_t n, std::size_t channels) {
+    const auto setup_start = std::chrono::steady_clock::now();
     std::size_t plan_bytes = 0;
     (void)kiss_fftr_alloc(static_cast<int>(n), 0, nullptr, &plan_bytes);
     std::vector<std::max_align_t> plan_storage(
@@ -37,6 +39,8 @@ void run_case(std::size_t n, std::size_t channels) {
     std::size_t supplied_bytes = plan_bytes;
     kiss_fftr_cfg plan = kiss_fftr_alloc(
         static_cast<int>(n), 0, plan_storage.data(), &supplied_bytes);
+    const double setup_us = std::chrono::duration<double, std::micro>(
+        std::chrono::steady_clock::now() - setup_start).count();
     if (!plan || supplied_bytes != plan_bytes) {
         std::cerr << "plan setup failed for N=" << n << "\n";
         std::exit(2);
@@ -76,12 +80,16 @@ void run_case(std::size_t n, std::size_t channels) {
     const double mean = std::accumulate(batch_us.begin(), batch_us.end(), 0.0)
                       / static_cast<double>(batch_us.size());
     const double max_observed = *std::max_element(batch_us.begin(), batch_us.end());
+    double variance = 0.0;
+    for (double value : batch_us) variance += (value - mean) * (value - mean);
+    variance /= static_cast<double>(batch_us.size());
+    const double coefficient_of_variation = mean > 0.0 ? std::sqrt(variance) / mean : 0.0;
     std::cout << n << ',' << channels << ',' << kIterationsPerBatch << ','
-              << kBatches << ',' << std::setprecision(9) << mean << ','
+              << kBatches << ',' << std::setprecision(9) << setup_us << ',' << mean << ','
               << percentile(batch_us, 0.50) << ','
               << percentile(batch_us, 0.95) << ','
               << percentile(batch_us, 0.99) << ',' << max_observed << ','
-              << warmup_allocations << ',' << g_fft_allocator_calls << ','
+              << coefficient_of_variation << ',' << warmup_allocations << ',' << g_fft_allocator_calls << ','
               << plan_bytes << '\n';
 
     // Keep output observable so an optimizing compiler cannot discard work.
@@ -102,7 +110,7 @@ extern "C" void psycho_fft_test_free(void* pointer) {
 int main() {
     std::cout << "fft_size,channels,iterations_per_batch,batches,mean_us_per_transform,"
                  "p50_us_per_transform,p95_us_per_transform,p99_us_per_transform,"
-                 "max_batch_us_per_transform,warmup_allocations,measured_allocations,"
+                 "max_batch_us_per_transform,coefficient_of_variation,warmup_allocations,measured_allocations,"
                  "plan_bytes\n";
     for (std::size_t n : {256u, 512u, 1024u, 2048u, 4096u}) {
         run_case(n, 1);

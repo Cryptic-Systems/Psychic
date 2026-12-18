@@ -99,7 +99,7 @@ int main() {
     // the total remains exactly the input bin power.
     double impulse_bin[bins]{};
     const std::size_t boundary_bin = static_cast<std::size_t>(
-        std::floor(bark_to_hz(8.0) / (48000.0 / fft_size)));
+        std::floor(bark_to_hz(8.0) / (48000.0 / fft_size) + 0.5));
     impulse_bin[boundary_bin] = 1.0;
     BarkBandPower boundary_result;
     assert(aggregate_bark_band_power(impulse_bin, bins, fft_size, 48000.0,
@@ -109,7 +109,9 @@ int main() {
     for (double value : boundary_result.power) {
         if (value > 0.0) ++nonzero_bands;
     }
-    assert(nonzero_bands >= 1u);
+    assert(nonzero_bands >= 2u);
+    assert(boundary_result.power[7] > 0.0);
+    assert(boundary_result.power[8] > 0.0);
 
     // Nyquist endpoint and partial-band handling at a lower sample rate.
     double nyquist_only[bins]{};

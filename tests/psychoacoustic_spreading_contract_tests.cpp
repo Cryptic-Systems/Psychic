@@ -21,6 +21,7 @@ void valid_calibrated_request() {
     model.minimum_level = 0.0;
     model.maximum_level = 120.0;
     model.requires_calibration = true;
+    model.expected_calibration_profile_id = 42;
 
     BarkGrid grid{};
     grid.mapping = BarkMapping::zwicker_psychic;
@@ -43,15 +44,15 @@ void valid_calibrated_request() {
     masker.level.value = 72.0;
     masker.level.calibration_profile_id = 42;
     masker.source_valid = true;
-    masker.calibration_valid = true;
+    masker.calibration_status = CalibrationEvidenceStatus::valid;
 
     assert(validate_single_masker_request(model, grid, masker) ==
            ContractStatus::valid);
 
-    masker.calibration_valid = false;
+    masker.calibration_status = CalibrationEvidenceStatus::stale;
     assert(validate_single_masker_request(model, grid, masker) ==
            ContractStatus::invalid_calibration);
-    masker.calibration_valid = true;
+    masker.calibration_status = CalibrationEvidenceStatus::valid;
     masker.level.calibration_profile_id = 0;
     assert(validate_single_masker_request(model, grid, masker) ==
            ContractStatus::invalid_calibration);
@@ -68,6 +69,7 @@ void domain_and_geometry_fail_closed() {
     peaq.minimum_level = 1e-12;
     peaq.maximum_level = 1e12;
     peaq.requires_calibration = true;
+    peaq.expected_calibration_profile_id = 99;
 
     BarkGrid grid{};
     grid.mapping = BarkMapping::zwicker_psychic;
@@ -79,7 +81,7 @@ void domain_and_geometry_fail_closed() {
     masker.level.value = 1.0;
     masker.level.calibration_profile_id = 99;
     masker.source_valid = true;
-    masker.calibration_valid = true;
+    masker.calibration_status = CalibrationEvidenceStatus::valid;
 
     assert(validate_single_masker_request(peaq, grid, masker) ==
            ContractStatus::invalid_geometry);

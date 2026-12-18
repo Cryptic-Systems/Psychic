@@ -500,3 +500,13 @@ endif()
 add_test(NAME psychoacoustic_kissfft_candidate_tests
     COMMAND psychoacoustic_kissfft_candidate_tests)
 
+# Manual, reproducible KISS FFT candidate benchmark. Not a CI timing test.
+add_executable(psychoacoustic_kissfft_benchmark
+    psychoacoustic_kissfft_benchmark.cpp)
+target_link_libraries(psychoacoustic_kissfft_benchmark PRIVATE
+    psychoacoustic_kissfft_candidate)
+if(MSVC)
+    target_compile_options(psychoacoustic_kissfft_benchmark PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_kissfft_benchmark PRIVATE -fno-fast-math)
+endif()

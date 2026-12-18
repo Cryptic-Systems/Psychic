@@ -72,4 +72,77 @@ bool make_bark_band_map(double sample_rate_hz, BarkBandMap& output) noexcept {
     return true;
 }
 
+bool aggregate_bark_band_power(const double* one_sided_bin_power,
+                               std::size_t bin_count,
+                               std::size_t fft_size,
+                               double sample_rate_hz,
+                               const BarkBandMap& map,
+                               BarkBandPower& output) noexcept {
+    output = BarkBandPower{};
+    if (one_sided_bin_power == nullptr || fft_size < 2 || (fft_size & 1u) != 0u ||
+        bin_count != fft_size / 2u + 1u ||
+        !std::isfinite(sample_rate_hz) || sample_rate_hz <= 0.0 ||
+        !std::isfinite(map.sample_rate_hz) || !std::isfinite(map.nyquist_hz) ||
+        map.sample_rate_hz != sample_rate_hz ||
+        map.nyquist_hz != sample_rate_hz * 0.5) {
+        return false;
+    }
+
+    const double bin_width = sample_rate_hz / static_cast<double>(fft_size);
+    if (!std::isfinite(bin_width) || bin_width <= 0.0) return false;
+
+    // Validate the map rather than trusting caller-owned or stale configuration.
+    double expected_lower = 0.0;
+    for (std::size_t band_index = 0; band_index < kBarkBandCount; ++band_index) {
+        const BarkBand& band = map.bands[band_index];
+        const bool bit_set = (map.valid_mask & (std::uint32_t{1} << band_index)) != 0u;
+        if (!std::isfinite(band.lower_hz) || !std::isfinite(band.upper_hz) ||
+            !std::isfinite(band.usable_upper_hz) ||
+            band.lower_hz != expected_lower || band.upper_hz <= band.lower_hz ||
+            band.usable_upper_hz < band.lower_hz ||
+            band.usable_upper_hz > map.nyquist_hz ||
+            bit_set != band.supported_below_nyquist) {
+            return false;
+        }
+        expected_lower = band.upper_hz;
+    }
+
+    for (std::size_t bin = 0; bin < bin_count; ++bin) {
+        if (!std::isfinite(one_sided_bin_power[bin]) || one_sided_bin_power[bin] < 0.0) {
+            output = BarkBandPower{};
+            return false;
+        }
+    }
+
+    for (std::size_t bin = 0; bin < bin_count; ++bin) {
+        const double cell_lower = bin == 0u
+            ? 0.0 : (static_cast<double>(bin) - 0.5) * bin_width;
+        const double cell_upper = bin + 1u == bin_count
+            ? map.nyquist_hz : (static_cast<double>(bin) + 0.5) * bin_width;
+        const double cell_width = cell_upper - cell_lower;
+        const double bin_power = one_sided_bin_power[bin];
+        if (!(cell_width > 0.0)) return false;
+
+        double assigned_fraction = 0.0;
+        for (std::size_t band_index = 0; band_index < kBarkBandCount; ++band_index) {
+            const BarkBand& band = map.bands[band_index];
+            if (!band.supported_below_nyquist) continue;
+            const double overlap_lower = std::max(cell_lower, band.lower_hz);
+            const double overlap_upper = std::min(cell_upper, band.usable_upper_hz);
+            if (overlap_upper <= overlap_lower) continue;
+
+            const double fraction = (overlap_upper - overlap_lower) / cell_width;
+            output.power[band_index] += bin_power * fraction;
+            assigned_fraction += fraction;
+            output.valid_mask |= (std::uint32_t{1} << band_index);
+        }
+
+        // The 24-band map ends at Bark 24. Preserve all remaining energy
+        // explicitly instead of silently folding it into the top band.
+        const double remainder = std::max(0.0, 1.0 - assigned_fraction);
+        output.unmapped_power += bin_power * remainder;
+    }
+    return true;
+}
+
 } // namespace dsp::psychoacoustic

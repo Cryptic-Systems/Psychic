@@ -83,3 +83,57 @@ Select a production FFT only after:
 6. the selected transform/window/hop combination meets the agreed feature-age budget.
 
 Until then, the Bark mapper remains independent of any FFT library and no FFT dependency is added to the build.
+
+
+## Candidate spike: KISS FFT (test-only)
+
+Inspected upstream KISS FFT at commit
+`de93ec32a1bed6360d6c37a71bea4d984394bb42` (repository:
+`https://github.com/mborgerding/kissfft`). The pinned source and BSD-3-Clause
+license text are copied under `tests/third_party/kissfft/`; each source file
+retains its upstream copyright and SPDX header.
+
+Verified from the pinned source/API:
+- The real forward transform accepts even-length real input and writes
+  `N/2+1` complex bins.
+- Floating-point forward transforms are unnormalised.
+- `kiss_fft_scalar=double` is a supported compile-time configuration.
+- Plan storage can be sized first and supplied by the caller to
+  `kiss_fftr_alloc`, avoiding its plan-allocation path.
+- The real transform uses a plan-owned temporary complex buffer and writes to
+  a separate caller-provided output buffer.
+- The generic butterfly path allocates temporary memory for factors other
+  than 2, 3, 4, and 5; the complex in-place path also allocates a temporary
+  buffer. Therefore, allocation-free execution is conditional on using
+  out-of-place operation and lengths whose internal factorization stays in
+  the 2/3/4/5 set. This is a material constraint, not a general guarantee.
+
+The test-only spike compiles the pinned C sources in double precision, uses
+caller-owned plan memory, supplies distinct input/output buffers, and
+replaces KISS FFT's allocator hooks with counters. It checks sizes 64 through
+4096 against the independent DFT for small vectors and Parseval energy for all
+sizes. The allocator counter must remain zero during every tested transform.
+The vendor sources are compiled without fast-math and with strict-aliasing
+optimizations disabled because the upstream real-transform implementation
+views paired real samples through its complex input representation.
+
+This is not a production selection. The spike is isolated under `tests/` and
+is not linked into `dsp_engine`. Its tests establish correctness and
+allocation behaviour only for the tested configurations; performance,
+mobile/desktop device profiling, compiler matrix results, and long-run
+stress remain open gates.
+
+### Candidate disposition
+
+- **KISS FFT:** strongest first prototype because the upstream source exposes
+  a double-precision build and caller-owned plan storage. Conditional
+  allocation behaviour is now explicitly tested for the selected radix set.
+- **PFFFT:** not suitable as the sole default while Psychic's default path is
+  double precision; its upstream interface is single-precision only.
+- **PocketFFT:** retains value as a double-precision comparator, but its
+  vector-based interface and internal temporary-memory behaviour need
+  dedicated allocation instrumentation before it can meet the worker contract.
+
+No production FFT dependency has been added. The next gate is cross-platform
+CI for this candidate spike, followed by reproducible execution benchmarks
+against the reference and a second candidate if the results justify it.

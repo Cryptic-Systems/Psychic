@@ -76,6 +76,21 @@ The checks cover fixed downward-side slope, the 40 dB SPL breakpoint, the level-
 
 No production API, runtime coefficient generation, SPL estimator, preset, or audio-path behavior has been added.
 
+
+### Finite-band integration reference (test-only)
+
+The independent reference test now also evaluates Candidate A across pairs of unit-width Bark intervals. It uses a 128 × 128 composite midpoint grid over target and masker Bark positions, applying the direct equation at each pair and averaging the resulting linear-power ratios. This deliberately differs from the 8-point Gauss–Legendre method used for the existing, level-independent Schroeder candidate.
+
+The checks verify:
+
+- Increasing hypothetical masker SPL increases the integrated contribution on the positive-separation side.
+- The negative-separation side remains invariant with masker level in this equation.
+- Same-band integration is level-dependent because the band pair spans both sides of zero separation.
+- Finite-band averages differ from centre-sampled responses.
+- Selected values agree with a finer 256 × 256 midpoint reference within stated numerical tolerances.
+
+This is a numerical integration and equation-behaviour test only. The uniform-within-band assumption is not a statement about actual within-band spectral energy distribution. The integration does not validate the psychoacoustic approximation, its experimental domain, SPL calibration, or conversion into Psychic's production threshold model. No level-dependent production matrix or API has been added.
+
 ## Current decision
 
 Continue source verification and mathematical/API design only. Do not implement either level-dependent equation in the live masking engine. The missing acoustic SPL calibration is a hard blocker for feeding actual Psychic digital signals into these equations with meaningful level values. The independent oracle may be extended with additional equation checks using explicitly labelled hypothetical SPL inputs, but those tests must not be presented as listening-system calibration or perceptual validation.

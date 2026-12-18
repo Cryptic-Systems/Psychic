@@ -1,0 +1,126 @@
+# Temporal Masking Research Design
+
+## Status and scope
+
+Research design only. This document defines a testable, parameterized candidate for non-simultaneous auditory masking. It does not claim perceptual calibration, clinical validity, or production readiness. No runtime integration is authorized by this work.
+
+The first implementation stage will be an offline, deterministic research evaluator operating on synthetic, band-limited masker/probe sequences. It will not run in the audio callback.
+
+## Phenomena to keep separate
+
+- **Forward masking (post-masking):** a masker ends before a later probe begins. The probe's effective threshold may remain elevated after the masker offset.
+- **Backward masking (pre-masking):** a masker begins after a probe. Its influence on the preceding probe is generally much shorter and its mechanisms are less settled.
+- **Simultaneous masking:** temporal overlap. This remains the responsibility of the existing static masking model; temporal tails must not double-count the overlapping interval.
+
+Forward and backward masking must have independent parameters and kernels. Do not mirror one kernel around time zero or force a common time constant.
+
+## Evidence and modeling constraints
+
+Published psychoacoustic work reports that temporal masking depends on masker level, duration, spectrum, probe spectrum, and temporal separation. Forward masking commonly persists much longer than backward masking, but reported extents vary with experimental conditions and listeners. Forward-masking recovery is not adequately represented by one universal fixed duration. Experimental work also reports frequency-dependent recovery and effects of masker duration and level.
+
+References used to motivate the design:
+
+1. The PsyAcoustX methods paper provides reproducible forward/backward masking paradigms and reviews physiological and perceptual accounts: https://pmc.ncbi.nlm.nih.gov/articles/PMC4601020/
+2. Modeling the additivity of nonsimultaneous masking (1995), reporting good fits from compressive nonlinearity followed by temporal integration: https://pubmed.ncbi.nlm.nih.gov/7852196/
+3. The development and decline of forward masking (1988), documenting effects of signal frequency, masker duration, level and delay: https://pubmed.ncbi.nlm.nih.gov/3350775/
+4. Adaptation and forward masking, describing adaptation and recovery time scales while emphasizing model and species dependence: https://academic.oup.com/book/7151/chapter-abstract/151711890
+
+These sources support qualitative structure and experimental variables, not a ready-made universal parameter set for Psychic. Literature values must be traced to the exact stimulus paradigm before they are used as numeric defaults.
+
+## Candidate representation
+
+Use a per-auditory-band temporal state, with explicit sample-time or monotonic frame-time metadata:
+
+- band energy: non-negative linear power in a declared domain.
+- masker level: derived from band energy only after the domain and reference are known.
+- masker duration: measured from the observed masker envelope, not guessed from a single frame.
+- probe time: time at which probe energy is evaluated.
+- gap: signed separation between masker offset and probe onset; negative/overlap cases belong to the simultaneous component until explicitly partitioned.
+- forward state: accumulated post-masker state, independently decaying after masker offset.
+- backward state: short pre-masker influence evaluated only for a probe that precedes a later masker.
+
+A first candidate forward kernel may be a weighted sum of exponentials or a bounded log-delay lookup, with parameters exposed rather than hidden:
+
+    F_b(t) = sum_k a[b,k] * exp(-t / tau[b,k]), for t >= 0.
+
+This is a numerical hypothesis, not a claim that cochlear recovery is literally a sum of exponentials. Enforce non-negative finite coefficients and time constants. Keep the number of terms small and fixed.
+
+A first candidate backward kernel may use a separately parameterized, finite-support pre-masking envelope:
+
+    B_b(t) = g_b(-t) for -T_b <= t < 0, and zero outside that support.
+
+Do not select T_b or the shape from generic textbook ranges alone. The support and shape must be explicit experimental sweep parameters.
+
+The evaluator must not interpret these functions directly as audibility or detection probability. Initially they produce a candidate excess-masking contribution in a clearly declared linear-power or dB threshold domain. Conversion to a detection-threshold prediction requires perceptual data and a separately documented mapping.
+
+## Accumulation and nonlinearity
+
+Evaluate at least two candidate accumulation orders offline:
+
+1. Sum non-overlapping masker contributions in linear power, then apply a compressive mapping.
+2. Apply a compressive mapping per masker, then sum the contributions.
+
+The 1995 nonsimultaneous-masking modeling literature reports good fits using a compressive power-law stage followed by temporal integration. This motivates testing order 2; it does not establish it as universally correct for every stimulus or domain.
+
+Never sum dB values as if they were linear power. Keep any dB-domain threshold offset separate from linear-power state.
+
+## Required experimental matrix
+
+Use deterministic, generated stimuli only; do not commit audio files.
+
+### Forward masking
+- Masker-to-probe gaps: dense near zero, then progressively wider through at least 200 ms.
+- Multiple masker durations, including brief and sustained bursts.
+- Multiple masker levels with fixed probe level.
+- Same-band, adjacent-band, and separated-band probe conditions.
+- Tone and noise maskers; tone and noise probes.
+- Single masker and temporally separated masker trains.
+- Probe phase variation for tonal cases where relevant.
+
+### Backward masking
+- Probe-to-masker gaps concentrated near zero and over a short pre-masking interval.
+- Vary masker level, duration, and spectral relationship independently.
+- Keep probe identical while changing only masker onset/delay.
+- Include time-reversed stimulus pairs as a control, but do not assume time reversal makes the auditory mechanisms symmetric.
+
+### Controls
+- Probe alone.
+- Masker alone.
+- Simultaneous overlap routed only through the existing simultaneous model.
+- Long-gap control expected to approach the unmasked baseline.
+- Zero-energy and invalid-input cases.
+- Two-masker additivity cases.
+
+Record all input parameters, domain, status, predicted contribution, and intermediate state. No hidden default calibration.
+
+## Acceptance criteria for the first evaluator
+
+- Deterministic output for identical inputs.
+- Independent forward and backward parameter sets.
+- Correct sign and time ordering: a preceding masker affects a later probe through forward state; a following masker affects an earlier probe only through backward state.
+- No temporal contribution outside declared support, within numerical tolerance.
+- Monotonic decay with increasing gap for each individually configured non-negative kernel.
+- Longer masker duration and higher level are measured as independent variables; no direction of effect is hard-coded until supported by a selected model and tests.
+- Simultaneous overlap is not counted twice.
+- Multiple maskers obey the selected accumulation order and are tested against an independent oracle.
+- Invalid, non-finite, out-of-order, or unsupported timing metadata yields explicit status/abstention rather than a fabricated estimate.
+- Fixed-capacity or caller-owned storage; bounded work; no allocation, lock, I/O, logging, FFT planning, or blocking in callback code. This stage remains offline/worker-side.
+
+## Calibration and confidence
+
+All numeric coefficients begin as uncalibrated research parameters. Preserve provenance per parameter: source, stimulus conditions, fitted range, uncertainty, and whether the value is literature-derived, measured, or merely a sweep setting. Do not collapse across bands or extrapolate outside measured conditions without marking the result unsupported.
+
+The evaluator must distinguish:
+- measured acoustic input,
+- derived band energy,
+- model-predicted excess masking,
+- perceptual detection threshold (not available without human data).
+
+No synthetic test can establish human detection thresholds. Future perceptual calibration requires a lawful, consented listening protocol and suitable reviewers or published datasets with compatible stimulus conditions.
+
+## Deferred work
+
+- No binaural interaction or spatial unmasking in this milestone.
+- No fusion with tonality or harmonicity scores.
+- No unified perceptual engine until forward and backward components have independent tests and bounded uncertainty.
+- No production dependency, callback integration, or public API change without explicit approval.

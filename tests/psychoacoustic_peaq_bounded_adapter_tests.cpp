@@ -12,7 +12,7 @@
 
 using namespace psychic::psychoacoustic::research;
 namespace {
-using Domain = LevelDomain::peaq_calibrated_energy;
+constexpr LevelDomain Domain = LevelDomain::peaq_calibrated_energy;
 using Descriptor = MaskerDescriptor<Domain>;
 using Model = ModelContract<Domain, Domain>;
 

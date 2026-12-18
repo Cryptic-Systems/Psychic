@@ -455,3 +455,13 @@ else()
     target_compile_options(psychoacoustic_bark_tests PRIVATE -fno-fast-math)
 endif()
 add_test(NAME psychoacoustic_bark_tests COMMAND psychoacoustic_bark_tests)
+
+# Independent O(N^2) DFT oracle and one-sided power/Parseval contract tests.
+# This remains test-only; it is not a production transform implementation.
+add_executable(psychoacoustic_spectrum_reference_tests psychoacoustic_spectrum_reference_tests.cpp)
+if(MSVC)
+    target_compile_options(psychoacoustic_spectrum_reference_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_spectrum_reference_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_spectrum_reference_tests COMMAND psychoacoustic_spectrum_reference_tests)

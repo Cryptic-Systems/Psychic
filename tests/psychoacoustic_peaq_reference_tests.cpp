@@ -1,5 +1,8 @@
 #include "psychoacoustic_peaq_reference.h"
 #include <algorithm>
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <cassert>
 #include <cmath>
 #include <iostream>

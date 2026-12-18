@@ -44,7 +44,8 @@ The bounded search has at most 128 × 64 candidates, each checking at most 64 ha
 - A separate deterministic grid-sensitivity fixture tests ideal quantized peak locations at 48 kHz with FFT sizes 2048, 4096, 8192, 16384, and 32768. It requires all five harmonic peaks to match and limits fundamental error to one bin width at each resolution.
 - A separate time-domain fixture synthesizes a five-partial 223.4 Hz signal and processes it through the isolated test-side KISS FFT at 48 kHz, using rectangular and Hann windows at FFT sizes 2048, 4096, 8192, and 16384. It requires at least four matched harmonics and a fundamental error within two bins.
 - The window fixture is a deterministic estimator-regression check, not a perceptual test. It does not establish a universally optimal window, calibrated amplitude accuracy, or robustness to arbitrary transients/noise. Its two-bin tolerance is a test acceptance bound, not a measured confidence interval.
-- Later work: seeded noise-floor sweeps, inharmonicity sweeps, transient sensitivity, and comparison with published listening data.
+- A seeded time-domain noise sweep uses a fixed xorshift32 sequence (seed 0x6d2b79f5), a five-partial 223.4 Hz signal, Hann window, 4096-point FFT, and controlled SNR levels of 60, 40, 30, 20, 10, and 0 dB. It logs status, estimated f0/error, matched harmonic count, retained peak count, and score for each level. The same noise realization is amplitude-scaled across levels. Only the 40/60 dB control cases have a recovery assertion; noisier cases intentionally permit either a valid estimate or an explicit abstention so the measured transition is not preordained. This is a deterministic algorithm stress fixture, not a human masking/noise-perception experiment.
+- Later work: inharmonicity sweeps, transient sensitivity, and comparison with published listening data.
 
 ## Integration boundary
 

@@ -37,3 +37,10 @@ A second builder, `make_schroeder_spreading_band_integrated_candidate`, averages
 The test suite independently checks all 576 entries against a 64-by-64 composite midpoint integration oracle. This different numerical method provides a discretization cross-check; its finite grid has its own approximation error, so the test uses a stated tolerance. Selected entries also have fixed regression values. The diagonal is lower than the centre-sampled value because the average includes nonzero Bark separations within the two finite intervals.
 
 This construction is an explicit uniform-within-band averaging convention, not evidence that real masker energy is uniformly distributed in Bark. It does not handle partial Nyquist bands, level/tonality adaptation, absolute hearing threshold, or perceptual calibration. Keep it diagnostic/shadow-only.
+
+
+## Partial-band and Nyquist-edge verification
+
+The masking test now builds Bark maps at 8, 11.025, and 16 kHz sample rates, where the highest supported Bark band is partial. It places synthetic energy in the exact Nyquist bin and the immediately preceding bin, aggregates that spectrum, and checks that unsupported Bark bands receive no energy. It then runs both point-sampled and finite-band integrated spreading candidates against the partial-band validity mask.
+
+The test deliberately writes large finite sentinel values into unsupported input-band storage and verifies that neither candidate uses them. For every supported target band, the computed excitation is compared with an independently accumulated sum over supported masker bands only; unsupported targets remain invalid and zero. This verifies the software's validity-mask boundary and Nyquist-edge handling across several sample rates. It does not establish that the spreading coefficients model human masking accurately, nor does it resolve how a psychoacoustic model should adapt coefficients for partial bands.

@@ -560,6 +560,6 @@ target_include_directories(psychoacoustic_peaq_reference_tests PRIVATE
 if(MSVC)
     target_compile_options(psychoacoustic_peaq_reference_tests PRIVATE /fp:precise)
 else()
-    target_compile_options(psychoacoustic_peaq_reference_tests PRIVATE -fno-exceptions -fno-rtti -fno-fast-math)
+    target_compile_options(psychoacoustic_peaq_reference_tests PRIVATE -fexceptions -fno-rtti -fno-fast-math)
 endif()
 add_test(NAME psychoacoustic_peaq_reference_tests COMMAND psychoacoustic_peaq_reference_tests)

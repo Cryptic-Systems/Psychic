@@ -151,3 +151,8 @@ Do not force this into the current masking configuration until the interface sem
 - Voran, S. (1995). “Observations on Auditory Excitation and Masking Patterns.” Proceedings of the 1995 IEEE Workshop on Applications of Signal Processing to Audio and Acoustics. NTIA/ITS.N3. https://its.ntia.gov/publications/download/waspaa95.pdf
 - Kabal, P. (2003). *An Examination and Interpretation of ITU-R BS.1387: Perceptual Evaluation of Audio Quality*, version 2. McGill University, especially §§2.4–2.8 and Appendix B. https://www.mmsp.ece.mcgill.ca/Documents/Reports/2002/KabalR2002v2.pdf
 - Zwicker, E. and Fastl, H. (1990). *Psychoacoustics: Facts and Models*. Springer. Cited by Bosi and Goldberg for the underlying masking/excitation measurements; exact dataset-to-coefficient derivation remains a follow-up source audit.
+
+
+## Interface design follow-up
+
+The proposed model-neutral worker-side contract is documented in [Psychoacoustic Spreading Interface Design](PSYCHOACOUSTIC_SPREADING_INTERFACE_DESIGN.md). It separates level-domain validation, single-masker spreading, multi-masker synthesis, and the masking-index/threshold stage. It is design-only; no runtime API or callback changes have been made.

@@ -254,6 +254,71 @@ int main() {
     assert(high_level_recovery.normalized_kernel_value >
            low_level_recovery.normalized_kernel_value);
 
+    // Compare normalized multi-delay signatures, not only a single delay.
+    // This checks whether the three equations are distinguishable on this
+    // deliberately small synthetic grid; it does not identify auditory truth.
+    const double signature_gaps[] = {0.01, 0.05, 0.15};
+    auto recovery_signature = [&](double power, double zero_gap_gain) {
+        double signature[3]{};
+        for (std::size_t i = 0; i < 3u; ++i) {
+            ForwardMaskingEstimate estimate{};
+            assert(estimate_forward_masking(
+                ForwardMaskingInput{power, signature_gaps[i], 0.04},
+                level_config, estimate));
+            assert(estimate.status == ForwardMaskingStatus::valid);
+            signature[i] = estimate.normalized_kernel_value / zero_gap_gain;
+        }
+        return std::array<double, 3>{signature[0], signature[1], signature[2]};
+    };
+    auto mixture_signature = [&](double power) {
+        return std::array<double, 3>{
+            mixture_kernel(power, signature_gaps[0]) / mixture_total_weight,
+            mixture_kernel(power, signature_gaps[1]) / mixture_total_weight,
+            mixture_kernel(power, signature_gaps[2]) / mixture_total_weight};
+    };
+    const double duration_gain_for_signature =
+        (1.0 - level_config.duration_sensitivity) +
+        level_config.duration_sensitivity *
+            (1.0 - std::exp(-0.04 / level_config.duration_time_constant_seconds));
+    const auto recovery_low_signature = recovery_signature(1.0, duration_gain_for_signature * 0.9);
+    const auto recovery_high_signature = recovery_signature(16.0, duration_gain_for_signature * 0.9);
+    const auto mixture_low_signature = mixture_signature(1.0);
+    const auto mixture_high_signature = mixture_signature(16.0);
+    auto signature_distance = [](const std::array<double, 3>& a,
+                                 const std::array<double, 3>& b) {
+        double squared = 0.0;
+        for (std::size_t i = 0; i < 3u; ++i) {
+            const double difference = a[i] - b[i];
+            squared += difference * difference;
+        }
+        return std::sqrt(squared);
+    };
+    assert(signature_distance(recovery_low_signature, recovery_high_signature) > 0.05);
+    assert(signature_distance(mixture_low_signature, mixture_high_signature) > 0.05);
+    assert(signature_distance(recovery_high_signature, mixture_high_signature) > 0.05);
+
+    // Amplitude-only compression is level-dependent in magnitude but its
+    // normalized delay signature is exactly invariant across these powers.
+    std::array<double, 3> amplitude_signature_low{};
+    std::array<double, 3> amplitude_signature_high{};
+    for (std::size_t i = 0; i < 3u; ++i) {
+        double kernel = 0.0;
+        for (std::size_t term = 0; term < config.term_count; ++term) {
+            kernel += config.terms[term].weight *
+                std::exp(-signature_gaps[i] / config.terms[term].time_constant_seconds);
+        }
+        const double low_magnitude = 1.0 * std::pow(1.0, 0.85 - 1.0);
+        const double high_magnitude = 16.0 * std::pow(16.0, 0.85 - 1.0);
+        amplitude_signature_low[i] = low_magnitude * kernel / low_magnitude;
+        amplitude_signature_high[i] = high_magnitude * kernel / high_magnitude;
+    }
+    assert(signature_distance(amplitude_signature_low,
+                              amplitude_signature_high) < 1.0e-12);
+    assert(signature_distance(amplitude_signature_high,
+                              recovery_high_signature) > 0.05);
+    assert(signature_distance(amplitude_signature_high,
+                              mixture_high_signature) > 0.05);
+
     ForwardMaskingConfig invalid_level_config = level_config;
     invalid_level_config.level_reference_power = 0.0;
     assert(!estimate_forward_masking(ForwardMaskingInput{1.0, 0.01, 0.04},

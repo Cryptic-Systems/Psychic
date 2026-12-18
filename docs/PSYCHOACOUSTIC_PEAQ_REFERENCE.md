@@ -50,3 +50,12 @@ The tests deliberately do not assert that PEAQ is superior to the existing Schro
 ## Source
 
 P. Kabal, *An Examination and Interpretation of ITU-R BS.1387: Perceptual Evaluation of Audio Quality*, version 2, McGill University, 2003. This source is an interpretation and implementation analysis, not the normative ITU-R recommendation. The source audit and model-selection caveats are recorded in [Psychoacoustic Model Selection Audit](PSYCHOACOUSTIC_MODEL_SELECTION_AUDIT.md).
+
+
+## Independent numerical cross-checks
+
+The test file now contains a separate scalar oracle. It evaluates the spreading response through an exponential/logarithm form rather than calling the implementation's helper, independently constructs every normalized target-by-masker coefficient, and independently evaluates the nonlinear excitation pattern.
+
+Three deterministic energy profiles are checked coefficient-by-coefficient and output-by-output. Tolerances are explicit and scale-aware. Additional edge tests cover very small positive energy, overflow from an extreme but finite energy, and rejection of a nonuniform Bark grid. The overflow case must return numerical_failure and leave the output empty.
+
+These are independent implementations of the same documented discrete equations, not independent experimental evidence or a validation against a normative reference executable. The oracle shares the published equation interpretation and the finite-grid convention by design.

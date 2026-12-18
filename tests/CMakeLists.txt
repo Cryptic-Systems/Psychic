@@ -595,3 +595,20 @@ else()
 endif()
 add_test(NAME psychoacoustic_peaq_bounded_adapter_tests
     COMMAND psychoacoustic_peaq_bounded_adapter_tests)
+
+
+# Research-only diagnostic Bark tonality features. Kept test-side and not
+# linked into dsp_engine or any playback/decision path.
+add_executable(psychoacoustic_tonality_features_tests
+    psychoacoustic_tonality_features.cpp
+    psychoacoustic_tonality_features_tests.cpp)
+target_include_directories(psychoacoustic_tonality_features_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_tonality_features_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_tonality_features_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_tonality_features_tests
+    COMMAND psychoacoustic_tonality_features_tests)

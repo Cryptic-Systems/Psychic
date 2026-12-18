@@ -66,8 +66,8 @@ bool estimate_forward_masking(
     for (std::size_t i = 0; i < config.term_count; ++i) {
         const ForwardMaskingTerm& term = config.terms[i];
         kernel += term.weight * std::exp(
-            -input.masker_to_probe_gap_seconds /
-            (term.time_constant_seconds * recovery_scale));
+            (-input.masker_to_probe_gap_seconds / term.time_constant_seconds) /
+            recovery_scale);
     }
     const double duration_fraction = 1.0 - std::exp(
         -input.masker_duration_seconds / config.duration_time_constant_seconds);

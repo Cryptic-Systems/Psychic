@@ -48,6 +48,8 @@ CalibrationRuntimeContext make_context() {
     c.channel_count = 2;
     c.now_utc_seconds = 1800000000;
     c.required_state_confirmed = true;
+    c.accepted_uncertainty_kind = UncertaintyKind::standard;
+    c.maximum_accepted_uncertainty_db = 0.5;
     return c;
 }
 
@@ -62,7 +64,6 @@ AcousticCalibrationProfile make_profile() {
     set_id(p.reference_id, "reference-pair-001");
     set_id(p.instrument_id, "meter-001");
     p.uncertainty_db = 0.25;
-    p.maximum_accepted_uncertainty_db = 0.5;
     p.valid_from_utc_seconds = 1790000000;
     p.valid_until_utc_seconds = 1810000000;
     p.covered_bands[0] = (1u << 3) | (1u << 4);
@@ -213,6 +214,10 @@ void test_fail_closed_validation() {
     profile.uncertainty_db = 0.75;
     assert(validate_acoustic_calibration_profile(profile, context) ==
            CalibrationStatus::uncertainty_exceeded);
+    profile = valid_profile;
+    profile.uncertainty_kind = UncertaintyKind::expanded;
+    assert(validate_acoustic_calibration_profile(profile, context) ==
+           CalibrationStatus::validity_unconfirmed);
     profile = valid_profile;
 
     profile.correction_db[0][3] =

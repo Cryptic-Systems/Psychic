@@ -15,7 +15,7 @@ Branch: `research/psychoacoustic-foundation`
 - Profile validation checks schema, bounded identifiers, analysis tap/configuration, digital convention, route, transducer, channel map, measurement position, reference/instrument identity, validity interval, uncertainty metadata, and per-channel correction coverage.
 - Runtime state that cannot be confirmed returns `validity_unconfirmed`.
 - Forward and inverse per-channel/per-band conversion use only explicitly covered bands. No interpolation or extrapolation is performed.
-- Non-finite conversions and overflow are rejected.
+- Non-finite conversions and Bark mean-square power outside the normalized PCM domain [0, 1] are rejected. The upper bound follows the full-scale mean-square reference and Parseval-consistent normalized PCM input.
 - The calibration implementation is compiled with precise floating-point settings even though the wider DSP target uses fast-math options.
 - `tests/psychoacoustic_calibration_tests.cpp` covers reference conventions, silence, invalid PCM, correction sign, forward/inverse arithmetic, channel/band isolation, coverage, stale and mismatched profiles, uncertainty gating, invalid metadata, and overflow.
 

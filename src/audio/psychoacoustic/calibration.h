@@ -78,6 +78,8 @@ struct CalibrationRuntimeContext {
     std::uint32_t channel_count = 0;
     std::int64_t now_utc_seconds = 0;
     bool required_state_confirmed = false;
+    UncertaintyKind accepted_uncertainty_kind = UncertaintyKind::standard;
+    double maximum_accepted_uncertainty_db = 0.0;
 };
 
 struct AcousticCalibrationProfile {
@@ -99,7 +101,6 @@ struct AcousticCalibrationProfile {
 
     double uncertainty_db = 0.0;
     UncertaintyKind uncertainty_kind = UncertaintyKind::standard;
-    double maximum_accepted_uncertainty_db = 0.0;
     std::int64_t valid_from_utc_seconds = 0;
     std::int64_t valid_until_utc_seconds = 0;
 };

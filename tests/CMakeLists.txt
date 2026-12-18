@@ -792,3 +792,18 @@ else()
 endif()
 add_test(NAME psychoacoustic_temporal_routing_tests
     COMMAND psychoacoustic_temporal_routing_tests)
+
+
+# Conservative temporal routing when event-boundary timestamps are uncertain.
+add_executable(psychoacoustic_temporal_boundary_uncertainty_tests
+    psychoacoustic_temporal_boundary_uncertainty.cpp
+    psychoacoustic_temporal_boundary_uncertainty_tests.cpp)
+target_include_directories(psychoacoustic_temporal_boundary_uncertainty_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_temporal_boundary_uncertainty_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_temporal_boundary_uncertainty_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_temporal_boundary_uncertainty_tests
+    COMMAND psychoacoustic_temporal_boundary_uncertainty_tests)

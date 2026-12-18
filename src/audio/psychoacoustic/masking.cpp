@@ -88,4 +88,51 @@ bool make_schroeder_spreading_candidate(MaskingModelConfig& output) noexcept {
     return true;
 }
 
+
+ // Finite-band average using fixed 8-point Gauss-Legendre quadrature on each
+ // unit Bark interval. The 2-D average treats energy as uniformly distributed
+ // within each source band and averages the response across each target band.
+bool make_schroeder_spreading_band_integrated_candidate(
+    MaskingModelConfig& output) noexcept {
+    constexpr double nodes[8] = {
+        -0.9602898564975363, -0.7966664774136267,
+        -0.5255324099163290, -0.1834346424956498,
+         0.1834346424956498,  0.5255324099163290,
+         0.7966664774136267,  0.9602898564975363};
+    constexpr double weights[8] = {
+        0.1012285362903763, 0.2223810344533745,
+        0.3137066458778873, 0.3626837833783620,
+        0.3626837833783620, 0.3137066458778873,
+        0.2223810344533745, 0.1012285362903763};
+
+    MaskingModelConfig candidate{};
+    for (std::size_t target = 0; target < kBarkBandCount; ++target) {
+        for (std::size_t source = 0; source < kBarkBandCount; ++source) {
+            double integral = 0.0;
+            for (std::size_t ti = 0; ti < 8; ++ti) {
+                const double target_bark = static_cast<double>(target) +
+                                           0.5 + 0.5 * nodes[ti];
+                for (std::size_t si = 0; si < 8; ++si) {
+                    const double source_bark = static_cast<double>(source) +
+                                               0.5 + 0.5 * nodes[si];
+                    const double shifted = (target_bark - source_bark) + 0.474;
+                    const double curve_db = 15.81 + 7.5 * shifted -
+                        17.5 * std::sqrt(1.0 + shifted * shifted);
+                    integral += weights[ti] * weights[si] *
+                                std::pow(10.0, curve_db / 10.0);
+                }
+            }
+            const double average = integral * 0.25;
+            if (!std::isfinite(average) || average < 0.0) {
+                output = MaskingModelConfig{};
+                return false;
+            }
+            candidate.spreading_weights[target * kBarkBandCount + source] =
+                average;
+        }
+    }
+    output = candidate;
+    return true;
+}
+
 } // namespace dsp::psychoacoustic

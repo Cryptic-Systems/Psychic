@@ -459,6 +459,7 @@ add_test(NAME psychoacoustic_bark_tests COMMAND psychoacoustic_bark_tests)
 # Deterministic directional Bark masking threshold tests.
 add_executable(psychoacoustic_masking_tests psychoacoustic_masking_tests.cpp)
 target_include_directories(psychoacoustic_masking_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(psychoacoustic_masking_tests PRIVATE dsp_engine)
 if(MSVC)
     target_compile_options(psychoacoustic_masking_tests PRIVATE /fp:precise)
 else()

@@ -181,32 +181,40 @@ CalibrationStatus validate_acoustic_calibration_profile(
     return CalibrationStatus::valid;
 }
 
-DigitalLevel spl_to_bark_band_power_dbfs(
+CalibratedDigitalBandLevel spl_to_bark_band_power_dbfs(
     double spl_db,
     std::size_t channel,
     std::size_t band,
     const AcousticCalibrationProfile& profile,
     const CalibrationRuntimeContext& context) noexcept {
+    CalibratedDigitalBandLevel result{};
     if (!std::isfinite(spl_db) || channel >= context.channel_count ||
         channel >= kCalibrationMaxChannels || band >= kBarkBandCount) {
-        return {0.0, DigitalLevelStatus::invalid_input};
+        result.status = CalibrationStatus::invalid_measurement;
+        return result;
     }
 
-    if (validate_acoustic_calibration_profile(profile, context) !=
-        CalibrationStatus::valid) {
-        return {0.0, DigitalLevelStatus::invalid_input};
+    const CalibrationStatus profile_status =
+        validate_acoustic_calibration_profile(profile, context);
+    if (profile_status != CalibrationStatus::valid) {
+        result.status = profile_status;
+        return result;
     }
 
     const std::uint32_t band_bit = std::uint32_t{1} << band;
     if ((profile.covered_bands[channel] & band_bit) == 0u) {
-        return {0.0, DigitalLevelStatus::invalid_input};
+        result.status = CalibrationStatus::insufficient_frequency_coverage;
+        return result;
     }
 
     const double dbfs = spl_db - profile.correction_db[channel][band];
     if (!std::isfinite(dbfs)) {
-        return {0.0, DigitalLevelStatus::invalid_input};
+        result.status = CalibrationStatus::invalid_measurement;
+        return result;
     }
-    return {dbfs, DigitalLevelStatus::valid};
+    result.dbfs_power = dbfs;
+    result.status = CalibrationStatus::valid;
+    return result;
 }
 
 CalibratedBandLevel calibrate_bark_band_power_to_spl(

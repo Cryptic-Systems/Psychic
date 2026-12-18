@@ -719,3 +719,18 @@ else()
 endif()
 add_test(NAME psychoacoustic_harmonicity_transient_tests
     COMMAND psychoacoustic_harmonicity_transient_tests)
+
+# Offline forward temporal-masking kernel; parameters remain uncalibrated.
+add_executable(psychoacoustic_forward_masking_tests
+    psychoacoustic_forward_masking.cpp
+    psychoacoustic_forward_masking_tests.cpp)
+target_include_directories(psychoacoustic_forward_masking_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_forward_masking_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_forward_masking_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_forward_masking_tests
+    COMMAND psychoacoustic_forward_masking_tests)
+

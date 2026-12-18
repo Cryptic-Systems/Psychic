@@ -72,7 +72,9 @@ Do not assume the current recovery-time hypothesis is the only plausible level l
 2. **Recovery-time modulation:** masker level changes recovery time constants, as in the current logarithmic candidate. This changes normalized temporal shape away from zero gap.
 3. **Mixture reweighting:** masker level changes the relative weights of fast and slow recovery components while their time constants remain fixed.
 
-The tests mathematically contrast families 1 and 2: amplitude-only scaling preserves normalized shape, while the current candidate changes it with level. This is an equation-identifiability check only; it neither fits perceptual observations nor selects a winning family. Mixture reweighting remains a planned comparison.
+The test comparison now includes all three families. The mixture candidate uses two fixed time constants and a bounded, clipped log-level interpolation between low- and high-level slow-component weights; the fast weight is the remainder of a fixed total weight. This construction preserves the zero-gap sum while changing the normalized decay shape at nonzero gaps. Tests sweep several powers and delays, verify finite bounded output and the chosen monotonic direction, and contrast its parameter operation with recovery-time scaling. The direction and numeric sweep settings are deliberately illustrative, not a universal auditory law.
+
+These are equation-identifiability and software-shape checks only; they neither fit perceptual observations nor select a winning family. Distinct formulas may still be difficult to distinguish over a limited measured delay/level range.
 
 Empirical selection requires compatible published or consented perceptual measurements, matched stimulus domains and masker/probe spectra, held-out conditions, residual analysis, and uncertainty estimates. Penalize unnecessary parameters and abstain outside the measured stimulus envelope. Until such evidence exists, leave level modulation disabled by default and retain the simpler baseline.
 

@@ -201,6 +201,58 @@ int main() {
         }
     }
 
+    // Third level-response family: reweight fixed fast/slow components.
+    // The total weight stays constant, so zero-gap gain is level-invariant;
+    // away from zero, shifting weight toward the slow component changes shape.
+    const double mixture_fast_tau = 0.012;
+    const double mixture_slow_tau = 0.090;
+    const double mixture_total_weight = 0.8;
+    const double mixture_slow_weight_low = 0.20;
+    const double mixture_slow_weight_high = 0.60;
+    const double mixture_reference_power = 1.0;
+    const double mixture_level_span_octaves = 4.0;
+    auto mixture_slow_weight = [&](double power) {
+        const double level_octaves = std::log2(power / mixture_reference_power);
+        const double coordinate = std::max(0.0, std::min(1.0,
+            level_octaves / mixture_level_span_octaves));
+        return mixture_slow_weight_low + coordinate *
+            (mixture_slow_weight_high - mixture_slow_weight_low);
+    };
+    auto mixture_kernel = [&](double power, double gap) {
+        const double slow_weight = mixture_slow_weight(power);
+        const double fast_weight = mixture_total_weight - slow_weight;
+        return fast_weight * std::exp(-gap / mixture_fast_tau) +
+            slow_weight * std::exp(-gap / mixture_slow_tau);
+    };
+    const double mixture_levels[] = {1.0, 2.0, 4.0, 8.0, 16.0};
+    const double mixture_gaps[] = {0.0, 0.01, 0.05, 0.15};
+    for (double gap : mixture_gaps) {
+        double previous_mixture_shape = -1.0;
+        for (double power : mixture_levels) {
+            const double shape = mixture_kernel(power, gap);
+            assert(std::isfinite(shape));
+            assert(shape >= 0.0 && shape <= mixture_total_weight);
+            if (gap == 0.0) {
+                assert(std::abs(shape - mixture_total_weight) < 1.0e-12);
+            } else {
+                assert(shape >= previous_mixture_shape - 1.0e-12);
+            }
+            previous_mixture_shape = shape;
+        }
+    }
+    // Fixed taus + changing weights is a different parameter operation from
+    // changing taus with fixed weights. These are structural comparisons only.
+    const double low_level_mixture = mixture_kernel(1.0, 0.05);
+    const double high_level_mixture = mixture_kernel(16.0, 0.05);
+    assert(high_level_mixture > low_level_mixture);
+    ForwardMaskingEstimate low_level_recovery{}, high_level_recovery{};
+    assert(estimate_forward_masking(ForwardMaskingInput{1.0, 0.05, 0.04},
+                                    level_config, low_level_recovery));
+    assert(estimate_forward_masking(ForwardMaskingInput{16.0, 0.05, 0.04},
+                                    level_config, high_level_recovery));
+    assert(high_level_recovery.normalized_kernel_value >
+           low_level_recovery.normalized_kernel_value);
+
     ForwardMaskingConfig invalid_level_config = level_config;
     invalid_level_config.level_reference_power = 0.0;
     assert(!estimate_forward_masking(ForwardMaskingInput{1.0, 0.01, 0.04},

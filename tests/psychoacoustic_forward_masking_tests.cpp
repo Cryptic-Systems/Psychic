@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include "psychoacoustic_forward_masking.h"
 
 #include <cassert>

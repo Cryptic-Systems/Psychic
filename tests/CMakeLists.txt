@@ -533,3 +533,17 @@ if(MSVC)
 else()
     target_compile_options(psychoacoustic_kissfft_benchmark PRIVATE -fno-fast-math)
 endif()
+
+# Pure digital-level conversion and fail-closed acoustic calibration fixtures.
+add_executable(psychoacoustic_calibration_tests
+    psychoacoustic_calibration_tests.cpp
+    ../src/audio/psychoacoustic/calibration.cpp)
+target_include_directories(psychoacoustic_calibration_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(psychoacoustic_calibration_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_calibration_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_calibration_tests
+    COMMAND psychoacoustic_calibration_tests)

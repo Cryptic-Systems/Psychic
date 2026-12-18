@@ -1,0 +1,27 @@
+# Schroeder Spreading Candidate — Implementation Record
+
+Status: equation-derived research candidate; not calibrated or perceptually validated.
+
+## Source equation
+
+The candidate implements the Schroeder Bark-domain spreading curve cited in the calibration provenance contract and in Najaf-Zadeh and Kabal (2006), DOI 10.1109/TSA.2005.855827:
+
+SpFn(delta) = 15.81 + 7.5(delta + 0.474) - 17.5 sqrt(1 + (delta + 0.474)^2) dB.
+
+The implementation defines delta as target maskee Bark minus source masker Bark. It evaluates each nominal band at its center, i + 0.5 Bark, and converts the relative dB contribution to a linear power weight with 10^(SpFn/10).
+
+## API and behavior
+
+The builder is make_schroeder_spreading_candidate in src/audio/psychoacoustic/masking.h. It fills MaskingModelConfig.spreading_weights using row-major [target_maskee][source_masker] indexing. It leaves absolute_threshold_power and masker_offset_db at zero.
+
+The builder is deterministic, performs no allocation or I/O, and clears the output on its only possible failure path. The generated values are finite, nonnegative relative weights. The rounded source constants yield a same-band value near 0.99968021 rather than exactly 1.0. The function does not renormalize this value because doing so would alter the cited curve.
+
+## Discretization limitation
+
+This first implementation point-samples the curve at Bark-band centers. It does not integrate the curve over finite band intervals, account for partial Nyquist support, or adapt the spreading function to masker level or tonality. The point-sampling choice is explicit and tested so a later band-integrated or level-dependent model can be compared without silently changing semantics.
+
+## Evidence and use boundary
+
+Tests check deterministic generation, finite nonnegative bounded weights, the diagonal response, the published curve's positive/negative separation asymmetry, matrix orientation, and use with a single synthetic masker. These are equation and software-contract checks only.
+
+No absolute threshold is populated because the current analyzer's normalized digital power has no universal conversion to acoustic SPL. No tonality correction or temporal masking is included. Keep this candidate in diagnostic/shadow research use; do not use it to drive EQ, gain, bass, headroom, or production playback decisions.

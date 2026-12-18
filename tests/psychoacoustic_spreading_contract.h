@@ -106,6 +106,20 @@ ContractStatus validate_single_masker_request(
         grid.mapping != model.mapping || masker.source_index >= grid.count) {
         return ContractStatus::invalid_geometry;
     }
+    for (std::size_t i = 0; i < grid.count; ++i) {
+        if (!std::isfinite(grid.centres[i]) ||
+            !std::isfinite(grid.lower_edges[i]) ||
+            !std::isfinite(grid.upper_edges[i]) ||
+            !std::isfinite(grid.centre_frequencies_hz[i]) ||
+            grid.lower_edges[i] >= grid.upper_edges[i] ||
+            grid.centres[i] < grid.lower_edges[i] ||
+            grid.centres[i] > grid.upper_edges[i] ||
+            grid.centre_frequencies_hz[i] <= 0.0 ||
+            (i > 0 && (grid.centres[i] <= grid.centres[i - 1] ||
+                       grid.lower_edges[i] < grid.upper_edges[i - 1]))) {
+            return ContractStatus::invalid_geometry;
+        }
+    }
     if (!masker.source_valid) return ContractStatus::not_observable;
     if (model.requires_calibration &&
         (masker.calibration_status != CalibrationEvidenceStatus::valid ||

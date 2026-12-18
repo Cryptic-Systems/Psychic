@@ -95,7 +95,10 @@ No default values are introduced by this document. A missing or invalid provenan
 - Najaf-Zadeh, H. and Kabal, P. (2006). *Perceptual Coding of Narrow-Band Audio Signals at Low Rates*. IEEE Transactions on Audio, Speech, and Language Processing, 14(2), 609–619. DOI: [10.1109/TSA.2005.855827](https://doi.org/10.1109/TSA.2005.855827). The paper presents a Schroeder spreading function within a specific Bark-domain coder and discusses tonality-dependent offsets and hearing-threshold comparison.
 - ISO 226:2023. *Acoustics — Normal equal-loudness-level contours*, Edition 3. [ISO standard page](https://www.iso.org/standard/83117.html). Its scope and listening conditions must be respected; it is not a generic digital masking preset.
 
-
 ### Level-dependent spreading research references
 
 A separate literature-review record compares two published triangular candidates and records their units, sign conventions, limitations, and implementation gates: [Level-Dependent Spreading Research](PSYCHOACOUSTIC_LEVEL_DEPENDENT_SPREADING_RESEARCH.md). The two-slope Bark approximation described by Bosi and Goldberg explicitly takes masker level in dB SPL. The NTIA WASPAA 1995 candidate additionally depends on masker frequency. Neither can be driven by normalized PCM power without a documented electroacoustic calibration. These are research candidates only; no coefficients are approved.
+
+### Acoustic calibration contract
+
+The companion [Acoustic Calibration Contract](PSYCHOACOUSTIC_ACOUSTIC_CALIBRATION_CONTRACT.md) defines the proposed profile metadata, unit conversion semantics, invalidation rules, uncertainty handling, and implementation gates. It is a design document only; no SPL conversion is implemented.

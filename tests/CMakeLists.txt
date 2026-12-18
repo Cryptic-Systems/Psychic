@@ -467,6 +467,18 @@ else()
 endif()
 add_test(NAME psychoacoustic_masking_tests COMMAND psychoacoustic_masking_tests)
 
+# Independent mathematical oracle for the level-dependent Bark spreading
+# equation. Test-only: no production SPL estimator or masking path is added.
+add_executable(psychoacoustic_level_dependent_reference_tests
+    psychoacoustic_level_dependent_reference_tests.cpp)
+if(MSVC)
+    target_compile_options(psychoacoustic_level_dependent_reference_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_level_dependent_reference_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_level_dependent_reference_tests
+    COMMAND psychoacoustic_level_dependent_reference_tests)
+
 # Independent O(N^2) DFT oracle and one-sided power/Parseval contract tests.
 # This remains test-only; it is not a production transform implementation.
 add_executable(psychoacoustic_spectrum_reference_tests psychoacoustic_spectrum_reference_tests.cpp)

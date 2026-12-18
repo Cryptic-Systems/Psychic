@@ -104,7 +104,9 @@ void verify_band_integrated_candidate() {
 }
 
 int main() {
-    verify_band_integrated_candidate();\n\n    // Literature-derived Schroeder candidate: deterministic, directional,
+    verify_band_integrated_candidate();
+
+    // Literature-derived Schroeder candidate: deterministic, directional,
     // relative-power only, with no absolute threshold or tonality offset.
     MaskingModelConfig schroeder{};
     assert(make_schroeder_spreading_candidate(schroeder));

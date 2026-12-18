@@ -508,6 +508,99 @@ int main() {
                 "train RMSE=%.6f, held-out RMSE=%.6f, max held-out=%.6f\\n",
                 std::sqrt(best_fit_error), holdout_rmse,
                 holdout_maximum_error);
+    
+    // Reverse the experiment: generate level-dependent mixture-reweighting
+    // data, then fit a recovery-time family with shared level-dependent time
+    // scaling. Evaluate on held-out levels and delays.
+    auto mixture_reweighting_target = [](double power, double gap) {
+        const double level_coordinate = std::max(0.0, std::min(1.0,
+            std::log2(power) / 4.0));
+        const double slow_weight = 0.3 + 0.3 * level_coordinate;
+        return (0.9 - slow_weight) * std::exp(-gap / 0.02) +
+               slow_weight * std::exp(-gap / 0.08);
+    };
+    auto fitted_recovery_time = [](double power, double gap,
+                                   double fast_tau, double slow_tau,
+                                   double fast_weight,
+                                   double level_sensitivity) {
+        const double scale = 1.0 + level_sensitivity *
+            std::max(0.0, std::log(power));
+        return fast_weight * std::exp(-gap / (fast_tau * scale)) +
+               (0.9 - fast_weight) *
+                   std::exp(-gap / (slow_tau * scale));
+    };
+
+    double reverse_best_error = std::numeric_limits<double>::infinity();
+    double reverse_fast_tau = 0.0;
+    double reverse_slow_tau = 0.0;
+    double reverse_fast_weight = 0.0;
+    double reverse_level_sensitivity = 0.0;
+    for (std::size_t fast_index = 0; fast_index < 22u; ++fast_index) {
+        const double fast_tau = 0.008 + 0.002 * fast_index;
+        for (std::size_t slow_index = 0; slow_index < 31u; ++slow_index) {
+            const double slow_tau = 0.05 + 0.005 * slow_index;
+            if (slow_tau <= fast_tau) continue;
+            for (std::size_t weight_index = 0;
+                 weight_index < 15u; ++weight_index) {
+                const double fast_weight = 0.1 + 0.05 * weight_index;
+                for (std::size_t sensitivity_index = 0;
+                     sensitivity_index < 25u; ++sensitivity_index) {
+                    const double sensitivity =
+                        0.025 * sensitivity_index;
+                    double squared_error = 0.0;
+                    std::size_t observations = 0u;
+                    for (double power : fit_training_levels) {
+                        for (double gap : fit_training_gaps) {
+                            const double difference = fitted_recovery_time(
+                                power, gap, fast_tau, slow_tau,
+                                fast_weight, sensitivity) -
+                                mixture_reweighting_target(power, gap);
+                            squared_error += difference * difference;
+                            ++observations;
+                        }
+                    }
+                    const double mean_squared_error =
+                        squared_error / static_cast<double>(observations);
+                    if (mean_squared_error < reverse_best_error) {
+                        reverse_best_error = mean_squared_error;
+                        reverse_fast_tau = fast_tau;
+                        reverse_slow_tau = slow_tau;
+                        reverse_fast_weight = fast_weight;
+                        reverse_level_sensitivity = sensitivity;
+                    }
+                }
+            }
+        }
+    }
+    assert(std::isfinite(reverse_best_error));
+    assert(reverse_slow_tau > reverse_fast_tau);
+    assert(std::sqrt(reverse_best_error) < 0.01);
+
+    double reverse_holdout_squared_error = 0.0;
+    double reverse_holdout_maximum_error = 0.0;
+    std::size_t reverse_holdout_observations = 0u;
+    for (double power : fit_holdout_levels) {
+        for (double gap : fit_holdout_gaps) {
+            const double difference = fitted_recovery_time(
+                power, gap, reverse_fast_tau, reverse_slow_tau,
+                reverse_fast_weight, reverse_level_sensitivity) -
+                mixture_reweighting_target(power, gap);
+            reverse_holdout_squared_error += difference * difference;
+            reverse_holdout_maximum_error = std::max(
+                reverse_holdout_maximum_error, std::abs(difference));
+            ++reverse_holdout_observations;
+        }
+    }
+    const double reverse_holdout_rmse = std::sqrt(
+        reverse_holdout_squared_error /
+        static_cast<double>(reverse_holdout_observations));
+    assert(reverse_holdout_rmse < 0.01);
+    assert(reverse_holdout_maximum_error < 0.01);
+    std::printf("Recovery-time fit to mixture-reweighting synthetic target: "
+                "train RMSE=%.6f, held-out RMSE=%.6f, max held-out=%.6f\\n",
+                std::sqrt(reverse_best_error), reverse_holdout_rmse,
+                reverse_holdout_maximum_error);
+
 
     std::puts("Forward masking kernel tests passed.");
     return 0;

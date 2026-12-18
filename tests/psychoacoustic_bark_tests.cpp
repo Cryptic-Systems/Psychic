@@ -6,6 +6,8 @@
 #include <limits>
 
 using dsp::psychoacoustic::BarkBandMap;
+using dsp::psychoacoustic::BarkBandPower;
+using dsp::psychoacoustic::aggregate_bark_band_power;
 using dsp::psychoacoustic::bark_to_hz;
 using dsp::psychoacoustic::hz_to_bark;
 using dsp::psychoacoustic::kBarkBandCount;
@@ -14,6 +16,12 @@ using dsp::psychoacoustic::make_bark_band_map;
 namespace {
 bool near(double a, double b, double tolerance) {
     return std::abs(a - b) <= tolerance;
+}
+
+double total(const BarkBandPower& result) {
+    double sum = result.unmapped_power;
+    for (double value : result.power) sum += value;
+    return sum;
 }
 }
 
@@ -69,6 +77,65 @@ int main() {
             assert((limited_map.valid_mask & (std::uint32_t{1} << i)) == 0u);
         }
     }
+
+    // Constant spectrum density should conserve the sum of all one-sided
+    // bin powers, including energy above the 24-Bark reporting range.
+    constexpr std::size_t fft_size = 2048;
+    constexpr std::size_t bins = fft_size / 2 + 1;
+    double spectrum[bins]{};
+    double input_sum = 0.0;
+    for (std::size_t i = 0; i < bins; ++i) {
+        spectrum[i] = 0.001 * static_cast<double>(i + 1);
+        input_sum += spectrum[i];
+    }
+    BarkBandPower aggregate;
+    assert(aggregate_bark_band_power(spectrum, bins, fft_size, 48000.0,
+                                     full_map, aggregate));
+    assert(near(total(aggregate), input_sum, 1e-9));
+    assert(aggregate.valid_mask == full_map.valid_mask);
+    assert(aggregate.unmapped_power > 0.0);
+
+    // A single interior bin is divided fractionally at a band boundary;
+    // the total remains exactly the input bin power.
+    double impulse_bin[bins]{};
+    const std::size_t boundary_bin = static_cast<std::size_t>(
+        std::floor(bark_to_hz(8.0) / (48000.0 / fft_size)));
+    impulse_bin[boundary_bin] = 1.0;
+    BarkBandPower boundary_result;
+    assert(aggregate_bark_band_power(impulse_bin, bins, fft_size, 48000.0,
+                                     full_map, boundary_result));
+    assert(near(total(boundary_result), 1.0, 1e-12));
+    std::size_t nonzero_bands = 0;
+    for (double value : boundary_result.power) {
+        if (value > 0.0) ++nonzero_bands;
+    }
+    assert(nonzero_bands >= 1u);
+
+    // Nyquist endpoint and partial-band handling at a lower sample rate.
+    double nyquist_only[bins]{};
+    nyquist_only[bins - 1] = 0.75;
+    BarkBandPower nyquist_result;
+    assert(aggregate_bark_band_power(nyquist_only, bins, fft_size, 8000.0,
+                                     limited_map, nyquist_result));
+    assert(near(total(nyquist_result), 0.75, 1e-12));
+
+    // Silence is deterministic and remains zero.
+    double silence[bins]{};
+    BarkBandPower silent_result;
+    assert(aggregate_bark_band_power(silence, bins, fft_size, 48000.0,
+                                     full_map, silent_result));
+    assert(total(silent_result) == 0.0);
+
+    // Reject malformed dimensions, stale maps, and invalid spectral values.
+    assert(!aggregate_bark_band_power(spectrum, bins - 1, fft_size, 48000.0,
+                                      full_map, aggregate));
+    assert(total(aggregate) == 0.0);
+    assert(!aggregate_bark_band_power(spectrum, bins, fft_size, 44100.0,
+                                      full_map, aggregate));
+    spectrum[7] = -1.0;
+    assert(!aggregate_bark_band_power(spectrum, bins, fft_size, 48000.0,
+                                      full_map, aggregate));
+    assert(total(aggregate) == 0.0);
 
     BarkBandMap invalid_map;
     assert(!make_bark_band_map(0.0, invalid_map));

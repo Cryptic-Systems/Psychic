@@ -129,3 +129,10 @@ Candidate A's two-slope equation is corroborated in Marina Bosi's university lec
 Candidate C provides a separately documented, richer level-/frequency-dependent alternative, but it uses a different Bark mapping, band grid, nonlinear summation, and normalization. It is not interchangeable with Candidate A. Candidate B (NTIA WASPAA 1995) remains a third distinct family and needs its own complete source/definition audit.
 
 **Current decision:** do not add a level-dependent runtime model yet. The calibration layer now provides a fail-closed host-side conversion boundary, but no real electroacoustic calibration profile or device-state integration exists. The next technical gate is a source-and-model comparison with explicit input/output units, reference level, frequency scale, masker class, normalization, and valid domain. Only after that comparison should we select a model family and design its API. All candidates remain research-only.
+
+
+## Source-audit follow-up
+
+A source-grounded comparison of the Bosi–Goldberg approximation, Voran/NTIA TRIFL, and the PEAQ FFT ear-model spreading stage is recorded in [Psychoacoustic Model Selection Audit](PSYCHOACOUSTIC_MODEL_SELECTION_AUDIT.md). The audit verifies the Bosi–Goldberg equation in the book itself and clarifies that it is explicitly a first approximation based on narrow-band-noise data. It also records the distinct masker-frequency dependency and audio-program comparison scope of TRIFL, and the per-masker/per-target normalization plus 0.4-power synthesis required by PEAQ.
+
+The audit does not select a winner. The current fixed linear-power matrix API cannot faithfully represent all these model families. No new model implementation is approved; the next software step should be a model-neutral worker-side interface design, not a new coefficient preset.

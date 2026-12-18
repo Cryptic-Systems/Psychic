@@ -158,7 +158,7 @@ bool estimate_spectral_harmonicity(
             const double score = energy_fraction * coverage;
             if (score > best_score ||
                 (score == best_score && matches > best_matches) ||
-                (score == best_score && matches == best_matches && f0 < best_f0)) {
+                (score == best_score && matches == best_matches && f0 > best_f0)) {
                 best_score = score;
                 best_f0 = f0;
                 best_matches = matches;

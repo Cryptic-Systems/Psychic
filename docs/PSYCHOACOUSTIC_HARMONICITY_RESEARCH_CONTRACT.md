@@ -40,8 +40,10 @@ The bounded search has at most 128 × 64 candidates, each checking at most 64 ha
 - Single-peak abstention and insufficient harmonic evidence.
 - Silence, malformed PSD, non-finite values, invalid configuration.
 - Deterministic peak cap and bounded candidate search.
-- These fixtures exercise one FFT resolution, one off-bin fundamental, and one simple broadband pedestal; they are not comprehensive noise-floor or window sweeps.
-- Later work: systematic FFT-resolution/window sweeps, randomized but seeded noise-floor sweeps, inharmonicity sweeps, and comparison with published listening data.
+- The baseline fixtures exercise one FFT resolution, one off-bin fundamental, and one simple broadband pedestal; they are not comprehensive noise-floor or window sweeps.
+- A separate deterministic grid-sensitivity fixture tests ideal quantized peak locations at 48 kHz with FFT sizes 2048, 4096, 8192, 16384, and 32768. It requires all five harmonic peaks to match and limits fundamental error to one bin width at each resolution.
+- The resolution fixture models quantization of ideal PSD peak bins only. It does not compute a time-domain FFT, apply a window, or model spectral leakage/main-lobe width; its tolerance must not be interpreted as real-world pitch accuracy.
+- Later work: controlled window/leakage fixtures through an actual FFT path, seeded noise-floor sweeps, inharmonicity sweeps, and comparison with published listening data.
 
 ## Integration boundary
 

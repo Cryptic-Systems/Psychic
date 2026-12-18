@@ -36,6 +36,15 @@ jobs:
         run: cmake --build build -j$(nproc)
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure --timeout 60
+      - name: Run informational psychoacoustic FFT benchmark
+        run: ./build/tests/psychoacoustic_kissfft_benchmark > build/psychoacoustic-kissfft-benchmark.csv
+      - name: Upload psychoacoustic FFT benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychoacoustic-kissfft-benchmark-linux
+          path: build/psychoacoustic-kissfft-benchmark.csv
+          if-no-files-found: error
+          retention-days: 14
   build-macos:
     name: Build & Test (macOS)
     runs-on: macos-latest

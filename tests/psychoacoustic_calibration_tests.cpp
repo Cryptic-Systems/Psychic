@@ -176,6 +176,9 @@ void test_profile_and_conversion() {
     assert(calibrate_bark_band_power_to_spl(-1.0, 0, 3,
                profile, context).status ==
            CalibrationStatus::invalid_measurement);
+    assert(calibrate_bark_band_power_to_spl(1.01, 0, 3,
+               profile, context).status ==
+           CalibrationStatus::invalid_measurement);
     assert(calibrate_bark_band_power_to_spl(0.01, 8, 3,
                profile, context).status ==
            CalibrationStatus::invalid_measurement);
@@ -237,10 +240,9 @@ void test_fail_closed_validation() {
 
     profile = valid_profile;
     context = make_context();
-    profile.correction_db[0][3] = std::numeric_limits<double>::max();
-    const CalibratedBandLevel overflow =
-        calibrate_bark_band_power_to_spl(1.0e308, 0, 3, profile, context);
-    assert(overflow.status == CalibrationStatus::invalid_measurement);
+    const CalibratedBandLevel out_of_domain =
+        calibrate_bark_band_power_to_spl(1.01, 0, 3, profile, context);
+    assert(out_of_domain.status == CalibrationStatus::invalid_measurement);
 
     profile = valid_profile;
     context = make_context();

@@ -121,7 +121,7 @@ bool extract_bark_tonality_features(
         double neighbour_sum = 0.0;
         std::size_t neighbour_count = 0u;
         const std::size_t radius = config.peak_neighborhood_radius;
-        const std::size_t begin = peak_bin > radius ? peak_bin - radius : first;
+        const std::size_t begin = std::max(first, peak_bin > radius ? peak_bin - radius : first);
         const std::size_t end = std::min(last, peak_bin + radius);
         for (std::size_t bin = begin; bin <= end; ++bin) {
             if (bin == peak_bin) continue;

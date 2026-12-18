@@ -64,6 +64,7 @@ void run_case(std::size_t n, std::size_t channels) {
     g_fft_allocator_calls = 0;
     for (std::size_t i = 0; i < kWarmupIterations; ++i) execute();
     const std::size_t warmup_allocations = g_fft_allocator_calls;
+    g_fft_allocator_calls = 0;
 
     std::vector<double> batch_us;
     batch_us.reserve(kBatches);
@@ -108,7 +109,7 @@ extern "C" void psycho_fft_test_free(void* pointer) {
 }
 
 int main() {
-    std::cout << "fft_size,channels,iterations_per_batch,batches,mean_us_per_transform,"
+    std::cout << "fft_size,channels,iterations_per_batch,batches,setup_us,mean_us_per_transform,"
                  "p50_us_per_transform,p95_us_per_transform,p99_us_per_transform,"
                  "max_batch_us_per_transform,coefficient_of_variation,warmup_allocations,measured_allocations,"
                  "plan_bytes\n";

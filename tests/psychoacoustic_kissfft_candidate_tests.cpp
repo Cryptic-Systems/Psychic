@@ -11,7 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <limits>
+#include <initializer_list>
 #include <vector>
 
 namespace {
@@ -88,6 +88,10 @@ void run_size(std::size_t n) {
     std::vector<double> input(n, 0.0);
     input[0] = 1.0;
     check_transform(plan, input, bins, n <= 256);
+
+    std::fill(input.begin(), input.end(), 0.0);
+    check_transform(plan, input, bins, n <= 256);
+    for (const auto& bin : bins) assert(bin.r == 0.0 && bin.i == 0.0);
 
     std::fill(input.begin(), input.end(), 0.25);
     check_transform(plan, input, bins, n <= 256);

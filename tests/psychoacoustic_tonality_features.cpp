@@ -13,6 +13,7 @@ bool extract_bark_tonality_features(
     TonalityFeatureFrame& output) noexcept {
     output = TonalityFeatureFrame{};
     if (input.psd_per_hz == nullptr || input.fft_size < 8u ||
+        input.fft_size > kMaximumTonalityFftSize ||
         (input.fft_size & 1u) != 0u ||
         input.bin_count != input.fft_size / 2u + 1u ||
         !std::isfinite(input.sample_rate_hz) || input.sample_rate_hz <= 0.0 ||
@@ -23,9 +24,28 @@ bool extract_bark_tonality_features(
         !std::isfinite(config.psd_floor) || config.psd_floor <= 0.0 ||
         config.minimum_bins < 3u ||
         config.minimum_bins > std::numeric_limits<std::uint16_t>::max() ||
-        config.peak_neighborhood_radius == 0u) {
+        config.peak_neighborhood_radius == 0u ||
+        config.peak_neighborhood_radius > kMaximumPeakNeighborhoodRadius) {
         return false;
     }
+
+    // Validate the supplied map's ordered, contiguous geometry and mask.
+    std::uint32_t expected_mask = 0u;
+    double expected_lower = 0.0;
+    for (std::size_t i = 0; i < kBarkBandCount; ++i) {
+        const BarkBand& band = map.bands[i];
+        if (!std::isfinite(band.lower_hz) || !std::isfinite(band.upper_hz) ||
+            !std::isfinite(band.usable_upper_hz) ||
+            band.lower_hz != expected_lower || band.upper_hz <= band.lower_hz ||
+            band.usable_upper_hz != std::min(band.upper_hz, map.nyquist_hz))
+            return false;
+        const bool supported = band.lower_hz < map.nyquist_hz &&
+                               band.usable_upper_hz > band.lower_hz;
+        if (supported != band.supported_below_nyquist) return false;
+        if (supported) expected_mask |= (std::uint32_t{1} << i);
+        expected_lower = band.upper_hz;
+    }
+    if (expected_mask != map.valid_mask) return false;
 
     for (std::size_t bin = 0; bin < input.bin_count; ++bin) {
         if (!std::isfinite(input.psd_per_hz[bin]) ||

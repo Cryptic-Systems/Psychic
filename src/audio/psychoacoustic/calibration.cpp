@@ -123,6 +123,9 @@ CalibrationStatus validate_acoustic_calibration_profile(
         profile.uncertainty_db < 0.0 ||
         !std::isfinite(profile.maximum_accepted_uncertainty_db) ||
         profile.maximum_accepted_uncertainty_db < 0.0 ||
+        (profile.uncertainty_kind != UncertaintyKind::standard &&
+         profile.uncertainty_kind != UncertaintyKind::expanded &&
+         profile.uncertainty_kind != UncertaintyKind::bounded) ||
         profile.valid_from_utc_seconds <= 0 ||
         profile.valid_until_utc_seconds <= profile.valid_from_utc_seconds) {
         return CalibrationStatus::invalid_measurement;

@@ -121,8 +121,8 @@ CalibrationStatus validate_acoustic_calibration_profile(
         !valid_analysis(profile.analysis) ||
         !std::isfinite(profile.uncertainty_db) ||
         profile.uncertainty_db < 0.0 ||
-        !std::isfinite(profile.maximum_accepted_uncertainty_db) ||
-        profile.maximum_accepted_uncertainty_db < 0.0 ||
+        !std::isfinite(context.maximum_accepted_uncertainty_db) ||
+        context.maximum_accepted_uncertainty_db < 0.0 ||
         (profile.uncertainty_kind != UncertaintyKind::standard &&
          profile.uncertainty_kind != UncertaintyKind::expanded &&
          profile.uncertainty_kind != UncertaintyKind::bounded) ||
@@ -160,7 +160,10 @@ CalibrationStatus validate_acoustic_calibration_profile(
         return CalibrationStatus::incompatible_analysis_config;
     }
 
-    if (profile.uncertainty_db > profile.maximum_accepted_uncertainty_db) {
+    if (profile.uncertainty_kind != context.accepted_uncertainty_kind) {
+        return CalibrationStatus::validity_unconfirmed;
+    }
+    if (profile.uncertainty_db > context.maximum_accepted_uncertainty_db) {
         return CalibrationStatus::uncertainty_exceeded;
     }
 

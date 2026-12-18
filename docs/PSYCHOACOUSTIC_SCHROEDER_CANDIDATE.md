@@ -51,3 +51,12 @@ The test deliberately writes large finite sentinel values into unsupported input
 A deterministic test-only comparison now exercises both discretizations with four constructed Bark-power profiles: an isolated tonal masker, a sparse three-masker profile, a two-tone profile, and a dense deterministic noise-like profile. Each profile is evaluated at three input-power scales. The test checks finite nonnegative outputs, matching validity masks, zero-offset threshold/excitation agreement, observable differences between the two discretizations, and linear scaling with input power.
 
 The dense profile is a mathematical power vector, not rendered noise or an audio corpus. Likewise, the tonal and sparse cases are abstract Bark-band constructions rather than perceptual listening stimuli. These tests characterize how the two matrices respond to controlled inputs; they do not estimate audibility, masking accuracy, or a preferred winner. The comparison intentionally has no pass criterion that rewards one candidate for producing a larger or smaller threshold.
+
+
+## Per-masker strength adjustment interface
+
+MaskingModelConfig now includes masker_strength_db[24], an optional dB adjustment for each source masker band. Each source contribution is multiplied by 10^(adjustment_db/10) before accumulation into target-band excitation. The existing global masker_offset_db remains a separate post-summation multiplier. A zero-filled configuration preserves previous behavior.
+
+This is an adjustment interface, not a level-dependent psychoacoustic law. The engine does not estimate masker level, tonality, noisiness, or audibility, and does not choose adjustment values. A future estimator must provide documented equations/data, input units, valid level domain, confidence/abstention behavior, and independent numerical tests before populating this vector. Normalized digital power cannot be treated as dB SPL without calibrated signal-chain mapping.
+
+Tests apply distinct positive and negative adjustments to synthetic source bands, verify linear-power contributions, and reject non-finite or overflowing adjustment gains. No preset or adjustment curve is introduced. This remains diagnostic research infrastructure, not a perceptually validated model and must not control production EQ or gain.

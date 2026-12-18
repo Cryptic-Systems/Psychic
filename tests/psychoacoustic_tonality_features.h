@@ -19,6 +19,9 @@ enum class TonalityFeatureStatus : std::uint8_t {
     not_observable
 };
 
+constexpr std::size_t kMaximumTonalityFftSize = 65536u;
+constexpr std::size_t kMaximumPeakNeighborhoodRadius = 64u;
+
 struct TonalityPsdView {
     // One-sided power spectral density, in a caller-declared consistent
     // power-per-Hz unit. DC and Nyquist follow the one-sided convention.

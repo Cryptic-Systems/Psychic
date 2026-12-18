@@ -9,6 +9,7 @@ bool compute_bark_masking_threshold(const BarkBandPower& input,
                                     const MaskingModelConfig& config,
                                     BarkMaskingResult& output) noexcept {
     output = BarkMaskingResult{};
+    BarkMaskingResult computed{};
     constexpr std::uint32_t kAllBandsMask =
         (std::uint32_t{1} << kBarkBandCount) - 1u;
 
@@ -54,10 +55,11 @@ bool compute_bark_masking_threshold(const BarkBandPower& input,
                 : masker_threshold;
         if (!std::isfinite(threshold)) return false;
 
-        output.excitation_power[target] = excitation;
-        output.masking_threshold_power[target] = threshold;
-        output.valid_mask |= target_bit;
+        computed.excitation_power[target] = excitation;
+        computed.masking_threshold_power[target] = threshold;
+        computed.valid_mask |= target_bit;
     }
+    output = computed;
     return true;
 }
 

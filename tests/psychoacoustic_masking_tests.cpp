@@ -14,7 +14,6 @@ bool near(double a, double b, double tolerance = 1e-12) {
 }
 
 int main() {
-    BarkPowerDoesNotExist:
     BarkBandPower input{};
     input.valid_mask = (std::uint32_t{1} << 2) |
                        (std::uint32_t{1} << 3) |

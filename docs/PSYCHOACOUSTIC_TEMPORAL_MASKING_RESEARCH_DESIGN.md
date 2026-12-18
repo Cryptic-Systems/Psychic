@@ -159,6 +159,12 @@ No synthetic test can establish human detection thresholds. Future perceptual ca
 - No production dependency, callback integration, or public API change without explicit approval.
 
 
+## Forward-masking multi-masker accumulation experiment
+
+The offline forward accumulator in `tests/psychoacoustic_forward_masking_accumulation.h/.cpp` mirrors the backward-path experiment while remaining independently typed and tested. It evaluates the same two candidate orders with fixed capacity eight, a positive reference power, and a compressive exponent in (0, 1]. The forward temporal kernel supplies contributions for several masker-to-probe gaps; a masker outside the configured forward support is excluded rather than silently treated as an active contribution.
+
+Tests compare both orders against independently written scalar oracles, verify that the nonlinear example distinguishes the orders, confirm exponent-one identity, permutation invariance, zero handling, invalid-input rejection, and explicit overflow failure. This validates bounded forward-path arithmetic and timing integration only. It does not demonstrate real multi-masker additivity or choose a universal accumulation law.
+
 ## First backward-masking kernel prototype
 
 The independent offline implementation is in `tests/psychoacoustic_backward_masking.h/.cpp`. Its input interval is explicitly the non-negative time from probe offset to the later masker onset; negative intervals and simultaneous overlap are not accepted by this component and remain routed to the simultaneous-masking path. It evaluates a fixed-capacity mixture of up to four independently configured exponential terms over a caller-declared finite support. The coefficients and time constants are independent of the forward kernel, and no symmetry or shared decay parameter is imposed.

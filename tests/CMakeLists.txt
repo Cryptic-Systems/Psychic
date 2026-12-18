@@ -547,3 +547,19 @@ else()
 endif()
 add_test(NAME psychoacoustic_calibration_tests
     COMMAND psychoacoustic_calibration_tests)
+
+# Research-only PEAQ-style spreading and synthesis reference. This target is
+# test-side only and is deliberately not linked into dsp_engine.
+add_executable(psychoacoustic_peaq_reference_tests
+    psychoacoustic_peaq_reference.cpp
+    psychoacoustic_peaq_reference_tests.cpp
+)
+target_include_directories(psychoacoustic_peaq_reference_tests PRIVATE
+    \${CMAKE_CURRENT_SOURCE_DIR}
+)
+if(MSVC)
+    target_compile_options(psychoacoustic_peaq_reference_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_peaq_reference_tests PRIVATE -fno-exceptions -fno-rtti -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_peaq_reference_tests COMMAND psychoacoustic_peaq_reference_tests)

@@ -1,4 +1,5 @@
 #include "audio/psychoacoustic/masking.h"
+#include "audio/psychoacoustic/bark_bands.h"
 
 #include <cassert>
 #include <cmath>
@@ -75,6 +76,78 @@ double midpoint_band_average(std::size_t target, std::size_t masker) {
     return sum / static_cast<double>(subdivisions * subdivisions);
 }
 
+
+void verify_partial_nyquist_masking(const MaskingModelConfig& point_sampled,
+                                   const MaskingModelConfig& band_integrated) {
+    // Exercise several Nyquist positions, including a partial top Bark band.
+    // The Nyquist endpoint is intentionally populated to verify that the
+    // aggregator assigns it only to supported Bark regions.
+    constexpr std::size_t fft_size = 2048;
+    constexpr std::size_t bin_count = fft_size / 2 + 1;
+    const double sample_rates[] = {8000.0, 11025.0, 16000.0};
+
+    for (double sample_rate : sample_rates) {
+        BarkBandMap map{};
+        assert(make_bark_band_map(sample_rate, map));
+        assert(map.valid_mask != 0u);
+        assert(map.valid_mask != 0x00FFFFFFu);
+
+        double spectrum[bin_count]{};
+        spectrum[bin_count - 1] = 0.75; // exact Nyquist bin
+        spectrum[bin_count - 2] = 0.25; // immediately below Nyquist
+        BarkBandPower aggregated{};
+        assert(aggregate_bark_band_power(spectrum, bin_count, fft_size,
+                                         sample_rate, map, aggregated));
+        assert(aggregated.valid_mask == map.valid_mask);
+        assert(near(aggregated.unmapped_power, 0.0, 1e-12));
+
+        // Unsupported bands must not receive power from the Nyquist edge.
+        for (std::size_t band = 0; band < kBarkBandCount; ++band) {
+            if ((map.valid_mask & (std::uint32_t{1} << band)) == 0u) {
+                assert(aggregated.power[band] == 0.0);
+            }
+        }
+
+        // Deliberately poison invalid-band storage with finite values. The
+        // masking engine must use the validity mask, not stale array contents.
+        BarkBandPower input = aggregated;
+        for (std::size_t band = 0; band < kBarkBandCount; ++band) {
+            if ((map.valid_mask & (std::uint32_t{1} << band)) == 0u) {
+                input.power[band] = 1000000.0 + static_cast<double>(band);
+            }
+        }
+
+        const MaskingModelConfig* candidates[] = {
+            &point_sampled, &band_integrated
+        };
+        for (const MaskingModelConfig* candidate : candidates) {
+            BarkMaskingResult result{};
+            assert(compute_bark_masking_threshold(input, *candidate, result));
+            assert(result.valid_mask == map.valid_mask);
+
+            for (std::size_t target = 0; target < kBarkBandCount; ++target) {
+                const std::uint32_t target_bit = std::uint32_t{1} << target;
+                if ((map.valid_mask & target_bit) == 0u) {
+                    assert(result.excitation_power[target] == 0.0);
+                    assert(result.masking_threshold_power[target] == 0.0);
+                    continue;
+                }
+
+                double expected = 0.0;
+                for (std::size_t masker = 0; masker < kBarkBandCount; ++masker) {
+                    if ((map.valid_mask & (std::uint32_t{1} << masker)) == 0u) {
+                        continue;
+                    }
+                    expected += aggregated.power[masker] *
+                        candidate->spreading_weights[target * kBarkBandCount + masker];
+                }
+                assert(near(result.excitation_power[target], expected, 1e-11));
+                assert(near(result.masking_threshold_power[target], expected, 1e-11));
+            }
+        }
+    }
+}
+
 void verify_band_integrated_candidate() {
     MaskingModelConfig integrated{};
     assert(make_schroeder_spreading_band_integrated_candidate(integrated));
@@ -105,6 +178,12 @@ void verify_band_integrated_candidate() {
 
 int main() {
     verify_band_integrated_candidate();
+
+    MaskingModelConfig point_candidate{};
+    MaskingModelConfig integrated_candidate{};
+    assert(make_schroeder_spreading_candidate(point_candidate));
+    assert(make_schroeder_spreading_band_integrated_candidate(integrated_candidate));
+    verify_partial_nyquist_masking(point_candidate, integrated_candidate);
 
     // Literature-derived Schroeder candidate: deterministic, directional,
     // relative-power only, with no absolute threshold or tonality offset.

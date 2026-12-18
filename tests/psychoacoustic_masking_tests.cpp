@@ -148,6 +148,102 @@ void verify_partial_nyquist_masking(const MaskingModelConfig& point_sampled,
     }
 }
 
+
+BarkBandPower make_tonal_case() {
+    BarkBandPower x{};
+    x.valid_mask = (std::uint32_t{1} << kBarkBandCount) - 1u;
+    x.power[8] = 1.0;
+    return x;
+}
+
+BarkBandPower make_sparse_case() {
+    BarkBandPower x{};
+    x.valid_mask = (std::uint32_t{1} << kBarkBandCount) - 1u;
+    x.power[2] = 0.8;
+    x.power[7] = 0.15;
+    x.power[18] = 0.45;
+    return x;
+}
+
+BarkBandPower make_dense_case() {
+    BarkBandPower x{};
+    x.valid_mask = (std::uint32_t{1} << kBarkBandCount) - 1u;
+    for (std::size_t i = 0; i < kBarkBandCount; ++i) {
+        // Deterministic broadband, noise-like power profile; no audio is stored.
+        const std::uint32_t code =
+            static_cast<std::uint32_t>((i * 73u + 19u) * (i * 11u + 7u));
+        x.power[i] = 0.02 + static_cast<double>(code % 997u) / 997.0;
+    }
+    return x;
+}
+
+BarkBandPower make_two_tone_case() {
+    BarkBandPower x{};
+    x.valid_mask = (std::uint32_t{1} << kBarkBandCount) - 1u;
+    x.power[4] = 0.65;
+    x.power[15] = 0.35;
+    return x;
+}
+
+void verify_candidate_comparison(const MaskingModelConfig& point,
+                                 const MaskingModelConfig& integrated) {
+    const BarkBandPower cases[] = {
+        make_tonal_case(), make_sparse_case(),
+        make_dense_case(), make_two_tone_case()
+    };
+    constexpr double levels[] = {0.01, 1.0, 100.0};
+
+    for (const BarkBandPower& base : cases) {
+        double total_difference = 0.0;
+        double total_reference = 0.0;
+        for (double level : levels) {
+            BarkBandPower input = base;
+            for (double& value : input.power) value *= level;
+
+            BarkMaskingResult point_result{};
+            BarkMaskingResult integrated_result{};
+            assert(compute_bark_masking_threshold(input, point, point_result));
+            assert(compute_bark_masking_threshold(input, integrated, integrated_result));
+            assert(point_result.valid_mask == input.valid_mask);
+            assert(integrated_result.valid_mask == input.valid_mask);
+
+            for (std::size_t target = 0; target < kBarkBandCount; ++target) {
+                const double p = point_result.excitation_power[target];
+                const double b = integrated_result.excitation_power[target];
+                assert(std::isfinite(p) && p >= 0.0);
+                assert(std::isfinite(b) && b >= 0.0);
+                assert(near(point_result.masking_threshold_power[target], p, 1e-11));
+                assert(near(integrated_result.masking_threshold_power[target], b, 1e-11));
+                total_difference += std::abs(p - b);
+                total_reference += std::abs(p);
+            }
+        }
+
+        // The discretizations must remain observably distinct on these
+        // constructed spectra; this is a comparison, not a winner criterion.
+        assert(total_reference > 0.0);
+        assert(total_difference > 1e-8);
+
+        // Both configurations are linear in input power: scaling the input
+        // by 10,000 scales every valid-band excitation by the same factor.
+        BarkBandPower unit = base;
+        BarkBandPower loud = base;
+        for (double& value : loud.power) value *= 10000.0;
+        BarkMaskingResult point_unit{}, point_loud{};
+        BarkMaskingResult integrated_unit{}, integrated_loud{};
+        assert(compute_bark_masking_threshold(unit, point, point_unit));
+        assert(compute_bark_masking_threshold(loud, point, point_loud));
+        assert(compute_bark_masking_threshold(unit, integrated, integrated_unit));
+        assert(compute_bark_masking_threshold(loud, integrated, integrated_loud));
+        for (std::size_t target = 0; target < kBarkBandCount; ++target) {
+            assert(near(point_loud.excitation_power[target],
+                        point_unit.excitation_power[target] * 10000.0, 1e-8));
+            assert(near(integrated_loud.excitation_power[target],
+                        integrated_unit.excitation_power[target] * 10000.0, 1e-8));
+        }
+    }
+}
+
 void verify_band_integrated_candidate() {
     MaskingModelConfig integrated{};
     assert(make_schroeder_spreading_band_integrated_candidate(integrated));
@@ -184,6 +280,7 @@ int main() {
     assert(make_schroeder_spreading_candidate(point_candidate));
     assert(make_schroeder_spreading_band_integrated_candidate(integrated_candidate));
     verify_partial_nyquist_masking(point_candidate, integrated_candidate);
+    verify_candidate_comparison(point_candidate, integrated_candidate);
 
     // Literature-derived Schroeder candidate: deterministic, directional,
     // relative-power only, with no absolute threshold or tonality offset.

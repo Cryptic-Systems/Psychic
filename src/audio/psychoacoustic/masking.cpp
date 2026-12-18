@@ -63,4 +63,29 @@ bool compute_bark_masking_threshold(const BarkBandPower& input,
     return true;
 }
 
+// Schroeder spreading curve in dB as a function of target-minus-masker Bark
+// separation. Band centers are used as representative Bark positions.
+bool make_schroeder_spreading_candidate(MaskingModelConfig& output) noexcept {
+    MaskingModelConfig candidate{};
+    for (std::size_t target = 0; target < kBarkBandCount; ++target) {
+        const double target_bark = static_cast<double>(target) + 0.5;
+        for (std::size_t source = 0; source < kBarkBandCount; ++source) {
+            const double source_bark = static_cast<double>(source) + 0.5;
+            const double shifted = (target_bark - source_bark) + 0.474;
+            const double contribution_db =
+                15.81 + 7.5 * shifted -
+                17.5 * std::sqrt(1.0 + shifted * shifted);
+            const double weight = std::pow(10.0, contribution_db / 10.0);
+            if (!std::isfinite(weight) || weight < 0.0) {
+                output = MaskingModelConfig{};
+                return false;
+            }
+            candidate.spreading_weights[target * kBarkBandCount + source] = weight;
+        }
+    }
+    // No absolute threshold or tonality-dependent offset is implied.
+    output = candidate;
+    return true;
+}
+
 } // namespace dsp::psychoacoustic

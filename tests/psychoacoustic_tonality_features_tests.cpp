@@ -83,6 +83,17 @@ int main() {
     assert(near(scaled.bands[band].peak_energy_concentration,
                 tonal_feature.peak_energy_concentration, 1.0e-8));
 
+    // Peak neighbourhoods must not leak across Bark-band boundaries.
+    std::fill(flat.begin(), flat.end(), 0.0);
+    for (std::size_t bin = first; bin <= last; ++bin) flat[bin] = 2.0e-9;
+    flat[first - 1u] = 2.0e-6; // Strong adjacent-band bin must be excluded.
+    flat[first] = 2.0e-6;      // Put the peak on this band's lower edge.
+    assert(extract_bark_tonality_features(view, map, config, result));
+    assert(result.bands[band].status == TonalityFeatureStatus::valid);
+    assert(near(result.bands[band].peak_frequency_hz,
+                static_cast<double>(first) * df));
+    assert(result.bands[band].peak_prominence_db > 20.0);
+
     // Silence is explicitly unavailable, not maximally tonal.
     std::fill(flat.begin(), flat.end(), 0.0);
     assert(extract_bark_tonality_features(view, map, config, result));

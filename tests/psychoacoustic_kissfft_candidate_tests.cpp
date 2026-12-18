@@ -1,6 +1,7 @@
 #include "kiss_fft_test_allocator.h"
 #include "kiss_fftr.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <complex>

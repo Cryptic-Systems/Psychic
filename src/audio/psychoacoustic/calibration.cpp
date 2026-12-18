@@ -227,7 +227,10 @@ CalibratedBandLevel calibrate_bark_band_power_to_spl(
     const AcousticCalibrationProfile& profile,
     const CalibrationRuntimeContext& context) noexcept {
     CalibratedBandLevel result{};
+    // Bark-band mean-square power from normalized PCM cannot exceed the
+    // full-scale mean-square reference of 1.0 (Parseval-consistent input).
     if (!std::isfinite(band_mean_square_power) || band_mean_square_power < 0.0 ||
+        band_mean_square_power > 1.0 ||
         channel >= context.channel_count || channel >= kCalibrationMaxChannels ||
         band >= kBarkBandCount) {
         result.status = CalibrationStatus::invalid_measurement;

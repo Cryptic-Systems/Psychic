@@ -44,6 +44,46 @@ int main() {
     assert(estimate.matched_harmonic_count == 4u);
     assert(estimate.harmonic_peak_power_fraction > 0.99);
 
+    // Missing fundamental: infer a plausible subharmonic from partials 2..5.
+    std::fill(psd.begin(), psd.end(), 0.0);
+    add_peak(psd, 440.0, 10.0);
+    add_peak(psd, 660.0, 8.0);
+    add_peak(psd, 880.0, 6.0);
+    add_peak(psd, 1100.0, 4.0);
+    assert(estimate_spectral_harmonicity(view, config, estimate));
+    assert(estimate.status == HarmonicityStatus::valid);
+    assert(std::abs(estimate.candidate_fundamental_hz - 220.0) <= kDf);
+    assert(estimate.matched_harmonic_count == 4u);
+    assert(estimate.maximum_harmonic_index >= 5u);
+
+    // Off-bin fundamental: quantized peak locations remain within a declared
+    // one-bin tolerance for this resolution and harmonic range.
+    std::fill(psd.begin(), psd.end(), 0.0);
+    constexpr double off_bin_f0 = 223.4;
+    add_peak(psd, off_bin_f0, 10.0);
+    add_peak(psd, 2.0 * off_bin_f0, 8.0);
+    add_peak(psd, 3.0 * off_bin_f0, 6.0);
+    add_peak(psd, 4.0 * off_bin_f0, 4.0);
+    add_peak(psd, 5.0 * off_bin_f0, 2.0);
+    assert(estimate_spectral_harmonicity(view, config, estimate));
+    assert(estimate.status == HarmonicityStatus::valid);
+    assert(std::abs(estimate.candidate_fundamental_hz - off_bin_f0) <=
+           1.5 * kDf);
+
+    // A flat broadband pedestal does not create local maxima or erase the
+    // strong harmonic peaks. A separate weak spurious peak reduces coverage.
+    std::fill(psd.begin(), psd.end(), 1.0e-6);
+    add_peak(psd, 220.0, 10.0);
+    add_peak(psd, 440.0, 8.0);
+    add_peak(psd, 660.0, 6.0);
+    add_peak(psd, 880.0, 4.0);
+    add_peak(psd, 1013.0, 0.2);
+    assert(estimate_spectral_harmonicity(view, config, estimate));
+    assert(estimate.status == HarmonicityStatus::valid);
+    assert(std::abs(estimate.candidate_fundamental_hz - 220.0) <= kDf);
+    assert(estimate.harmonic_peak_power_fraction > 0.7);
+    assert(estimate.harmonic_peak_power_fraction < 1.0);
+
     // An inharmonic set with the same number of peaks and similar total peak
     // energy must not be reported as an equally complete harmonic series.
     std::fill(psd.begin(), psd.end(), 0.0);

@@ -34,10 +34,14 @@ The bounded search has at most 128 × 64 candidates, each checking at most 64 ha
 ## Acceptance tests
 
 - Equal-energy harmonic and inharmonic peak sets.
+- Missing-fundamental recovery from partials 2..N.
+- Off-bin peak quantization under an explicitly bounded bin tolerance.
+- Flat broadband pedestal and a weak spurious local peak.
 - Single-peak abstention and insufficient harmonic evidence.
 - Silence, malformed PSD, non-finite values, invalid configuration.
 - Deterministic peak cap and bounded candidate search.
-- Later work: off-bin/window sweeps, noise-floor sweeps, missing-fundamental and inharmonicity sweeps, and comparison with published listening data.
+- These fixtures exercise one FFT resolution, one off-bin fundamental, and one simple broadband pedestal; they are not comprehensive noise-floor or window sweeps.
+- Later work: systematic FFT-resolution/window sweeps, randomized but seeded noise-floor sweeps, inharmonicity sweeps, and comparison with published listening data.
 
 ## Integration boundary
 

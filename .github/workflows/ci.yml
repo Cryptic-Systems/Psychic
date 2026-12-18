@@ -4,13 +4,6 @@ on:
   push:
     branches: ['**']
   pull_request:
-  workflow_dispatch:
-    inputs:
-      run_macos:
-        description: 'Run the deferred macOS validation checkpoint'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -53,7 +46,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   build-macos:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_macos }}
     name: Build & Test (macOS)
     runs-on: macos-latest
     timeout-minutes: 20

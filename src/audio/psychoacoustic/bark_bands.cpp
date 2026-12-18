@@ -33,20 +33,15 @@ double bark_to_hz(double bark) noexcept {
 
     for (int i = 0; i < kBisectionIterations; ++i) {
         const double mid = low + (high - low) * 0.5;
-        if (hz_to_bark(mid) < bark) {
-            low = mid;
-        } else {
-            high = mid;
-        }
+        if (hz_to_bark(mid) < bark) low = mid;
+        else high = mid;
     }
     return low + (high - low) * 0.5;
 }
 
 bool make_bark_band_map(double sample_rate_hz, BarkBandMap& output) noexcept {
     output = BarkBandMap{};
-    if (!std::isfinite(sample_rate_hz) || sample_rate_hz <= 0.0) {
-        return false;
-    }
+    if (!std::isfinite(sample_rate_hz) || sample_rate_hz <= 0.0) return false;
 
     output.sample_rate_hz = sample_rate_hz;
     output.nyquist_hz = sample_rate_hz * 0.5;
@@ -91,21 +86,24 @@ bool aggregate_bark_band_power(const double* one_sided_bin_power,
     const double bin_width = sample_rate_hz / static_cast<double>(fft_size);
     if (!std::isfinite(bin_width) || bin_width <= 0.0) return false;
 
-    // Validate the map rather than trusting caller-owned or stale configuration.
+    // Validate caller-owned map geometry and its Nyquist support flags.
     double expected_lower = 0.0;
-    for (std::size_t band_index = 0; band_index < kBarkBandCount; ++band_index) {
-        const BarkBand& band = map.bands[band_index];
-        const bool bit_set = (map.valid_mask & (std::uint32_t{1} << band_index)) != 0u;
+    std::uint32_t expected_mask = 0u;
+    for (std::size_t i = 0; i < kBarkBandCount; ++i) {
+        const BarkBand& band = map.bands[i];
         if (!std::isfinite(band.lower_hz) || !std::isfinite(band.upper_hz) ||
             !std::isfinite(band.usable_upper_hz) ||
             band.lower_hz != expected_lower || band.upper_hz <= band.lower_hz ||
-            band.usable_upper_hz < band.lower_hz ||
-            band.usable_upper_hz > map.nyquist_hz ||
-            bit_set != band.supported_below_nyquist) {
+            band.usable_upper_hz != std::min(band.upper_hz, map.nyquist_hz)) {
             return false;
         }
+        const bool supported = band.lower_hz < map.nyquist_hz &&
+                               band.usable_upper_hz > band.lower_hz;
+        if (supported) expected_mask |= (std::uint32_t{1} << i);
+        if (supported != band.supported_below_nyquist) return false;
         expected_lower = band.upper_hz;
     }
+    if (expected_mask != map.valid_mask) return false;
 
     for (std::size_t bin = 0; bin < bin_count; ++bin) {
         if (!std::isfinite(one_sided_bin_power[bin]) || one_sided_bin_power[bin] < 0.0) {
@@ -115,13 +113,18 @@ bool aggregate_bark_band_power(const double* one_sided_bin_power,
     }
 
     for (std::size_t bin = 0; bin < bin_count; ++bin) {
+        // Voronoi cells around DFT sample frequencies. DC and Nyquist cells
+        // have half-width; interior cells have full width.
         const double cell_lower = bin == 0u
             ? 0.0 : (static_cast<double>(bin) - 0.5) * bin_width;
         const double cell_upper = bin + 1u == bin_count
             ? map.nyquist_hz : (static_cast<double>(bin) + 0.5) * bin_width;
         const double cell_width = cell_upper - cell_lower;
         const double bin_power = one_sided_bin_power[bin];
-        if (!(cell_width > 0.0)) return false;
+        if (!(cell_width > 0.0)) {
+            output = BarkBandPower{};
+            return false;
+        }
 
         double assigned_fraction = 0.0;
         for (std::size_t band_index = 0; band_index < kBarkBandCount; ++band_index) {
@@ -137,8 +140,7 @@ bool aggregate_bark_band_power(const double* one_sided_bin_power,
             output.valid_mask |= (std::uint32_t{1} << band_index);
         }
 
-        // The 24-band map ends at Bark 24. Preserve all remaining energy
-        // explicitly instead of silently folding it into the top band.
+        // The 24-band map ends at Bark 24. Preserve all energy outside it.
         const double remainder = std::max(0.0, 1.0 - assigned_fraction);
         output.unmapped_power += bin_power * remainder;
     }

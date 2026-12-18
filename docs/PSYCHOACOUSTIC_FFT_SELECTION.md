@@ -144,3 +144,30 @@ compiled by the Android job. Android candidate validation remains explicitly
 open. Both new psychoacoustic test executables undefine `NDEBUG` before
 including `<cassert>`, so their checks remain active in the Release CI
 configuration.
+
+### Reproducible KISS FFT timing harness
+
+A manual benchmark executable is available as
+`psychoacoustic_kissfft_benchmark` when `DSP_BUILD_TESTS=ON`. Run it from
+the build directory (or the platform's corresponding configuration output
+directory). It prints CSV to standard output; redirect that output to a file
+when retaining a run.
+
+The harness evaluates 256, 512, 1024, 2048, and 4096 point transforms for
+one and two channels. Each case uses caller-owned plan storage and preallocated
+input/output buffers, performs warm-up, then times 31 batches of 1,000
+iterations. It reports plan setup time, mean and percentile batch-normalized
+time per transform, maximum observed batch-normalized time, coefficient of
+variation, allocation-hook counts, and plan storage bytes. Setup and execution
+are reported separately. The allocation counters are test instrumentation,
+not a system-wide allocator tracer.
+
+Run comparisons on an otherwise idle machine, in a Release build, with the
+same compiler, flags, power policy, and thermal state. Preserve the emitted
+CSV together with OS, CPU, compiler/version, build flags, and commit SHA.
+Repeat complete process runs; do not treat one hosted CI run as a stable
+performance ranking. The batch-normalized percentiles describe variation
+between timed batches, not individual-call latency distributions or formal
+worst-case execution time. This harness measures the FFT only: it excludes
+windowing, Bark aggregation, worker scheduling, ring-buffer transfer, and
+end-to-end feature age. No timing threshold is enforced in CI.

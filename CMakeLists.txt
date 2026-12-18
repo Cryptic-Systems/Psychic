@@ -80,6 +80,7 @@ set(DSP_LIB_SOURCES
     src/core/resampler.cpp
     src/utils/math_utils.cpp
     src/audio/ring_buffer.cpp
+    src/audio/psychoacoustic/bark_bands.cpp
     src/audio/backends/backend_stubs.cpp
     src/audio/backends/backend_aaudio.cpp
     src/audio/backends/backend_coreaudio.cpp

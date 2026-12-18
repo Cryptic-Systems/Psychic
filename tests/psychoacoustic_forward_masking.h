@@ -25,12 +25,16 @@ struct ForwardMaskingConfig {
     ForwardMaskingTerm terms[kMaximumForwardMaskingTerms]{};
     std::size_t term_count = 0u;
     double maximum_gap_seconds = 0.0;
+    // Optional saturating duration sensitivity; zero preserves the original kernel.
+    double duration_sensitivity = 0.0;
+    double duration_time_constant_seconds = 0.05;
 };
 
 struct ForwardMaskingInput {
     // Caller-declared linear-power domain; no SPL/dBFS interpretation is implied.
     double masker_power = 0.0;
     double masker_to_probe_gap_seconds = 0.0;
+    double masker_duration_seconds = 0.0;
 };
 
 struct ForwardMaskingEstimate {

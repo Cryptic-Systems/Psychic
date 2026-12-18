@@ -61,7 +61,7 @@ The initial offline implementation is in `tests/psychoacoustic_forward_masking.h
 
 The caller supplies non-negative weights whose sum cannot exceed one, positive time constants, a finite support limit, non-negative masker power, and a non-negative masker-to-probe gap. The output is a normalized kernel value and a contribution in the caller's same linear-power domain. Inputs beyond declared support return an explicit `outside_support` status with zero contribution.
 
-This prototype intentionally does not model masker duration, level-dependent recovery, frequency spread, multiple-masker integration, or a perceptual threshold. It does not infer calibrated values. Its tests establish deterministic evaluation, finite/range validation, monotonic decay for the configured positive mixture, and support handling only. These are software/model-shape checks, not psychoacoustic validation.
+The prototype now exposes an optional saturating duration-sensitivity term and accepts masker duration as an independent input. Its duration curve is a configurable candidate shape, not a fitted auditory law. Masker level is swept through the caller-declared linear-power input; this currently produces proportional scaling and does not model level-dependent recovery. Frequency spread, multiple-masker integration, and perceptual thresholds remain out of scope. It does not infer calibrated values. Its tests establish deterministic evaluation, finite/range validation, monotonic temporal decay, support handling, a saturating duration sweep, and proportional linear-power level scaling. These are software/model-shape checks, not psychoacoustic validation.
 
 ## Accumulation and nonlinearity
 
@@ -80,8 +80,8 @@ Use deterministic, generated stimuli only; do not commit audio files.
 
 ### Forward masking
 - Masker-to-probe gaps: dense near zero, then progressively wider through at least 200 ms.
-- Multiple masker durations, including brief and sustained bursts.
-- Multiple masker levels with fixed probe level.
+- Multiple masker durations, including brief and sustained bursts; characterize a configurable saturating duration term without treating its shape as calibrated.
+- Multiple masker levels with fixed probe level; first characterize linear-power scaling, then compare level-dependent recovery hypotheses separately.
 - Same-band, adjacent-band, and separated-band probe conditions.
 - Tone and noise maskers; tone and noise probes.
 - Single masker and temporally separated masker trains.

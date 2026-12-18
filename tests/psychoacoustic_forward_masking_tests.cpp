@@ -69,6 +69,36 @@ int main() {
                                     config, repeat_again));
     assert(repeat.excess_masking_power == repeat_again.excess_masking_power);
 
+    // Duration and level are independent sweep axes. This saturating duration
+    // curve is a configurable candidate, not a calibrated psychoacoustic law.
+    ForwardMaskingConfig duration_config = config;
+    duration_config.duration_sensitivity = 0.7;
+    duration_config.duration_time_constant_seconds = 0.04;
+    const double durations[] = {0.002, 0.01, 0.04, 0.1, 0.25};
+    double previous_duration = -1.0;
+    for (double duration : durations) {
+        ForwardMaskingInput duration_input{1.0, 0.01, duration};
+        ForwardMaskingEstimate duration_result{};
+        assert(estimate_forward_masking(duration_input, duration_config, duration_result));
+        assert(duration_result.status == ForwardMaskingStatus::valid);
+        assert(duration_result.excess_masking_power >= previous_duration);
+        previous_duration = duration_result.excess_masking_power;
+    }
+    assert(previous_duration <= 1.0);
+
+    // Holding duration fixed, fourfold linear power produces fourfold output.
+    ForwardMaskingInput level_low{0.25, 0.01, 0.04};
+    ForwardMaskingInput level_high{1.0, 0.01, 0.04};
+    ForwardMaskingEstimate level_low_result{}, level_high_result{};
+    assert(estimate_forward_masking(level_low, duration_config, level_low_result));
+    assert(estimate_forward_masking(level_high, duration_config, level_high_result));
+    assert(std::abs(level_high_result.excess_masking_power -
+                    4.0 * level_low_result.excess_masking_power) < 1.0e-12);
+
+    ForwardMaskingInput invalid_duration{1.0, 0.01, -0.001};
+    assert(!estimate_forward_masking(invalid_duration, duration_config, invalid));
+    assert(invalid.status == ForwardMaskingStatus::invalid_input);
+
     std::puts("Forward masking kernel tests passed.");
     return 0;
 }

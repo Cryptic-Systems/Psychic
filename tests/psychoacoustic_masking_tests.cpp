@@ -13,6 +13,48 @@ bool near(double a, double b, double tolerance = 1e-12) {
 }
 }
 
+// Test-only oracle: evaluate the published curve directly for each pair.
+// It intentionally does not read the generated spreading matrix.
+double direct_schroeder_weight(std::size_t target, std::size_t masker) {
+    const double delta = static_cast<double>(target) - static_cast<double>(masker);
+    const double shifted = delta + 0.474;
+    const double curve_db =
+        15.81 + 7.5 * shifted - 17.5 * std::sqrt(1.0 + shifted * shifted);
+    return std::pow(10.0, curve_db / 10.0);
+}
+
+void verify_schroeder_against_direct_reference(
+    const MaskingModelConfig& generated) {
+    const BarkBandPower cases[] = {
+        // Single low-frequency masker.
+        [] { BarkBandPower x{}; x.valid_mask = 1u << 1; x.power[1] = 0.75; return x; }(),
+        // Sparse asymmetric spectrum.
+        [] { BarkBandPower x{}; x.valid_mask = (1u << 2) | (1u << 9) | (1u << 17); x.power[2] = 0.1; x.power[9] = 3.25; x.power[17] = 0.625; return x; }(),
+        // Dense deterministic spectrum with nonuniform powers.
+        [] { BarkBandPower x{}; for (std::size_t i = 0; i < kBarkBandCount; ++i) { x.valid_mask |= 1u << i; x.power[i] = static_cast<double>((i * 7u + 3u) % 19u + 1u) / 23.0; } return x; }(),
+        // A partial validity mask with intentionally nonzero invalid storage.
+        [] { BarkBandPower x{}; x.valid_mask = (1u << 0) | (1u << 4) | (1u << 5) | (1u << 23); x.power[0] = 2.0; x.power[4] = 0.125; x.power[5] = 1.5; x.power[23] = 0.25; x.power[12] = 1000.0; return x; }()
+    };
+
+    for (const BarkBandPower& input : cases) {
+        BarkMaskingResult actual{};
+        assert(compute_bark_masking_threshold(input, generated, actual));
+        assert(actual.valid_mask == input.valid_mask);
+        for (std::size_t target = 0; target < kBarkBandCount; ++target) {
+            if ((input.valid_mask & (1u << target)) == 0u) continue;
+            double direct_excitation = 0.0;
+            for (std::size_t masker = 0; masker < kBarkBandCount; ++masker) {
+                if ((input.valid_mask & (1u << masker)) == 0u) continue;
+                direct_excitation += input.power[masker] *
+                                     direct_schroeder_weight(target, masker);
+            }
+            assert(near(actual.excitation_power[target], direct_excitation, 1e-11));
+            // Candidate has no absolute threshold or offset, so threshold equals excitation.
+            assert(near(actual.masking_threshold_power[target], direct_excitation, 1e-11));
+        }
+    }
+}
+
 int main() {
     // Literature-derived Schroeder candidate: deterministic, directional,
     // relative-power only, with no absolute threshold or tonality offset.

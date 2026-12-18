@@ -25,3 +25,7 @@ This first implementation point-samples the curve at Bark-band centers. It does 
 Tests check deterministic generation, finite nonnegative bounded weights, the diagonal response, the published curve's positive/negative separation asymmetry, matrix orientation, and use with a single synthetic masker. These are equation and software-contract checks only.
 
 No absolute threshold is populated because the current analyzer's normalized digital power has no universal conversion to acoustic SPL. No tonality correction or temporal masking is included. Keep this candidate in diagnostic/shadow research use; do not use it to drive EQ, gain, bass, headroom, or production playback decisions.
+
+## Independent direct-equation verification
+
+The masking test also evaluates the Schroeder equation directly for each target/masker pair in a test-only reference helper. It does not read the generated matrix. The reference is compared against matrix-based excitation for single-masker, sparse, dense deterministic, and partially valid synthetic spectra. Invalid-band storage is deliberately populated to verify that validity bits, rather than stale array contents, govern the sum. Because this comparison uses the same documented Bark-center sampling convention, it verifies implementation consistency and matrix orientation; it does not measure finite-band discretization error or perceptual accuracy.

@@ -2,6 +2,9 @@
 #include "kiss_fftr.h"
 
 #include <algorithm>
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <cassert>
 #include <cmath>
 #include <complex>

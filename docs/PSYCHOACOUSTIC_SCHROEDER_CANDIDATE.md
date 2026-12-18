@@ -44,3 +44,10 @@ This construction is an explicit uniform-within-band averaging convention, not e
 The masking test now builds Bark maps at 8, 11.025, and 16 kHz sample rates, where the highest supported Bark band is partial. It places synthetic energy in the exact Nyquist bin and the immediately preceding bin, aggregates that spectrum, and checks that unsupported Bark bands receive no energy. It then runs both point-sampled and finite-band integrated spreading candidates against the partial-band validity mask.
 
 The test deliberately writes large finite sentinel values into unsupported input-band storage and verifies that neither candidate uses them. For every supported target band, the computed excitation is compared with an independently accumulated sum over supported masker bands only; unsupported targets remain invalid and zero. This verifies the software's validity-mask boundary and Nyquist-edge handling across several sample rates. It does not establish that the spreading coefficients model human masking accurately, nor does it resolve how a psychoacoustic model should adapt coefficients for partial bands.
+
+
+## Synthetic candidate comparison
+
+A deterministic test-only comparison now exercises both discretizations with four constructed Bark-power profiles: an isolated tonal masker, a sparse three-masker profile, a two-tone profile, and a dense deterministic noise-like profile. Each profile is evaluated at three input-power scales. The test checks finite nonnegative outputs, matching validity masks, zero-offset threshold/excitation agreement, observable differences between the two discretizations, and linear scaling with input power.
+
+The dense profile is a mathematical power vector, not rendered noise or an audio corpus. Likewise, the tonal and sparse cases are abstract Bark-band constructions rather than perceptual listening stimuli. These tests characterize how the two matrices respond to controlled inputs; they do not estimate audibility, masking accuracy, or a preferred winner. The comparison intentionally has no pass criterion that rewards one candidate for producing a larger or smaller threshold.

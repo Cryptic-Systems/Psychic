@@ -1,0 +1,44 @@
+# Psychoacoustic Harmonicity Estimator — Research Contract
+
+Status: bounded test-side research implementation. Not linked into `dsp_engine`, not a perceptual label, and not a masking-strength controller.
+
+## Purpose and separation
+
+Tonality and harmonicity are different evidence dimensions. Partial spectral flatness and peak prominence describe spectral concentration; harmonicity asks whether multiple resolved spectral peaks are consistent with integer multiples of one candidate fundamental. A single strong sinusoid is insufficient evidence to infer a unique fundamental, and an inharmonic set can remain highly peak-like.
+
+## Input and output
+
+The estimator consumes a finite, non-negative one-sided PSD in caller-declared power-per-Hz units, with even FFT size and matching bin count. It returns a candidate fundamental, matched harmonic count, highest matched harmonic index, and a bounded harmonic-peak-power fraction. The fraction is calculated from retained local-peak PSD values and is not a calibrated auditory quantity.
+
+## Candidate and scoring procedure
+
+1. Scan interior bins for strict local maxima above the configured PSD floor. Equal-valued flat plateaus are excluded rather than assigned an arbitrary centre.
+2. Retain at most 128 strongest peaks in deterministic descending-power order.
+3. Generate candidate fundamentals by dividing each retained peak frequency by integer indices 1 through the configured maximum harmonic count.
+4. For each candidate, match expected integer multiples to the nearest retained peak within a tolerance expressed in FFT bins. The tolerance must remain less than half the candidate fundamental to avoid overlapping harmonic match regions.
+5. Score a candidate as (matched peak power / total retained peak power) multiplied by (matched peak count / retained peak count).
+6. Return a valid estimate only when at least the configured minimum number of distinct harmonics match. Otherwise abstain.
+
+The bounded search has at most 128 × 64 candidates, each checking at most 64 harmonics against 128 retained peaks. It is worker-side research work, not callback work.
+
+## Limitations and interpretation
+
+- The candidate search is grid/FFT-resolution dependent; off-bin leakage, window main-lobe width, and close partials affect peak locations.
+- A maximum of 128 peaks can omit weaker partials in dense spectra.
+- The score considers retained peak power, not total broadband energy, phase coherence, auditory filters, or human pitch perception.
+- Harmonic series can have missing fundamentals; this estimator may recover a subharmonic candidate, but ambiguity is not fully quantified.
+- Inharmonic spectra can accidentally contain two or more peaks within tolerance; confidence must not be inferred from the score alone.
+- The current output does not estimate inharmonicity coefficients, pitch salience, or temporal stability.
+- Synthetic fixtures verify mathematical construction only, not perceptual validity.
+
+## Acceptance tests
+
+- Equal-energy harmonic and inharmonic peak sets.
+- Single-peak abstention and insufficient harmonic evidence.
+- Silence, malformed PSD, non-finite values, invalid configuration.
+- Deterministic peak cap and bounded candidate search.
+- Later work: off-bin/window sweeps, noise-floor sweeps, missing-fundamental and inharmonicity sweeps, and comparison with published listening data.
+
+## Integration boundary
+
+No production linkage, callback use, automatic masker-strength adjustment, or operational sound classification is permitted by this research prototype. Any later perceptual model needs separate source provenance, independent numerical oracles, calibrated domains, uncertainty handling, and perceptual validation.

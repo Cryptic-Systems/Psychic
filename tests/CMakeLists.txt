@@ -612,3 +612,18 @@ else()
 endif()
 add_test(NAME psychoacoustic_tonality_features_tests
     COMMAND psychoacoustic_tonality_features_tests)
+
+
+# Research-only harmonic-comb evidence estimator. Not linked into dsp_engine.
+add_executable(psychoacoustic_harmonicity_tests
+    psychoacoustic_harmonicity.cpp
+    psychoacoustic_harmonicity_tests.cpp)
+target_include_directories(psychoacoustic_harmonicity_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_harmonicity_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_harmonicity_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_harmonicity_tests
+    COMMAND psychoacoustic_harmonicity_tests)

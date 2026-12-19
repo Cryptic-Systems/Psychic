@@ -62,6 +62,72 @@ int main() {
     assert(estimate_binaural_ec(input, cfg, out));
     assert(std::fabs(out.release_db - original_release) < 1.0e-5);
 
+    // Controlled delay/gain matrix. Each trial uses deterministic,
+    // broadband-like synthetic samples and a target transformed by the same
+    // known channel relation. Both delay signs and channel swaps are covered.
+    {
+        float base_masker[kN]{}, base_target[kN]{};
+        unsigned state = 0x51a7u;
+        for (std::size_t i = 0; i < kN; ++i) {
+            state = state * 1664525u + 1013904223u;
+            base_masker[i] =
+                static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
+            state = state * 1664525u + 1013904223u;
+            base_target[i] =
+                static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
+        }
+        const int delays[] = {-6, -3, 0, 3, 6};
+        const double gains[] = {0.5, 1.0, 1.8};
+        for (int delay : delays) {
+            for (double gain : gains) {
+                fill(ml, 0.0f); fill(mr, 0.0f);
+                fill(tl, 0.0f); fill(tr, 0.0f);
+                for (std::size_t i = 0; i < kN; ++i) {
+                    const long long source =
+                        static_cast<long long>(i) - delay;
+                    if (source >= 0 &&
+                        source < static_cast<long long>(kN)) {
+                        mr[i] = static_cast<float>(
+                            base_masker[static_cast<std::size_t>(source)] /
+                            gain);
+                        tr[i] = static_cast<float>(
+                            -base_target[static_cast<std::size_t>(source)] /
+                            gain);
+                    }
+                    ml[i] = base_masker[i];
+                    tl[i] = base_target[i];
+                }
+                cfg.internal_noise_mean_square = 1.0e-12;
+                input = make_input(tl, tr, ml, mr);
+                assert(estimate_binaural_ec(input, cfg, out));
+                assert(out.status == BinauralEcStatus::valid);
+                assert(out.masker_residual_mean_square < 1.0e-8);
+                assert(out.target_residual_mean_square > 0.1);
+
+                // Swapping both target and masker ears must preserve the
+                // residual-energy descriptor; the fitted reference may swap.
+                float swap_tl[kN]{}, swap_tr[kN]{};
+                float swap_ml[kN]{}, swap_mr[kN]{};
+                for (std::size_t i = 0; i < kN; ++i) {
+                    swap_tl[i] = tr[i]; swap_tr[i] = tl[i];
+                    swap_ml[i] = mr[i]; swap_mr[i] = ml[i];
+                }
+                const double reference_target_residual =
+                    out.target_residual_mean_square;
+                const double reference_masker_residual =
+                    out.masker_residual_mean_square;
+                auto swapped = make_input(
+                    swap_tl, swap_tr, swap_ml, swap_mr);
+                BinauralEcResult swapped_out{};
+                assert(estimate_binaural_ec(swapped, cfg, swapped_out));
+                assert(std::fabs(swapped_out.target_residual_mean_square -
+                                 reference_target_residual) < 1.0e-6);
+                assert(std::fabs(swapped_out.masker_residual_mean_square -
+                                 reference_masker_residual) < 1.0e-8);
+            }
+        }
+    }
+
     // Invalid bounds and invalid samples fail closed.
     cfg.maximum_delay_samples = 129u;
     assert(!estimate_binaural_ec(input, cfg, out));

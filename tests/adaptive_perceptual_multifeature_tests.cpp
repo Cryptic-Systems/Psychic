@@ -47,28 +47,43 @@ private:
 // atomically with model/split identity; sharing it across evaluator instances
 // prevents a restart from silently resetting the validation decision budget.
 struct ValidationReuseLedger {
-    std::uint64_t split_id = 0;
-    std::uint64_t dataset_version = 0;
-    std::array<std::uint64_t, kWindow> sample_ids{};
-    std::array<Features, kWindow> outcomes{};
+    struct Record {
+        bool occupied = false;
+        std::uint64_t split_id = 0;
+        std::uint64_t dataset_version = 0;
+        std::array<std::uint64_t, kWindow> sample_ids{};
+        std::array<Features, kWindow> outcomes{};
+    };
+    // A bounded ledger can bind more than one independently identified
+    // validation split without allowing a caller to mutate an existing split.
+    std::array<Record, 2> records{};
     std::size_t decisions = 0;
 
     bool consume(const EvaluationManifest& manifest,
                  const std::array<Features, kWindow>& validation_outcomes,
                  std::size_t maximum) noexcept {
-        if (!manifest.valid_validation()) return false;
-        // Bind the ledger to the exact validation population, not merely its
-        // caller-supplied label. Reusing an identity with substituted samples
-        // must not create a fresh validation budget.
-        if (split_id == 0 && dataset_version == 0) {
-            split_id = manifest.split_id();
-            dataset_version = manifest.dataset_version();
-            sample_ids = manifest.sample_ids();
-            outcomes = validation_outcomes;
+        if (!manifest.valid_validation() || decisions >= maximum) return false;
+        Record* available = nullptr;
+        for (auto& record : records) {
+            if (!record.occupied) {
+                if (available == nullptr) available = &record;
+                continue;
+            }
+            if (record.split_id != manifest.split_id() ||
+                record.dataset_version != manifest.dataset_version()) continue;
+            // An existing identity is immutable: changed sample membership or
+            // target values is rejected rather than treated as a new split.
+            if (record.sample_ids != manifest.sample_ids() ||
+                record.outcomes != validation_outcomes) return false;
+            ++decisions;
+            return true;
         }
-        if (split_id != manifest.split_id() || dataset_version != manifest.dataset_version() ||
-            sample_ids != manifest.sample_ids() || outcomes != validation_outcomes ||
-            decisions >= maximum) return false;
+        if (available == nullptr) return false;
+        available->occupied = true;
+        available->split_id = manifest.split_id();
+        available->dataset_version = manifest.dataset_version();
+        available->sample_ids = manifest.sample_ids();
+        available->outcomes = validation_outcomes;
         ++decisions;
         return true;
     }
@@ -531,7 +546,12 @@ void oscillating_environment_rolls_back_then_fails_closed() {
     assert(model.reference()[0] == 0.0);
 
     // Environment returns to baseline: reference wins and challenger rolls back.
-    const auto baseline_outcomes = constant({0.0, 0.0, 0.0});
+    auto baseline_outcomes = constant({0.0, 0.0, 0.0});
+    std::array<std::uint64_t, kWindow> baseline_ids{};
+    for (std::size_t i = 0; i < kWindow; ++i)
+        baseline_ids[i] = 5000u + static_cast<std::uint64_t>(i);
+    baseline_outcomes.manifest =
+        EvaluationManifest::create(2u, 1u, SplitRole::validation, baseline_ids);
     for (int i = 0; i < 8; ++i)
         result = model.observe(sample({0.0, 0.0, 0.0}), baseline_outcomes);
     assert(result.state == State::rolled_back);
@@ -576,7 +596,7 @@ void validation_reuse_budget_survives_evaluator_recreation() {
     }
 }
 
-void validation_reuse_ledger_rejects_split_identity_changes() {
+void validation_reuse_ledger_accepts_distinct_immutable_splits_within_global_budget() {
     ValidationReuseLedger ledger{};
     const auto original = constant({0.4, 0.0, 0.0});
     MultiFeatureEvaluator first({}, 1u, 1u, &ledger);
@@ -594,10 +614,16 @@ void validation_reuse_ledger_rejects_split_identity_changes() {
     MultiFeatureEvaluator changed_split({}, 1u, 1u, &ledger);
     for (int i = 0; i < 8; ++i)
         result = changed_split.observe(sample({0.4, 0.0, 0.0}), replacement);
+    assert(result.state == State::promoted);
+    assert(ledger.decisions == 2u);
+
+    MultiFeatureEvaluator exhausted({}, 1u, 1u, &ledger);
+    for (int i = 0; i < 8; ++i)
+        result = exhausted.observe(sample({0.4, 0.0, 0.0}), original);
     assert(result.state == State::invalid);
     assert(result.cause == Cause::evaluation_provenance);
     assert(result.abstain);
-    assert(ledger.decisions == 1u);
+    assert(ledger.decisions == 2u);
 }
 
 void validation_reuse_ledger_rejects_sample_substitution_under_same_split_id() {
@@ -705,7 +731,7 @@ int main() {
     evaluation_manifest_rejects_wrong_role_and_missing_identity();
     validation_reuse_budget_survives_evaluator_recreation();
     oscillating_environment_rolls_back_then_fails_closed();
-    validation_reuse_ledger_rejects_split_identity_changes();
+    validation_reuse_ledger_accepts_distinct_immutable_splits_within_global_budget();
     validation_reuse_ledger_rejects_sample_substitution_under_same_split_id();
     validation_reuse_ledger_rejects_outcome_mutation_under_same_manifest();
     return 0;

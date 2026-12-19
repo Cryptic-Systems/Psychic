@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <limits>
+#include <initializer_list>
 using namespace dsp::psychoacoustic::research;
 namespace {
 double compress_oracle(double x,double r,double e){return x==0.0?0.0:r*std::pow(x/r,e);}
@@ -83,6 +84,21 @@ int main(){
   assert(then_sum(point_values,3u,reference,exponent) >= bounded_out.minimum_accumulated_excess_power-1e-12);
   assert(then_sum(point_values,3u,reference,exponent) <= bounded_out.maximum_accumulated_excess_power+1e-12);
  }
+ // End-to-end: timing uncertainty -> forward kernel bounds -> accumulator.
+ const TemporalUncertaintyResult timing{TemporalUncertaintyRelation::forward,0.002,0.008};
+ ForwardMaskingBounds kernel_bounds{};
+ assert(estimate_forward_masking_bounds(2.0,0.01,timing,temporal,kernel_bounds));
+ assert(kernel_bounds.status==ForwardMaskingBoundsStatus::valid);
+ ForwardMaskingAccumulationBoundsInput routed{};
+ routed.contribution_count=1u;
+ routed.contributions[0]={kernel_bounds.minimum_excess_masking_power,
+                          kernel_bounds.maximum_excess_masking_power};
+ cfg.exponent=1.0;
+ assert(accumulate_forward_masker_bounds(routed,cfg,bounded_out));
+ assert(std::abs(bounded_out.minimum_accumulated_excess_power-
+                 kernel_bounds.minimum_excess_masking_power)<1e-12);
+ assert(std::abs(bounded_out.maximum_accumulated_excess_power-
+                 kernel_bounds.maximum_excess_masking_power)<1e-12);
  ForwardMaskingAccumulationBoundsInput bad_bounds=bounded;
  bad_bounds.contributions[1].maximum_excess_power=-1.0;
  assert(!accumulate_forward_masker_bounds(bad_bounds,cfg,bounded_out));

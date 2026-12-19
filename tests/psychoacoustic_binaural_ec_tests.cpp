@@ -211,6 +211,68 @@ int main() {
                          clean_out.target_residual_mean_square) < 1.0e-6);
     }
 
+    // Explicit polarity metadata canonicalizes physically inverted channels
+    // without modifying caller-owned sample buffers. Exercise every independent
+    // left/right polarity combination for target and masker.
+    {
+        float base_tl[kN]{}, base_tr[kN]{}, base_ml[kN]{}, base_mr[kN]{};
+        unsigned state = 0x91a2b3u;
+        constexpr int delay = 2;
+        constexpr double gain = 1.25;
+        for (std::size_t i = 0; i < kN; ++i) {
+            state = state * 1664525u + 1013904223u;
+            base_tl[i] = static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
+            state = state * 1664525u + 1013904223u;
+            base_ml[i] = static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
+            const long long source = static_cast<long long>(i) - delay;
+            if (source >= 0 && source < static_cast<long long>(kN)) {
+                const std::size_t j = static_cast<std::size_t>(source);
+                base_tr[i] = -base_tl[j] / static_cast<float>(gain);
+                base_mr[i] = base_ml[j] / static_cast<float>(gain);
+            }
+        }
+        auto baseline_input = make_input(base_tl, base_tr, base_ml, base_mr);
+        BinauralEcResult baseline{};
+        assert(estimate_binaural_ec(baseline_input, cfg, baseline));
+        assert(baseline.status == BinauralEcStatus::valid);
+        for (unsigned target_mask = 0u; target_mask < 4u; ++target_mask) {
+            for (unsigned masker_mask = 0u; masker_mask < 4u; ++masker_mask) {
+                float p_tl[kN]{}, p_tr[kN]{}, p_ml[kN]{}, p_mr[kN]{};
+                for (std::size_t i = 0; i < kN; ++i) {
+                    p_tl[i] = (target_mask & 1u) ? -base_tl[i] : base_tl[i];
+                    p_tr[i] = (target_mask & 2u) ? -base_tr[i] : base_tr[i];
+                    p_ml[i] = (masker_mask & 1u) ? -base_ml[i] : base_ml[i];
+                    p_mr[i] = (masker_mask & 2u) ? -base_mr[i] : base_mr[i];
+                }
+                auto polarity_input = make_input(p_tl, p_tr, p_ml, p_mr);
+                polarity_input.target.left_polarity =
+                    (target_mask & 1u) ? BinauralChannelPolarity::inverted
+                                       : BinauralChannelPolarity::positive;
+                polarity_input.target.right_polarity =
+                    (target_mask & 2u) ? BinauralChannelPolarity::inverted
+                                       : BinauralChannelPolarity::positive;
+                polarity_input.masker.left_polarity =
+                    (masker_mask & 1u) ? BinauralChannelPolarity::inverted
+                                       : BinauralChannelPolarity::positive;
+                polarity_input.masker.right_polarity =
+                    (masker_mask & 2u) ? BinauralChannelPolarity::inverted
+                                       : BinauralChannelPolarity::positive;
+                BinauralEcResult polarity_out{};
+                assert(estimate_binaural_ec(polarity_input, cfg, polarity_out));
+                assert(polarity_out.status == BinauralEcStatus::valid);
+                assert(polarity_out.reference == baseline.reference);
+                assert(polarity_out.equalization_delay_samples ==
+                       baseline.equalization_delay_samples);
+                assert(std::fabs(polarity_out.equalization_gain -
+                                 baseline.equalization_gain) < 1.0e-5);
+                assert(std::fabs(polarity_out.masker_residual_mean_square -
+                                 baseline.masker_residual_mean_square) < 1.0e-8);
+                assert(std::fabs(polarity_out.target_residual_mean_square -
+                                 baseline.target_residual_mean_square) < 1.0e-6);
+            }
+        }
+    }
+
     // Decorrelated masker control: independent deterministic channels should
     // not be mistaken for a masker that can be strongly equalized and cancelled.
     {

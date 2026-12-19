@@ -15,6 +15,15 @@ struct Fit {
     std::size_t overlap = 0u;
 };
 
+double polarity_sign(BinauralChannelPolarity polarity) noexcept {
+    return polarity == BinauralChannelPolarity::inverted ? -1.0 : 1.0;
+}
+
+double canonical_sample(const float* samples, BinauralChannelPolarity polarity,
+                        std::size_t index) noexcept {
+    return polarity_sign(polarity) * static_cast<double>(samples[index]);
+}
+
 bool finite_positive(double x) noexcept {
     return std::isfinite(x) && x > 0.0;
 }
@@ -44,15 +53,18 @@ Fit fit_masker(
             ? masker.left_samples : masker.right_samples;
         const float* other = left_reference
             ? masker.right_samples : masker.left_samples;
+        const BinauralChannelPolarity reference_polarity = left_reference
+            ? masker.left_polarity : masker.right_polarity;
+        const BinauralChannelPolarity other_polarity = left_reference
+            ? masker.right_polarity : masker.left_polarity;
         for (int lag = -max_lag; lag <= max_lag; ++lag) {
             std::size_t begin = 0u, end = 0u;
             overlap_for_lag(count, lag, begin, end);
             double reference_mean = 0.0;
             double other_mean = 0.0;
             for (std::size_t i = begin; i < end; ++i) {
-                reference_mean += static_cast<double>(reference[i]);
-                other_mean += static_cast<double>(other[
-                    static_cast<std::size_t>(static_cast<long long>(i) + lag)]);
+                reference_mean += canonical_sample(reference, reference_polarity, i);
+                other_mean += canonical_sample(other, other_polarity, static_cast<std::size_t>(static_cast<long long>(i) + lag));
             }
             const double overlap = static_cast<double>(end - begin);
             reference_mean /= overlap;
@@ -60,9 +72,8 @@ Fit fit_masker(
             double cross = 0.0;
             double other_energy = 0.0;
             for (std::size_t i = begin; i < end; ++i) {
-                const double a = static_cast<double>(reference[i]) - reference_mean;
-                const double b = static_cast<double>(other[
-                    static_cast<std::size_t>(static_cast<long long>(i) + lag)]) -
+                const double a = canonical_sample(reference, reference_polarity, i) - reference_mean;
+                const double b = canonical_sample(other, other_polarity, static_cast<std::size_t>(static_cast<long long>(i) + lag)) -
                     other_mean;
                 cross += a * b;
                 other_energy += b * b;
@@ -77,9 +88,8 @@ Fit fit_masker(
 
             double residual = 0.0;
             for (std::size_t i = begin; i < end; ++i) {
-                const double a = static_cast<double>(reference[i]) - reference_mean;
-                const double b = static_cast<double>(other[
-                    static_cast<std::size_t>(static_cast<long long>(i) + lag)]) -
+                const double a = canonical_sample(reference, reference_polarity, i) - reference_mean;
+                const double b = canonical_sample(other, other_polarity, static_cast<std::size_t>(static_cast<long long>(i) + lag)) -
                     other_mean;
                 const double error = a - gain * b;
                 residual += error * error;
@@ -115,23 +125,25 @@ double transformed_mean_square(
         ? pair.left_samples : pair.right_samples;
     const float* other = left_reference
         ? pair.right_samples : pair.left_samples;
+    const BinauralChannelPolarity reference_polarity = left_reference
+        ? pair.left_polarity : pair.right_polarity;
+    const BinauralChannelPolarity other_polarity = left_reference
+        ? pair.right_polarity : pair.left_polarity;
     std::size_t begin = 0u, end = 0u;
     overlap_for_lag(pair.frame_count, fit.lag, begin, end);
     double reference_mean = 0.0;
     double other_mean = 0.0;
     for (std::size_t i = begin; i < end; ++i) {
-        reference_mean += static_cast<double>(reference[i]);
-        other_mean += static_cast<double>(other[
-            static_cast<std::size_t>(static_cast<long long>(i) + fit.lag)]);
+        reference_mean += canonical_sample(reference, reference_polarity, i);
+        other_mean += canonical_sample(other, other_polarity, static_cast<std::size_t>(static_cast<long long>(i) + fit.lag));
     }
     const double overlap = static_cast<double>(end - begin);
     reference_mean /= overlap;
     other_mean /= overlap;
     double energy = 0.0;
     for (std::size_t i = begin; i < end; ++i) {
-        const double a = static_cast<double>(reference[i]) - reference_mean;
-        const double b = static_cast<double>(other[
-            static_cast<std::size_t>(static_cast<long long>(i) + fit.lag)]) -
+        const double a = canonical_sample(reference, reference_polarity, i) - reference_mean;
+        const double b = canonical_sample(other, other_polarity, static_cast<std::size_t>(static_cast<long long>(i) + fit.lag)) -
             other_mean;
         const double value = a - fit.gain * b;
         energy += value * value;

@@ -53,8 +53,6 @@ struct ValidationReuseLedger {
 
     bool consume(const EvaluationManifest& manifest, std::size_t maximum) noexcept {
         if (!manifest.valid_validation()) return false;
-        const auto ids = manifest.sample_ids();
-        (void)ids;
         // Bind the ledger to one validation split and dataset version.
         // Identity is exposed through the dedicated accessors below.
         if (split_id == 0 && dataset_version == 0) {
@@ -538,6 +536,30 @@ void validation_reuse_budget_survives_evaluator_recreation() {
     }
 }
 
+void validation_reuse_ledger_rejects_split_identity_changes() {
+    ValidationReuseLedger ledger{};
+    const auto original = constant({0.4, 0.0, 0.0});
+    MultiFeatureEvaluator first({}, 1u, 1u, &ledger);
+    Trace result{};
+    for (int i = 0; i < 8; ++i)
+        result = first.observe(sample({0.4, 0.0, 0.0}), original);
+    assert(result.state == State::promoted);
+    assert(ledger.decisions == 1u);
+
+    HeldOut replacement = original;
+    std::array<std::uint64_t, kWindow> ids{};
+    for (std::size_t i = 0; i < kWindow; ++i)
+        ids[i] = 3000u + static_cast<std::uint64_t>(i);
+    replacement.manifest = EvaluationManifest::create(2u, 1u, SplitRole::validation, ids);
+    MultiFeatureEvaluator changed_split({}, 1u, 1u, &ledger);
+    for (int i = 0; i < 8; ++i)
+        result = changed_split.observe(sample({0.4, 0.0, 0.0}), replacement);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance);
+    assert(result.abstain);
+    assert(ledger.decisions == 1u);
+}
+
 void evidence_quality_states_are_not_confidence_scores() {
     MultiFeatureEvaluator model;
     Trace result{};
@@ -593,5 +615,6 @@ int main() {
     held_out_provenance_must_be_disjoint_and_unique();
     evaluation_manifest_rejects_wrong_role_and_missing_identity();
     validation_reuse_budget_survives_evaluator_recreation();
+    validation_reuse_ledger_rejects_split_identity_changes();
     return 0;
 }

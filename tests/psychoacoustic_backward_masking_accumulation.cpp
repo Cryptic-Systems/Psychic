@@ -45,12 +45,13 @@ bool accumulate_backward_maskers(
             output.status = BackwardMaskingAccumulationStatus::invalid_input;
             return false;
         }
-        linear_sum += contribution;
-        if (!std::isfinite(linear_sum)) {
-            output.status = BackwardMaskingAccumulationStatus::numerical_failure;
-            return false;
-        }
-        if (config.order == BackwardMaskingAccumulationOrder::compress_then_sum) {
+        if (config.order == BackwardMaskingAccumulationOrder::sum_then_compress) {
+            linear_sum += contribution;
+            if (!std::isfinite(linear_sum)) {
+                output.status = BackwardMaskingAccumulationStatus::numerical_failure;
+                return false;
+            }
+        } else {
             double compressed = 0.0;
             if (!compress_power(contribution, config.reference_power,
                                 config.exponent, compressed)) {

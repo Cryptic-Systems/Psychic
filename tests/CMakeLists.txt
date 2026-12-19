@@ -907,3 +907,25 @@ else()
 endif()
 add_test(NAME psychoacoustic_temporal_masking_oracle_tests
     COMMAND psychoacoustic_temporal_masking_oracle_tests)
+
+# These research tests use assert-based oracles. Keep assertions active even
+# when the surrounding CI build selects a Release configuration.
+if(MSVC)
+    set(_psychoacoustic_assert_flag /UNDEBUG)
+else()
+    set(_psychoacoustic_assert_flag -UNDEBUG)
+endif()
+foreach(_target
+    psychoacoustic_forward_masking_tests
+    psychoacoustic_backward_masking_tests
+    psychoacoustic_forward_masking_accumulation_tests
+    psychoacoustic_backward_masking_accumulation_tests
+    psychoacoustic_temporal_routing_tests
+    psychoacoustic_temporal_boundary_uncertainty_tests
+    psychoacoustic_forward_masking_bounds_tests
+    psychoacoustic_backward_masking_bounds_tests
+    psychoacoustic_temporal_masking_evaluator_tests
+    psychoacoustic_temporal_masking_batch_tests
+    psychoacoustic_temporal_masking_oracle_tests)
+    target_compile_options(${_target} PRIVATE ${_psychoacoustic_assert_flag})
+endforeach()

@@ -100,6 +100,17 @@ int main() {
            BinauralTemporalContrastStatus::alignment_mismatch);
     input.masker.right_start_time_seconds = 0.0;
 
+    // Matching interaural skew is not sufficient: target and masker must also
+    // describe the same absolute analysis window.
+    input.masker.left_start_time_seconds = 0.01;
+    input.masker.right_start_time_seconds = 0.01;
+    BinauralTemporalContrastResult window_mismatch{};
+    assert(!estimate_binaural_temporal_contrast(input, config, window_mismatch));
+    assert(window_mismatch.status ==
+           BinauralTemporalContrastStatus::alignment_mismatch);
+    input.masker.left_start_time_seconds = 0.0;
+    input.masker.right_start_time_seconds = 0.0;
+
     // Periodic target correlation is ambiguous: preserve that reason and
     // abstain rather than manufacture a temporal contrast.
     constexpr double pi = 3.14159265358979323846;

@@ -212,6 +212,10 @@ public:
         bool any_drift = false;
         bool any_rollback = false;
         bool any_rejection = false;
+
+        // First establish whether the completed observation batch contains
+        // directional drift evidence. Stationary batches do not consume
+        // scarce held-out validation decisions.
         for (std::size_t f = 0; f < kFeatures; ++f) {
             double residual_sum = 0.0;
             auto& evidence = trace.features[f];
@@ -240,8 +244,32 @@ public:
             } else {
                 evidence.evidence_quality = EvidenceQuality::partial_support;
             }
-            trace.features[f].disagreement =
+            evidence.disagreement =
                 std::fabs(accepted_[f] - reference_[f]) >= kResidualThreshold;
+            evidence.drift =
+                evidence.evidence_quality == EvidenceQuality::consistent_support &&
+                std::fabs(mean) >= kResidualThreshold;
+            any_drift = any_drift || evidence.drift;
+            trace.model_disagreement = trace.model_disagreement || evidence.disagreement;
+        }
+
+        if (!any_drift) return trace;
+
+        // Only a batch that could trigger promotion or rollback may spend a
+        // held-out decision. This keeps stationary monitoring from exhausting
+        // the independent-evaluation budget.
+        if (validation_evaluations_ >= kMaximumValidationEvaluations ||
+            reuse_ledger_ == nullptr ||
+            !reuse_ledger_->consume(held_out.manifest, held_out.values,
+                                    kMaximumValidationEvaluations)) {
+            trace.state = State::invalid; trace.cause = Cause::evaluation_provenance;
+            trace.abstain = true; count_ = 0; next_ = 0; return trace;
+        }
+        ++validation_evaluations_;
+
+        for (std::size_t f = 0; f < kFeatures; ++f) {
+            const auto& evidence = trace.features[f];
+            if (!evidence.drift) continue;
 
             const double reference_error = mse(reference_[f], held_out, f);
             const double accepted_error = mse(accepted_[f], held_out, f);
@@ -259,13 +287,9 @@ public:
                 any_rollback = true;
                 continue;
             }
-            if (evidence.evidence_quality != EvidenceQuality::consistent_support ||
-                std::fabs(mean) < kResidualThreshold) continue;
 
-            trace.features[f].drift = true;
-            any_drift = true;
             const double candidate = accepted_[f] +
-                std::clamp(mean, -kMaximumUpdate, kMaximumUpdate);
+                std::clamp(evidence.residual_mean, -kMaximumUpdate, kMaximumUpdate);
             const double candidate_error = mse(candidate, held_out, f);
             // Promotion and rollback have distinct margins. These fixture
             // values exercise hysteresis mechanics; they are not perceptual

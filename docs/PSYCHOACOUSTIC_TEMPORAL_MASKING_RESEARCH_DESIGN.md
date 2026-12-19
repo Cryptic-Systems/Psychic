@@ -238,3 +238,10 @@ This is orchestration only: it does not merge forward and backward totals, resol
 
 
 The batch evaluator publishes results transactionally: if any pair or aggregate operation fails, it returns an error status with category counts and aggregate outputs reset, so callers cannot mistake a successfully processed prefix for a complete batch. Tests cover mixed directions, simultaneous-only routing, exact eight-pair capacity, and failure after an earlier valid pair. This is an output-consistency guarantee, not a claim of perceptual completeness.
+
+
+## End-to-end batch permutation and accumulation-order checks
+
+The temporal batch tests now permute the same eight forward pairs and the same eight backward pairs by reversing their input order, then compare the resulting lower and upper aggregate bounds for both candidate accumulation laws. Comparisons use a tight relative/absolute floating-point tolerance rather than requiring bitwise identity, because finite-precision addition is order-sensitive. The test also uses nonlinear exponents and verifies that sum-then-compress and compress-then-sum remain observably distinct for the selected synthetic batches. This exercises routing, kernel evaluation, uncertainty intervals, and aggregation together.
+
+These checks establish numerical order stability within the declared tolerance for these bounded examples. They do not prove exact permutation invariance for all floating-point inputs, select either accumulation law, or establish psychoacoustic additivity. The two laws remain separate candidates pending compatible measured evidence.

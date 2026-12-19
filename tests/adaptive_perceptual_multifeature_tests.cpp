@@ -31,6 +31,8 @@ public:
         return true;
     }
     const std::array<std::uint64_t, kWindow>& sample_ids() const noexcept { return sample_ids_; }
+    std::uint64_t split_id() const noexcept { return split_id_; }
+    std::uint64_t dataset_version() const noexcept { return dataset_version_; }
 private:
     EvaluationManifest(std::uint64_t split_id, std::uint64_t dataset_version, SplitRole role,
                        std::array<std::uint64_t, kWindow> sample_ids) noexcept
@@ -39,6 +41,31 @@ private:
     std::uint64_t dataset_version_ = 0;
     SplitRole role_ = SplitRole::adaptation;
     std::array<std::uint64_t, kWindow> sample_ids_{};
+};
+
+// Caller-owned reuse ledger. A production owner must persist this record
+// atomically with model/split identity; sharing it across evaluator instances
+// prevents a restart from silently resetting the validation decision budget.
+struct ValidationReuseLedger {
+    std::uint64_t split_id = 0;
+    std::uint64_t dataset_version = 0;
+    std::size_t decisions = 0;
+
+    bool consume(const EvaluationManifest& manifest, std::size_t maximum) noexcept {
+        if (!manifest.valid_validation()) return false;
+        const auto ids = manifest.sample_ids();
+        (void)ids;
+        // Bind the ledger to one validation split and dataset version.
+        // Identity is exposed through the dedicated accessors below.
+        if (split_id == 0 && dataset_version == 0) {
+            split_id = manifest.split_id();
+            dataset_version = manifest.dataset_version();
+        }
+        if (split_id != manifest.split_id() || dataset_version != manifest.dataset_version() ||
+            decisions >= maximum) return false;
+        ++decisions;
+        return true;
+    }
 };
 
 struct HeldOut {
@@ -84,8 +111,10 @@ class MultiFeatureEvaluator {
 public:
     explicit MultiFeatureEvaluator(Features reference = {},
                                    std::uint32_t route = 1,
-                                   std::uint32_t calibration = 1)
-        : reference_(reference), accepted_(reference), route_(route), calibration_(calibration) {}
+                                   std::uint32_t calibration = 1,
+                                   ValidationReuseLedger* reuse_ledger = nullptr)
+        : reference_(reference), accepted_(reference), route_(route), calibration_(calibration),
+          reuse_ledger_(reuse_ledger != nullptr ? reuse_ledger : &owned_reuse_ledger_) {}
 
     Trace observe(const Observation& observation, const HeldOut& held_out) noexcept {
         Trace trace{};
@@ -142,7 +171,9 @@ public:
         // Evaluate only non-overlapping evidence batches. Re-scoring a sliding
         // window on every observation would repeatedly query the same holdout.
         if (next_ != 0u) return trace;
-        if (validation_evaluations_ >= kMaximumValidationEvaluations) {
+        if (validation_evaluations_ >= kMaximumValidationEvaluations ||
+            reuse_ledger_ == nullptr ||
+            !reuse_ledger_->consume(held_out.manifest, kMaximumValidationEvaluations)) {
             trace.state = State::invalid; trace.cause = Cause::evaluation_provenance;
             trace.abstain = true; count_ = 0; next_ = 0; return trace;
         }
@@ -279,6 +310,8 @@ private:
     Features accepted_;
     const std::uint32_t route_;
     const std::uint32_t calibration_;
+    ValidationReuseLedger owned_reuse_ledger_{};
+    ValidationReuseLedger* reuse_ledger_ = nullptr;
     std::array<Features, kWindow> window_{};
     std::array<std::uint64_t, kWindow> window_sample_ids_{};
     std::size_t count_ = 0;
@@ -477,24 +510,32 @@ void evaluation_manifest_rejects_wrong_role_and_missing_identity() {
     assert(missing_model.accepted() == Features{});
 }
 
-void validation_reuse_budget_is_bounded_per_evaluator() {
-    MultiFeatureEvaluator model;
+void validation_reuse_budget_survives_evaluator_recreation() {
+    ValidationReuseLedger ledger{};
     const auto held_out = constant({0.4, 0.0, 0.0});
     Trace result{};
-    // First and second disjoint batches may consult validation.
-    for (int i = 0; i < 16; ++i)
-        result = model.observe(sample({0.4, 0.0, 0.0}), held_out);
-    assert(result.state == State::promoted);
-    assert(std::fabs(model.accepted()[0] - 0.4) < 1e-12);
-
-    // A third batch is refused rather than repeatedly tuning against the same
-    // validation evidence. The accepted challenger is preserved.
-    for (int i = 0; i < 8; ++i)
-        result = model.observe(sample({0.4, 0.0, 0.0}), held_out);
-    assert(result.state == State::invalid);
-    assert(result.cause == Cause::evaluation_provenance);
-    assert(result.abstain);
-    assert(std::fabs(model.accepted()[0] - 0.4) < 1e-12);
+    {
+        MultiFeatureEvaluator first({}, 1u, 1u, &ledger);
+        for (int i = 0; i < 8; ++i)
+            result = first.observe(sample({0.4, 0.0, 0.0}), held_out);
+        assert(result.state == State::promoted);
+        assert(ledger.decisions == 1u);
+    }
+    {
+        MultiFeatureEvaluator recreated({}, 1u, 1u, &ledger);
+        for (int i = 0; i < 8; ++i)
+            result = recreated.observe(sample({0.4, 0.0, 0.0}), held_out);
+        assert(result.state == State::promoted);
+        assert(ledger.decisions == 2u);
+        // A third evaluator cannot reset the caller-owned ledger's budget.
+        MultiFeatureEvaluator third({}, 1u, 1u, &ledger);
+        for (int i = 0; i < 8; ++i)
+            result = third.observe(sample({0.4, 0.0, 0.0}), held_out);
+        assert(result.state == State::invalid);
+        assert(result.cause == Cause::evaluation_provenance);
+        assert(result.abstain);
+        assert(ledger.decisions == 2u);
+    }
 }
 
 void evidence_quality_states_are_not_confidence_scores() {
@@ -551,6 +592,6 @@ int main() {
     evidence_quality_states_are_not_confidence_scores();
     held_out_provenance_must_be_disjoint_and_unique();
     evaluation_manifest_rejects_wrong_role_and_missing_identity();
-    validation_reuse_budget_is_bounded_per_evaluator();
+    validation_reuse_budget_survives_evaluator_recreation();
     return 0;
 }

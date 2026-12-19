@@ -639,6 +639,22 @@ void oscillating_environment_rolls_back_then_fails_closed() {
     assert(ledger.decisions == 2u);
 }
 
+void stationary_batches_do_not_consume_validation_budget() {
+    ValidationReuseLedger ledger{};
+    const auto baseline = constant({0.0, 0.0, 0.0});
+    MultiFeatureEvaluator model({}, 1u, 1u, &ledger);
+    Trace result{};
+    constexpr int kStationaryBatches = 24;
+    for (int batch = 0; batch < kStationaryBatches; ++batch) {
+        for (std::size_t i = 0; i < kWindow; ++i)
+            result = model.observe(sample({0.03, -0.02, 0.01}), baseline);
+        assert(result.state == State::observing);
+        assert(!result.abstain);
+        assert(model.accepted() == model.reference());
+        assert(ledger.decisions == 0u);
+    }
+}
+
 void long_run_exhausted_validation_budget_fails_closed_without_model_churn() {
     ValidationReuseLedger ledger{};
     const auto shifted = constant({0.4, 0.0, 0.0});

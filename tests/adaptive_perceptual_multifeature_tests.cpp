@@ -69,11 +69,12 @@ struct ValidationReuseLedger {
                 if (available == nullptr) available = &record;
                 continue;
             }
-            if (record.split_id != manifest.split_id() ||
-                record.dataset_version != manifest.dataset_version()) continue;
-            // An existing identity is immutable: changed sample membership or
-            // target values is rejected rather than treated as a new split.
-            if (record.sample_ids != manifest.sample_ids() ||
+            if (record.split_id != manifest.split_id()) continue;
+            // A split ID is globally unique within this ledger. Reusing it
+            // with another dataset version, sample population, or target set
+            // is mutation, not a distinct validation split.
+            if (record.dataset_version != manifest.dataset_version() ||
+                record.sample_ids != manifest.sample_ids() ||
                 record.outcomes != validation_outcomes) return false;
             ++decisions;
             return true;
@@ -665,6 +666,28 @@ void validation_reuse_ledger_accepts_distinct_immutable_splits_within_global_bud
     assert(ledger.decisions == 2u);
 }
 
+void validation_reuse_ledger_rejects_dataset_version_mutation_under_same_split_id() {
+    ValidationReuseLedger ledger{};
+    const auto original = constant({0.4, 0.0, 0.0});
+    MultiFeatureEvaluator first({}, 1u, 1u, &ledger);
+    Trace result{};
+    for (int i = 0; i < 8; ++i)
+        result = first.observe(sample({0.4, 0.0, 0.0}), original);
+    assert(result.state == State::promoted);
+    assert(ledger.decisions == 1u);
+
+    HeldOut changed_version = original;
+    changed_version.manifest = EvaluationManifest::create(
+        1u, 2u, SplitRole::validation, original.manifest.sample_ids());
+    MultiFeatureEvaluator mutated({}, 1u, 1u, &ledger);
+    for (int i = 0; i < 8; ++i)
+        result = mutated.observe(sample({0.4, 0.0, 0.0}), changed_version);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance);
+    assert(result.abstain);
+    assert(ledger.decisions == 1u);
+}
+
 void validation_reuse_ledger_rejects_sample_substitution_under_same_split_id() {
     ValidationReuseLedger ledger{};
     const auto original = constant({0.4, 0.0, 0.0});
@@ -772,6 +795,7 @@ int main() {
     validation_reuse_budget_survives_evaluator_recreation();
     oscillating_environment_rolls_back_then_fails_closed();
     validation_reuse_ledger_accepts_distinct_immutable_splits_within_global_budget();
+    validation_reuse_ledger_rejects_dataset_version_mutation_under_same_split_id();
     validation_reuse_ledger_rejects_sample_substitution_under_same_split_id();
     validation_reuse_ledger_rejects_outcome_mutation_under_same_manifest();
     return 0;

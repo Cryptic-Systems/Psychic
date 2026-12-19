@@ -66,23 +66,24 @@ int main() {
         (std::fabs(result.target.peak_correlation) -
          std::fabs(result.masker.peak_correlation))) < 1.0e-12);
 
-    // A common time shift applied to every channel preserves interaural
-    // lag contrast and correlation-peak contrast.
-    float common_target_left[kN]{}, common_target_right[kN]{};
-    float common_masker_left[kN]{}, common_masker_right[kN]{};
-    delay_integer(target_left, common_target_left, kN, 7);
-    delay_integer(target_right, common_target_right, kN, 7);
-    delay_integer(masker_left, common_masker_left, kN, 7);
-    delay_integer(masker_right, common_masker_right, kN, 7);
+    // A common absolute-time translation of every channel preserves
+    // interaural lag contrast and correlation-peak contrast. Keep the sample
+    // windows intact: shifting finite arrays with zero fill would crop one
+    // edge and change the estimator's analysis window.
+    constexpr double common_time_shift_seconds = 7.0 / 48000.0;
     BinauralMaskingInput common_shifted{};
-    common_shifted.target = pair(common_target_left, common_target_right);
-    common_shifted.masker = pair(common_masker_left, common_masker_right);
+    common_shifted.target = pair(target_left, target_right);
+    common_shifted.masker = pair(masker_left, masker_right);
+    common_shifted.target.left_start_time_seconds += common_time_shift_seconds;
+    common_shifted.target.right_start_time_seconds += common_time_shift_seconds;
+    common_shifted.masker.left_start_time_seconds += common_time_shift_seconds;
+    common_shifted.masker.right_start_time_seconds += common_time_shift_seconds;
     BinauralTemporalContrastResult common_result{};
     assert(estimate_binaural_temporal_contrast(common_shifted, config, common_result));
     assert(std::fabs(common_result.signed_lag_separation_samples -
                      result.signed_lag_separation_samples) < 0.05);
     assert(std::fabs(common_result.peak_magnitude_contrast -
-                     result.peak_magnitude_contrast) < 1.0e-5);
+                     result.peak_magnitude_contrast) < 1.0e-12);
 
     // Swapping both ears reverses each signed lag and the signed contrast,
     // while preserving the magnitude of their separation.

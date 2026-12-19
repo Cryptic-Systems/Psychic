@@ -94,7 +94,7 @@ Build deterministic tests before online adaptation:
 6. Out-of-support observation: abstain and preserve reference state.
 7. Misleading feedback / corrupted labels: reject candidate or roll it back.
 8. Candidate regression: reference wins on held-out evaluation and remains active.
-9. Recovery: after conditions return, candidate/reference state recovers without oscillation.
+9. Recovery: after conditions return, candidate/reference state recovers without oscillation. The current synthetic test covers one promotion, a return-to-reference rollback, and fail-closed behavior on a further reversal when the validation budget is exhausted; it does not establish a general hysteresis controller or stability under arbitrary real-world oscillation.
 10. Reproducibility: fixed seed and configuration produce deterministic update and decision traces.
 
 Report false-alarm rate, missed-change rate, detection delay, adaptation lag, pooled and per-condition held-out error before/after, rollback rate, and uncertainty calibration. Define condition strata before evaluation; do not create or tune strata after inspecting candidate results. Do not report accuracy without a declared target and test distribution. The current synthetic evaluator deliberately uses disjoint eight-observation batches and permits at most two validation decisions per caller-owned ledger bound to a split identity and dataset version; this bounds repeated queries across evaluator recreation when the owner shares the ledger, but does not replace durable production persistence, model-version binding, or a separately protected final-test split.

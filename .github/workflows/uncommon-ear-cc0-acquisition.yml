@@ -1,0 +1,137 @@
+name: Psychic Uncommon Ear CC0 Acquisition
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_tracks:
+        description: "Maximum individually verified CC0 tracks (1–100); first batch defaults to 50"
+        required: true
+        default: "50"
+        type: string
+      resume_run_number:
+        description: "Optional prior acquisition run number to resume; leave blank for a new run"
+        required: false
+        default: ""
+        type: string
+      test_interrupt_after_discovery_candidates:
+        description: "TEST ONLY: intentionally stop after this many discovery candidates are checkpointed (0 disables)"
+        required: true
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+
+# Serialize acquisition writers because the durable run checkpoint is a single mutable manifest.
+concurrency:
+  group: psychic-uncommon-ear-acquisition
+  cancel-in-progress: false
+
+jobs:
+  acquire:
+    name: Verify licences, extract features, and archive private research artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out Psychic
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install audio tools and clients
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg cmake g++
+          python -m pip install --disable-pip-version-check "requests>=2.31,<3" "huggingface_hub>=0.27,<2"
+      - name: Verify required secrets
+        env:
+          UNCOMMON_EAR_API_KEY: ${{ secrets.UNCOMMON_EAR_API_KEY }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          test -n "$UNCOMMON_EAR_API_KEY" || { echo "::error::Missing UNCOMMON_EAR_API_KEY"; exit 1; }
+          test "${UNCOMMON_EAR_API_KEY#ue_}" != "$UNCOMMON_EAR_API_KEY" || { echo "::error::Uncommon Ear key has an unexpected format"; exit 1; }
+          test -n "$HF_WRITE_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN"; exit 1; }
+      - name: Build Psychic native feature extractor
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDSP_BUILD_TESTS=OFF -DDSP_BUILD_EXAMPLES=OFF
+          cmake --build build --target psychic_extract_track_features --parallel 2
+          test -x build/tools/model_training/psychic_extract_track_features
+      - name: Build historical deduplication manifest
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          from huggingface_hub import HfApi, hf_hub_download
+          repo = "innotrepid/psychic-bass-character-training"
+          token = os.environ["HF_WRITE_TOKEN"]
+          api = HfApi(token=token)
+          paths = api.list_repo_files(repo_id=repo, repo_type="dataset")
+          candidates = [p for p in paths if re.fullmatch(r"pilot/uncommon_ear_runs/github-\d+/features.json", p)]
+          ids, hashes, artists = set(), set(), set()
+          for path in candidates:
+              local = hf_hub_download(repo_id=repo, repo_type="dataset", filename=path, token=token)
+              payload = json.loads(Path(local).read_text(encoding="utf-8"))
+              for row in payload.get("records", []):
+                  if row.get("track_id"): ids.add(row["track_id"])
+                  if row.get("audio_sha256"): hashes.add(row["audio_sha256"])
+                  if row.get("artist"): artists.add(" ".join(str(row["artist"]).casefold().split()))
+          gold_corpora = [p for p in paths if re.fullmatch(r"pilot/gold_import_runs/github-\d+/psychic_gold_merged_corpus.jsonl", p)]
+          for path in gold_corpora:
+              local = hf_hub_download(repo_id=repo, repo_type="dataset", filename=path, token=token)
+              for raw in Path(local).read_text(encoding="utf-8").splitlines():
+                  if not raw.strip(): continue
+                  row = json.loads(raw)
+                  provenance = row.get("provenance") or {}
+                  artist = provenance.get("artist")
+                  if artist: artists.add(" ".join(str(artist).casefold().split()))
+          manifest = {"track_ids": sorted(ids), "audio_sha256s": sorted(hashes), "artist_names": sorted(artists)}
+          Path("build/uncommon-ear").mkdir(parents=True, exist_ok=True)
+          Path("build/uncommon-ear/exclude-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+          print(f"Loaded {len(ids)} historical track IDs, {len(hashes)} audio hashes, and {len(artists)} artist identities from prior acquisition/gold corpora")
+          PY
+      - name: Acquire up to 100 individually verified CC0 tracks (default 50)
+        env:
+          UNCOMMON_EAR_API_KEY: ${{ secrets.UNCOMMON_EAR_API_KEY }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          RESUME_ARGS=()
+          if [ -n "${{ inputs.resume_run_number }}" ]; then
+            RESUME_ARGS+=(--resume-checkpoint)
+          fi
+          python tools/model_training/acquire_uncommon_ear_cc0.py \
+            --max-tracks "${{ inputs.max_tracks || '50' }}" \
+            --extractor build/tools/model_training/psychic_extract_track_features \
+            --audio-dir build/uncommon-ear/audio \
+            --output-dir build/uncommon-ear/output \
+            --exclude-manifest build/uncommon-ear/exclude-manifest.json \
+            --checkpoint-run-id "${{ inputs.resume_run_number || github.run_number }}" \
+            --test-interrupt-after-discovery-candidates "${{ inputs.test_interrupt_after_discovery_candidates || '0' }}" \
+            "${RESUME_ARGS[@]}"
+      - name: Save feature vectors and provenance privately
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          prefix = f"pilot/uncommon_ear_runs/github-{os.environ['RUN_NUMBER']}"
+          api.upload_folder(
+              repo_id="innotrepid/psychic-bass-character-training",
+              repo_type="dataset",
+              folder_path="build/uncommon-ear/output",
+              path_in_repo=prefix,
+              commit_message=f"Archive Uncommon Ear CC0 acquisition run {os.environ['RUN_NUMBER']}",
+          )
+          print(f"Privately archived acquisition artifacts under {prefix}")
+          PY
+      - name: Publish acquisition summary
+        if: always()
+        run: |
+          if [ -f build/uncommon-ear/output/acquisition-report.json ]; then
+            cat build/uncommon-ear/output/acquisition-report.json >> "$GITHUB_STEP_SUMMARY"
+          fi

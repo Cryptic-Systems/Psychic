@@ -1,0 +1,98 @@
+name: Psychic FMA ZIP Index Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/model_training/audit_fma_audio_availability.py"
+      - "tools/model_training/probe_fma_host.py"
+      - "tools/model_training/inspect_fma_remote_zip.py"
+      - "tests/test_probe_fma_host.py"
+      - "tests/test_inspect_fma_remote_zip.py"
+      - "tests/test_audit_fma_audio_availability.py"
+      - ".github/workflows/fma-audio-availability-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Inspect licensed candidate members without downloading audio
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install HTTP client
+        run: python -m pip install --disable-pip-version-check "requests>=2.31,<3"
+      - name: Run offline probe tests
+        run: |
+          python -m py_compile tools/model_training/audit_fma_audio_availability.py tools/model_training/probe_fma_host.py tools/model_training/inspect_fma_remote_zip.py
+          python -m unittest discover -s tests -p 'test_audit_fma_audio_availability.py' -v
+          python -m unittest discover -s tests -p 'test_probe_fma_host.py' -v
+          python -m unittest discover -s tests -p 'test_inspect_fma_remote_zip.py' -v
+      - name: Download private, individually licensed candidate inventory
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN read secret"; exit 1; }
+          python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+          source = hf_hub_download(
+              repo_id="innotrepid/psychic-bass-character-training",
+              repo_type="dataset",
+              filename="pilot/fma_catalogue_audit/latest/allowlisted-candidates.json",
+              token=os.environ["HF_TOKEN"],
+          )
+          Path("fma-allowlisted-candidates.json").write_bytes(Path(source).read_bytes())
+          print("Downloaded private candidate inventory")
+          PY
+      - name: Diagnose official FMA archive host and sample track paths
+        run: python tools/model_training/probe_fma_host.py --output fma-host-diagnostics.json
+      - name: Inspect official FMA ZIP central directory using byte ranges
+        run: |
+          python tools/model_training/inspect_fma_remote_zip.py \
+            --candidates fma-allowlisted-candidates.json \
+            --output fma-zip-index-report.json
+      - name: Publish private FMA ZIP index report
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          test -n "$HF_WRITE_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN write secret"; exit 1; }
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          repo = "innotrepid/psychic-bass-character-training"
+          prefix = f"pilot/fma_catalogue_audit/audio_availability/github-{os.environ['RUN_NUMBER']}"
+          for local, remote in [
+              ("fma-host-diagnostics.json", f"{prefix}/host-diagnostics.json"),
+              ("fma-host-diagnostics.json", "pilot/fma_catalogue_audit/latest/host-diagnostics.json"),
+              ("fma-zip-index-report.json", f"{prefix}/zip-index-report.json"),
+              ("fma-zip-index-report.json", "pilot/fma_catalogue_audit/latest/zip-index-report.json"),
+          ]:
+              api.upload_file(
+                  path_or_fileobj=local,
+                  path_in_repo=remote,
+                  repo_id=repo,
+                  repo_type="dataset",
+                  commit_message=f"Publish FMA audio availability audit run {os.environ['RUN_NUMBER']}",
+              )
+              print(f"Published private audit result: {remote}")
+          PY
+      - name: Add concise report to workflow summary
+        if: always()
+        run: |
+          if [ -f fma-host-diagnostics.json ]; then
+            cat fma-host-diagnostics.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f fma-zip-index-report.json ]; then
+            cat fma-zip-index-report.json >> "$GITHUB_STEP_SUMMARY"
+          fi

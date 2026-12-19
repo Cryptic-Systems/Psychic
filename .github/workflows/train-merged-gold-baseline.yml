@@ -1,0 +1,151 @@
+name: Train Psychic merged gold baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      gold_import_run_number:
+        description: Cumulative gold-import run to train from
+        required: true
+        default: "3"
+        type: string
+      epochs:
+        description: Maximum CPU optimization epochs
+        required: true
+        default: "300"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  train-merged-gold-baseline:
+    name: Train isolated experimental baseline from selected cumulative gold-import run
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out Psychic
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify Hugging Face access
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN read secret"; exit 1; }
+          test -n "$HF_WRITE_TOKEN" || { echo "::error::Missing HF_WRITE_TOKEN write secret"; exit 1; }
+
+      - name: Install dataset client
+        run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+
+      - name: Download and verify immutable gold-import corpus
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GOLD_IMPORT_RUN_NUMBER: ${{ inputs.gold_import_run_number }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+
+          run = os.environ["GOLD_IMPORT_RUN_NUMBER"]
+          if not re.fullmatch(r"[1-9][0-9]*", run):
+              raise SystemExit("gold_import_run_number must be a positive integer")
+          repo = "innotrepid/psychic-bass-character-training"
+          prefix = f"pilot/gold_import_runs/github-{run}"
+          files = {
+              "corpus": f"{prefix}/psychic_gold_merged_corpus.jsonl",
+              "report": f"{prefix}/gold-import-report.json",
+          }
+          Path("build/merged-gold/data").mkdir(parents=True, exist_ok=True)
+          for key, remote in files.items():
+              local = hf_hub_download(repo_id=repo, repo_type="dataset",
+                                      filename=remote, token=os.environ["HF_TOKEN"])
+              Path(f"build/merged-gold/data/{key}" + (".jsonl" if key == "corpus" else ".json")).write_bytes(Path(local).read_bytes())
+          report = json.loads(Path("build/merged-gold/data/report.json").read_text())
+          if report.get("deployment") != "not_deployable_experimental_corpus":
+              raise SystemExit("Refusing to train: corpus is not marked experimental")
+          if report.get("silver_targets_not_promoted") is not True:
+              raise SystemExit("Refusing to train: silver targets must remain unpromoted")
+          if not isinstance(report.get("records_written"), int) or report["records_written"] < 1:
+              raise SystemExit("Gold-import report has no valid records_written count")
+          if not isinstance(report.get("reviews_imported"), int) or report["reviews_imported"] < 1:
+              raise SystemExit("Gold-import report has no imported human reviews")
+          print(json.dumps(report, indent=2, sort_keys=True))
+          PY
+
+      - name: Train confidence-weighted experimental baseline
+        env:
+          TRAINING_EPOCHS: ${{ inputs.epochs || '300' }}
+          GOLD_IMPORT_RUN_NUMBER: ${{ inputs.gold_import_run_number }}
+        run: |
+          mkdir -p build/merged-gold/model
+          python tools/model_training/train_multitask_weak.py \
+            build/merged-gold/data/corpus.jsonl \
+            --output build/merged-gold/model/psychic_merged_gold_baseline.json \
+            --epochs "$TRAINING_EPOCHS" \
+            --min-bass-per-class 5 \
+            --min-silver-confidence 0.50 \
+            --silver-weight 0.35 \
+            --heuristic-silver-weight 0.15
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path("build/merged-gold")
+          artifact = json.loads((root / "model/psychic_merged_gold_baseline.json").read_text())
+          import_report = json.loads((root / "data/report.json").read_text())
+          bass = artifact["bass_character"]
+          summary = {
+              "deployment": artifact["deployment"],
+              "dataset_sha256": artifact["dataset_sha256"],
+              "gold_import_run": int(os.environ["GOLD_IMPORT_RUN_NUMBER"]),
+              "gold_import_report": import_report,
+              "split_counts": artifact["split_counts"],
+              "bass_status": bass["status"],
+              "bass_training_examples_by_class": bass["training_examples_by_class"],
+              "silver_examples_excluded_below_confidence": bass["silver_examples_excluded_below_confidence"],
+              "validation_gold_metrics": bass["artifact"]["validation_gold_metrics"] if bass["artifact"] else None,
+              "test_gold_metrics": bass["artifact"]["test_gold_metrics"] if bass["artifact"] else None,
+              "semantic_status": {k: v["status"] for k, v in artifact["semantic_tasks"].items()},
+              "training_config": artifact["training_config"],
+              "indeterminate_policy": "Human gold indeterminate labels remain in the corpus but are excluded from current bass classifier fitting and class-indexed metrics.",
+              "note": "Experimental baseline only. Small gold evaluation sets are highly uncertain; no deployment or Resonate control is authorized by this run.",
+          }
+          (root / "model/training-summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+          print(json.dumps(summary, indent=2, sort_keys=True))
+          PY
+
+      - name: Store baseline and report privately
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          root = Path("build/merged-gold/model")
+          prefix = f"pilot/merged_gold_training_runs/github-{os.environ['RUN_NUMBER']}"
+          for path in sorted(root.iterdir()):
+              if path.is_file():
+                  api.upload_file(
+                      path_or_fileobj=str(path),
+                      path_in_repo=f"{prefix}/{path.name}",
+                      repo_id="innotrepid/psychic-bass-character-training",
+                      repo_type="dataset",
+                      commit_message=f"Save merged gold baseline run {os.environ['RUN_NUMBER']}",
+                  )
+                  print(f"Stored privately: {prefix}/{path.name}")
+          PY
+
+      - name: Publish concise training summary
+        if: always()
+        run: |
+          if [ -f build/merged-gold/model/training-summary.json ]; then
+            cat build/merged-gold/model/training-summary.json >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -1,0 +1,109 @@
+# Psychoacoustic Tonality Features — Research Design
+
+Status: implementation plan for a diagnostic feature extractor. No masking-strength law or production decision is approved.
+
+## Why this milestone exists
+
+Masking strength depends on masker character, not only total energy. Psychoacoustic literature reports that narrow-band noise can mask a probe more strongly than a tone of comparable energy near its centre frequency. Multi-tone relationships and harmonic structure can also matter: equal-power multi-tonal maskers with different harmonic/inharmonic structure need not produce the same masking pattern.
+
+The existing Psychic masking engine accepts per-source masker-strength adjustments, but deliberately does not infer them. This milestone must not turn a heuristic tonality score into an unvalidated masking gain.
+
+## Research sources and what they support
+
+1. **Taghipour et al., AES Convention 134 (2013), “Partial Spectral Flatness Measure for Tonality Estimation in a Filter Bank-Based Psychoacoustic Model for Perceptual Audio Coding,” Paper 8824.** The paper studies partial spectral flatness in a filter-bank model and compares it with prediction-based tonality estimation using subjective audio-coding preference tests. It motivates resolution-aware, band-local tonality rather than a single global frame label. https://aes.org/publications/elibrary/elibrary-page/?id=16725
+2. **Taghipour et al., EUSIPCO (2014), “A Psychoacoustic Model with Partial Spectral Flatness Measure for Tonality Estimation.”** It describes partial SFM and notes that tonal and noise-like maskers have different masking strength; it also discusses difficulty around rapid transitions between tonal and transient-like segments. https://www.eurasip.org/Proceedings/Eusipco/Eusipco2014/HTML/papers/1569918015.pdf
+3. **Najaf-Zadeh, Lahdili & Thibault, AES Convention 113 (2002), “Incorporation of Inharmonicity Effects into Auditory Masking Models,” Paper 5685.** The abstract reports that equal-power multi-tonal maskers with harmonic structure can produce lower masking thresholds than inharmonic multi-tonal maskers, motivating a later harmonic-relationship feature rather than treating all peaks as equivalent. https://aes.org/publications/elibrary/elibrary-page/?id=11281
+4. **Chen, Taghipour & Edler (2014), “Comparison of two tonality estimation methods used in a psychoacoustic model,” DOI 10.1109/ICALIP.2014.7009886.** Supports comparing distinct estimators rather than assuming one tonality detector is definitive. https://doi.org/10.1109/ICALIP.2014.7009886
+
+These sources motivate feature families. They do not establish one universally correct tonality-to-masking-strength conversion for Psychic.
+
+## Design decision: estimate evidence, not a binary label
+
+The first implementation should return per-band diagnostic features and validity metadata. It must not output a hard tonal/noise classification as ground truth and must not modify the masking threshold.
+
+For each supported Bark band, expose:
+
+- **Partial spectral flatness (PSFM/SFM):** geometric-to-arithmetic mean ratio over a declared set of in-band spectral-density samples. Compute in the log domain with a documented numerical floor. A value near one indicates flatter/noise-like spectral energy; a lower value indicates more concentrated energy. This is a descriptor, not a perceptual label.
+- **Peak prominence:** strongest local spectral peak relative to a robust local-neighbourhood reference, with peak-bin and neighbourhood geometry recorded. Do not hard-code a universal 7 dB decision boundary as a truth label.
+- **Concentration:** fraction of band energy represented by a bounded set of local peaks. The peak-selection and neighbourhood rules must be explicit and deterministic.
+- **Spectral support:** number of valid bins, effective bandwidth, frequency resolution, and partial-band support. Insufficient resolution returns not_observable rather than a fabricated score.
+- **Optional harmonic-structure evidence (later sub-milestone):** harmonic-comb fit with a candidate fundamental, residual energy, and confidence. A harmonicity score must be distinguished from generic peakiness; inharmonic multi-tonal signals can be highly peak-like.
+- **Optional across-frame persistence (later sub-milestone):** frequency/phase/amplitude predictability over a declared history. Keep this separate from temporal masking; it is evidence about signal structure, not a forward/backward masking model.
+
+All features are per band and continuous. Preserve a status per feature: valid, insufficient_resolution, insufficient_bins, silence_or_below_floor, invalid_input, numerical_failure, or not_observable. Do not replace invalid values with zero.
+
+## Input contract
+
+The proposed first extractor consumes a worker-side one-sided power spectral density (PSD) representation with:
+
+- FFT size, sample rate, window identity/normalization and hop size;
+- exact one-sided bin frequency geometry;
+- PSD units and normalization declaration;
+- Bark mapping identity and per-band frequency edges;
+- valid-band mask and partial-Nyquist support;
+- finite, non-negative spectral values.
+
+Do not infer PSD from integrated Bark-band power alone: integrated band energy loses the within-band distribution needed for spectral flatness and peak detection. The existing fractional Bark energy aggregator remains useful for energy features, but tonality needs the original resolved spectrum or a filter-bank representation with known passbands.
+
+The initial implementation should use the current Zwicker Bark mapping only as an explicitly named Psychic research grid. The feature result must carry mapping and FFT metadata so later models cannot confuse it with PEAQ's distinct Bark scale.
+
+## Numerical and algorithmic safeguards
+
+- Use log-sum accumulation for geometric means; define a finite floor from the declared PSD scale and record when it is active.
+- Treat exact silence and below-floor bands as unavailable/low-evidence, not maximally tonal.
+- Exclude DC where the estimator's definition requires it; handle Nyquist and partial bands explicitly.
+- Make neighbourhood widths depend on declared frequency/Bark geometry, not an unexplained fixed number of FFT bins.
+- Require enough independent spectral samples for a meaningful flatness estimate; otherwise abstain.
+- Peak detection must define plateau handling, ties, band-edge handling, and neighbour exclusion deterministically.
+- Do not interpret FFT-bin count as independent perceptual resolution; window main-lobe width and leakage affect peak evidence.
+- Validate scale invariance where mathematically expected, and test window/FFT-size sensitivity separately.
+- Bound work by configured maximum FFT size and fixed band/bin capacities. All allocations and setup occur before processing; this is worker-side research code, not callback code.
+- Never claim real-time safety based on fixed arrays alone.
+
+## Synthetic validation corpus
+
+Generate deterministic procedural signals only; do not commit raw audio.
+
+1. Single sinusoid at bin-centred and off-bin frequencies, swept across Bark bands.
+2. Two and many tones with controlled spacing, level ratios and phase.
+3. Harmonic and inharmonic tone complexes with matched total energy.
+4. Narrow-band Gaussian noise and broadband noise with matched band energy.
+5. Tone embedded in narrow-band noise with controlled notch width.
+6. Tone-plus-noise mixtures with continuous SNR sweeps.
+7. Chirps and frequency-modulated tones to expose peak-detector brittleness.
+8. Amplitude-modulated tones/noise to identify estimator sensitivity to window and hop.
+9. Transient clicks and short bursts to expose leakage and insufficient temporal support.
+10. Silence, near-floor signals, partial-Nyquist bands, invalid and adversarial numerical inputs.
+
+Synthetic truth records component frequencies, amplitudes, phase, bandwidth and construction class. It must not be labelled as human perceptual ground truth.
+
+## Independent tests and acceptance gates
+
+1. Independent scalar SFM oracle with hand-computable vectors (flat spectrum, one dominant bin, zeros/floor cases).
+2. Peak prominence oracle for isolated peaks, equal-height peaks, plateaus, boundary peaks and ties.
+3. Harmonic/inharmonic matched-energy fixtures; verify features distinguish construction without claiming perceptual superiority.
+4. Noise/tone matched-energy fixtures; verify descriptors behave consistently with their mathematical definitions.
+5. Frequency, FFT-size, window and hop sweeps; document where outputs are resolution-dependent.
+6. Scale invariance tests for SFM and normalized concentration; peak prominence in dB should be invariant to uniform gain away from floor/overflow.
+7. Invalid/partial input, NaN, infinity, overflow, silence and below-floor abstention tests.
+8. Determinism across supported compilers and platforms within declared tolerances.
+9. Worker timing and allocation instrumentation on supported target hardware; separate from correctness CI.
+10. Only after software/equation gates, compare against published perceptual datasets or conduct controlled listening/detection experiments.
+
+## Integration boundary
+
+- Initial extractor is diagnostic-only and separate from `compute_bark_masking_threshold`.
+- No automatic population of `masker_strength_db`.
+- No production EQ, gain, headroom, playback or spatial correction may depend on these features.
+- Publish feature age, source frame identity, validity, estimator version and confidence/abstention.
+- Later, a separately versioned model adapter may map validated tonality evidence to masker behavior. That adapter needs its own source audit, independent oracle, domain limits and perceptual validation.
+- Keep the future temporal and binaural modules separate. Temporal persistence is not temporal masking; inter-channel differences are not binaural masking by themselves.
+
+## Proposed implementation sequence
+
+1. Add a PSD/FFT geometry contract and independent test fixtures if the existing spectral representation does not already provide one.
+2. Implement per-band partial SFM and support metadata.
+3. Implement local peak prominence and energy concentration as separate features.
+4. Add harmonic-structure analysis only after the simpler features are validated.
+5. Compare feature estimators and document resolution/transition failure modes.
+6. Keep all outputs shadow-only until perceptual evidence supports a separate masker-strength model.

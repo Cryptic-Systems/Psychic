@@ -305,6 +305,24 @@ int main() {
             0.5 * (left_energy + right_energy) / static_cast<double>(kN);
         assert(out.masker_residual_mean_square >
                0.70 * average_masker_energy);
+
+        // In an unsaturated, nonzero-residual case, common signal scaling
+        // must preserve the SNR/release descriptor when the explicit
+        // internal-noise power is scaled by the square of that gain.
+        const double unscaled_candidate_snr = out.candidate_snr_db;
+        const double unscaled_release = out.release_db;
+        for (std::size_t i = 0; i < kN; ++i) {
+            independent_left[i] *= 0.5f;
+            independent_right[i] *= 0.5f;
+            target_left[i] *= 0.5f;
+            target_right[i] *= 0.5f;
+        }
+        cfg.internal_noise_mean_square *= 0.25;
+        assert(estimate_binaural_ec(decorrelated, cfg, out));
+        assert(!out.release_saturated);
+        assert(std::fabs(out.candidate_snr_db - unscaled_candidate_snr) <
+               1.0e-5);
+        assert(std::fabs(out.release_db - unscaled_release) < 1.0e-5);
     }
 
     // Search-bound diagnostics: touching the configured delay or gain limit
@@ -328,6 +346,12 @@ int main() {
         assert(out.status == BinauralEcStatus::valid);
         assert(!out.delay_search_saturated);
         assert(!out.gain_saturated);
+
+        // A zero-width delay search has no nonzero boundary to saturate.
+        cfg.maximum_delay_samples = 0u;
+        assert(estimate_binaural_ec(bounded, cfg, out));
+        assert(!out.delay_search_saturated);
+        cfg.maximum_delay_samples = 2u;
 
         // A nonzero interaural delay larger than the configured search window
         // must expose the delay boundary rather than silently implying resolution.

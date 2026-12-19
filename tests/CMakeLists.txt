@@ -1043,3 +1043,17 @@ else()
 endif()
 add_test(NAME psychoacoustic_binaural_temporal_contrast_tests
     COMMAND psychoacoustic_binaural_temporal_contrast_tests)
+
+
+# Research-only deterministic adaptive-perception drift and recovery harness.
+# Synthetic feature observations only; not linked into production DSP.
+add_executable(adaptive_perceptual_drift_tests
+    adaptive_perceptual_drift_tests.cpp)
+if(MSVC)
+    target_compile_options(adaptive_perceptual_drift_tests PRIVATE /fp:precise /UNDEBUG)
+else()
+    target_compile_options(adaptive_perceptual_drift_tests PRIVATE
+        -fno-fast-math -UNDEBUG)
+endif()
+add_test(NAME adaptive_perceptual_drift_tests
+    COMMAND adaptive_perceptual_drift_tests)

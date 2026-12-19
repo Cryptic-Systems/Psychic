@@ -1,0 +1,276 @@
+// Deterministic multi-feature adaptive evaluator.
+// Synthetic research harness only; not linked to production DSP or audio callbacks.
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+
+namespace {
+constexpr std::size_t kFeatures = 3;
+constexpr std::size_t kWindow = 8;
+using Features = std::array<double, kFeatures>;
+using HeldOut = std::array<Features, kWindow>;
+
+enum class State { observing, drift, promoted, rejected, rolled_back, invalid, sensor_change, unsupported };
+enum class Cause { none, persistent_feature_shift, held_out_regression, reference_recovery,
+                   low_input_quality, route_or_calibration_change, out_of_support,
+                   model_disagreement };
+
+struct Observation {
+    Features values{};
+    std::uint32_t route_epoch = 1;
+    std::uint32_t calibration_epoch = 1;
+    double input_quality = 1.0;
+    bool valid = true;
+};
+
+struct FeatureTrace {
+    double residual_mean = 0.0;
+    double reliability = 0.0;
+    bool drift = false;
+    bool disagreement = false;
+};
+
+struct Trace {
+    State state = State::observing;
+    Cause cause = Cause::none;
+    std::array<FeatureTrace, kFeatures> features{};
+    bool abstain = false;
+};
+
+class MultiFeatureEvaluator {
+public:
+    explicit MultiFeatureEvaluator(Features reference = {},
+                                   std::uint32_t route = 1,
+                                   std::uint32_t calibration = 1)
+        : reference_(reference), accepted_(reference), route_(route), calibration_(calibration) {}
+
+    Trace observe(const Observation& observation, const HeldOut& held_out) noexcept {
+        Trace trace{};
+        if (!observation.valid || !std::isfinite(observation.input_quality) ||
+            observation.input_quality < 0.0 || observation.input_quality > 1.0) {
+            trace.state = State::invalid; trace.cause = Cause::low_input_quality;
+            trace.abstain = true; count_ = 0; return trace;
+        }
+        if (observation.input_quality < kMinimumQuality) {
+            trace.state = State::invalid; trace.cause = Cause::low_input_quality;
+            trace.abstain = true; count_ = 0; return trace;
+        }
+        if (observation.route_epoch != route_ ||
+            observation.calibration_epoch != calibration_) {
+            trace.state = State::sensor_change;
+            trace.cause = Cause::route_or_calibration_change;
+            trace.abstain = true; count_ = 0; return trace;
+        }
+        for (double value : observation.values) {
+            if (!std::isfinite(value) || std::fabs(value) > kSupportLimit) {
+                trace.state = State::unsupported; trace.cause = Cause::out_of_support;
+                trace.abstain = true; count_ = 0; return trace;
+            }
+        }
+
+        window_[next_] = observation.values;
+        next_ = (next_ + 1u) % kWindow;
+        if (count_ < kWindow) ++count_;
+        if (count_ != kWindow) return trace;
+
+        bool any_drift = false;
+        bool any_rollback = false;
+        bool any_rejection = false;
+        for (std::size_t f = 0; f < kFeatures; ++f) {
+            double residual_sum = 0.0;
+            std::size_t persistent = 0;
+            for (const auto& sample : window_) {
+                const double residual = sample[f] - accepted_[f];
+                residual_sum += residual;
+                if (std::fabs(residual) >= kResidualThreshold) ++persistent;
+            }
+            const double mean = residual_sum / static_cast<double>(kWindow);
+            trace.features[f].residual_mean = mean;
+            trace.features[f].reliability =
+                std::clamp(1.0 - std::fabs(mean) / kSupportLimit, 0.0, 1.0);
+            trace.features[f].disagreement =
+                std::fabs(accepted_[f] - reference_[f]) >= kResidualThreshold;
+
+            const double reference_error = mse(reference_[f], held_out, f);
+            const double accepted_error = mse(accepted_[f], held_out, f);
+            if (!std::isfinite(reference_error) || !std::isfinite(accepted_error)) {
+                trace.state = State::rejected; trace.cause = Cause::held_out_regression;
+                trace.abstain = true; return trace;
+            }
+            if (reference_error + kValidationMargin < accepted_error) {
+                accepted_[f] = reference_[f];
+                any_rollback = true;
+                continue;
+            }
+            if (persistent < kPersistenceCount ||
+                std::fabs(mean) < kResidualThreshold) continue;
+
+            trace.features[f].drift = true;
+            any_drift = true;
+            const double candidate = accepted_[f] +
+                std::clamp(mean, -kMaximumUpdate, kMaximumUpdate);
+            const double candidate_error = mse(candidate, held_out, f);
+            if (!std::isfinite(candidate_error) ||
+                candidate_error + kValidationMargin >= reference_error) {
+                any_rejection = true;
+                continue;
+            }
+            accepted_[f] = candidate;
+        }
+
+        if (any_rollback) {
+            trace.state = State::rolled_back; trace.cause = Cause::reference_recovery;
+        } else if (any_rejection) {
+            trace.state = State::rejected; trace.cause = Cause::held_out_regression;
+            trace.abstain = true;
+        } else if (any_drift) {
+            trace.state = State::promoted; trace.cause = Cause::persistent_feature_shift;
+        }
+        for (const auto& feature : trace.features)
+            if (feature.disagreement) trace.cause = Cause::model_disagreement;
+        return trace;
+    }
+
+    const Features& reference() const noexcept { return reference_; }
+    const Features& accepted() const noexcept { return accepted_; }
+
+private:
+    static constexpr double kMinimumQuality = 0.8;
+    static constexpr double kSupportLimit = 1.0;
+    static constexpr double kResidualThreshold = 0.12;
+    static constexpr double kMaximumUpdate = 0.25;
+    static constexpr double kValidationMargin = 1.0e-12;
+    static constexpr std::size_t kPersistenceCount = 6;
+
+    static double mse(double prediction, const HeldOut& outcomes,
+                      std::size_t feature) noexcept {
+        double sum = 0.0;
+        for (const auto& outcome : outcomes) {
+            if (!std::isfinite(outcome[feature])) return INFINITY;
+            const double error = prediction - outcome[feature];
+            sum += error * error;
+        }
+        return sum / static_cast<double>(kWindow);
+    }
+
+    const Features reference_;
+    Features accepted_;
+    const std::uint32_t route_;
+    const std::uint32_t calibration_;
+    std::array<Features, kWindow> window_{};
+    std::size_t count_ = 0;
+    std::size_t next_ = 0;
+};
+
+HeldOut constant(Features value) {
+    HeldOut result{};
+    result.fill(value);
+    return result;
+}
+
+Observation sample(Features values) {
+    Observation result{};
+    result.values = values;
+    return result;
+}
+
+void feature_attribution_updates_only_changed_dimension() {
+    MultiFeatureEvaluator model;
+    Trace result{};
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
+    assert(result.state == State::promoted);
+    assert(result.features[0].drift);
+    assert(!result.features[1].drift && !result.features[2].drift);
+    assert(std::fabs(model.accepted()[0] - 0.25) < 1e-12);
+    assert(model.accepted()[1] == 0.0 && model.accepted()[2] == 0.0);
+    assert(model.reference()[0] == 0.0);
+}
+
+void transient_does_not_trigger_persistent_drift() {
+    MultiFeatureEvaluator model;
+    model.observe(sample({0.8, 0.0, 0.0}), constant({0.0, 0.0, 0.0}));
+    Trace result{};
+    for (int i = 0; i < 7; ++i)
+        result = model.observe(sample({0.0, 0.0, 0.0}), constant({0.0, 0.0, 0.0}));
+    assert(result.state == State::observing);
+    assert(model.accepted() == Features{});
+}
+
+void low_quality_invalid_and_out_of_support_abstain() {
+    MultiFeatureEvaluator model;
+    auto observation = sample({0.3, 0.0, 0.0});
+    observation.input_quality = 0.2;
+    Trace result = model.observe(observation, constant({0.3, 0.0, 0.0}));
+    assert(result.abstain && result.cause == Cause::low_input_quality);
+    observation = sample({1.2, 0.0, 0.0});
+    result = model.observe(observation, constant({1.2, 0.0, 0.0}));
+    assert(result.abstain && result.cause == Cause::out_of_support);
+    observation = sample({0.3, 0.0, 0.0});
+    observation.valid = false;
+    result = model.observe(observation, constant({0.3, 0.0, 0.0}));
+    assert(result.state == State::invalid && model.accepted() == Features{});
+}
+
+void route_and_calibration_changes_are_not_learned() {
+    MultiFeatureEvaluator model;
+    auto observation = sample({0.5, 0.0, 0.0});
+    observation.route_epoch = 2;
+    Trace result = model.observe(observation, constant({0.5, 0.0, 0.0}));
+    assert(result.state == State::sensor_change);
+    observation.route_epoch = 1;
+    observation.calibration_epoch = 2;
+    result = model.observe(observation, constant({0.5, 0.0, 0.0}));
+    assert(result.state == State::sensor_change);
+    assert(model.accepted() == Features{});
+}
+
+void held_out_regression_rejects_without_promotion() {
+    MultiFeatureEvaluator model;
+    Trace result{};
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), constant({-0.4, 0.0, 0.0}));
+    assert(result.state == State::rejected && result.abstain);
+    assert(model.accepted() == Features{});
+}
+
+void reference_wins_and_rolls_back_feature_challenger() {
+    MultiFeatureEvaluator model;
+    Trace result{};
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
+    assert(result.state == State::promoted);
+    assert(model.accepted()[0] > 0.0);
+    for (int i = 0; i < 8 && result.state != State::rolled_back; ++i)
+        result = model.observe(sample({0.0, 0.0, 0.0}), constant({0.0, 0.0, 0.0}));
+    assert(result.state == State::rolled_back);
+    assert(model.accepted() == Features{});
+}
+
+void trace_exposes_residual_reliability_and_model_disagreement() {
+    MultiFeatureEvaluator model;
+    Trace result{};
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
+    assert(result.features[0].drift);
+    assert(result.features[0].residual_mean >= 0.12);
+    assert(result.features[0].reliability < 1.0);
+    assert(result.features[0].disagreement);
+    assert(result.cause == Cause::model_disagreement);
+}
+
+} // namespace
+
+int main() {
+    feature_attribution_updates_only_changed_dimension();
+    transient_does_not_trigger_persistent_drift();
+    low_quality_invalid_and_out_of_support_abstain();
+    route_and_calibration_changes_are_not_learned();
+    held_out_regression_rejects_without_promotion();
+    reference_wins_and_rolls_back_feature_challenger();
+    trace_exposes_residual_reliability_and_model_disagreement();
+    return 0;
+}

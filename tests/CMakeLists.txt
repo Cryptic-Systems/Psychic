@@ -1057,3 +1057,17 @@ else()
 endif()
 add_test(NAME adaptive_perceptual_drift_tests
     COMMAND adaptive_perceptual_drift_tests)
+
+
+# Research-only multi-feature adaptive evaluator with feature attribution,
+# input-quality gating, model disagreement, held-out promotion and rollback.
+add_executable(adaptive_perceptual_multifeature_tests
+    adaptive_perceptual_multifeature_tests.cpp)
+if(MSVC)
+    target_compile_options(adaptive_perceptual_multifeature_tests PRIVATE /fp:precise /UNDEBUG)
+else()
+    target_compile_options(adaptive_perceptual_multifeature_tests PRIVATE
+        -fno-fast-math -UNDEBUG)
+endif()
+add_test(NAME adaptive_perceptual_multifeature_tests
+    COMMAND adaptive_perceptual_multifeature_tests)

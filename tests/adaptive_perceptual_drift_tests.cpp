@@ -209,10 +209,10 @@ void accepted_model_recovers_when_condition_reverts() {
     assert(std::fabs(model.accepted() - 0.25) < 1.0e-12);
 
     result = Decision::observing;
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < 8 && result != Decision::rejected; ++i)
         result = model.observe({0.0, 1u, true}, constant(0.0));
-    // The original reference is now better on held-out observations, so
-    // the challenger must be rejected and rolled back to the reference.
+    // Capture the rollback decision itself; later observations correctly
+    // return to the ordinary observing state once the reference is restored.
     assert(result == Decision::rejected);
     assert(std::fabs(model.accepted()) < 1.0e-12);
     assert(model.reference() == 0.0);

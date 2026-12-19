@@ -75,6 +75,10 @@ Fit fit_masker(
                 residual += error * error;
             }
             residual /= static_cast<double>(end - begin);
+            // Normalize by the combined channel weights. Without this term,
+            // swapping ears changes the residual scale when the fitted gain
+            // becomes its reciprocal, biasing orientation selection.
+            residual /= (1.0 + gain * gain);
             if (!std::isfinite(residual) || residual < 0.0) continue;
             if (!best.valid || residual < best.residual) {
                 best.valid = true;
@@ -110,7 +114,10 @@ double transformed_mean_square(
         const double value = a - fit.gain * b;
         energy += value * value;
     }
-    return energy / static_cast<double>(end - begin);
+    // Use the same symmetric normalization as the masker fit so residual
+    // energies remain invariant when reference and other channels are swapped.
+    return (energy / static_cast<double>(end - begin)) /
+        (1.0 + fit.gain * fit.gain);
 }
 
 } // namespace

@@ -118,8 +118,10 @@ int main() {
     make_noise(right, kN, 711u);
     in.left_samples = left; in.right_samples = right;
     BinauralItdResult weak_correlation{};
+    cfg.minimum_itd_peak_correlation = 0.20;
     assert(!estimate_binaural_itd(in, cfg, weak_correlation));
     assert(weak_correlation.status == BinauralCueStatus::weak_correlation);
+    cfg.minimum_itd_peak_correlation = 0.10;
 
     // A periodic waveform has multiple comparable delay peaks: abstain.
     constexpr double kPi = 3.14159265358979323846;

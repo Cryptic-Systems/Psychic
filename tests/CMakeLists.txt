@@ -1071,3 +1071,18 @@ else()
 endif()
 add_test(NAME adaptive_perceptual_multifeature_tests
     COMMAND adaptive_perceptual_multifeature_tests)
+
+
+# Research-only diagnostics distinguish transient surprise, supported drift,
+# sustained novelty, and explicit sensor/context faults. Synthetic only.
+add_executable(adaptive_perceptual_change_diagnostics_tests
+    adaptive_perceptual_change_diagnostics_tests.cpp)
+if(MSVC)
+    target_compile_options(adaptive_perceptual_change_diagnostics_tests PRIVATE
+        /fp:precise /UNDEBUG)
+else()
+    target_compile_options(adaptive_perceptual_change_diagnostics_tests PRIVATE
+        -fno-fast-math -UNDEBUG)
+endif()
+add_test(NAME adaptive_perceptual_change_diagnostics_tests
+    COMMAND adaptive_perceptual_change_diagnostics_tests)

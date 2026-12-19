@@ -11,13 +11,20 @@ bool estimate_binaural_temporal_contrast(
     output = BinauralTemporalContrastResult{};
 
     BinauralInputValidation target_validation{}, masker_validation{};
-    if (!validate_binaural_input(input.target, config.input_validation,
-                                 target_validation) ||
-        !validate_binaural_input(input.masker, config.input_validation,
-                                 masker_validation) ||
-        target_validation.status != BinauralInputStatus::valid ||
-        masker_validation.status != BinauralInputStatus::valid) {
+    const bool target_input_valid = validate_binaural_input(
+        input.target, config.input_validation, target_validation);
+    const bool masker_input_valid = validate_binaural_input(
+        input.masker, config.input_validation, masker_validation);
+    if (!target_input_valid || !masker_input_valid) {
         output.status = BinauralTemporalContrastStatus::invalid_input;
+        return false;
+    }
+    // The validator returns true for alignment_uncertain by contract. Preserve
+    // that distinction here: a valid-but-uncertain pair is a timing mismatch,
+    // not malformed input.
+    if (target_validation.status != BinauralInputStatus::valid ||
+        masker_validation.status != BinauralInputStatus::valid) {
+        output.status = BinauralTemporalContrastStatus::alignment_mismatch;
         return false;
     }
 

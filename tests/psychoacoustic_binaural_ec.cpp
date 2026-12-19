@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 namespace dsp::psychoacoustic::research {
 namespace {
@@ -208,7 +209,23 @@ bool estimate_binaural_ec(
         output.status = BinauralEcStatus::numerical_failure;
         return false;
     }
-    if (target_residual < config.better_ear.minimum_mean_square) {
+    // The input samples are float. A mathematically cancelled target can
+    // therefore leave a small residual from float quantization even though
+    // the EC arithmetic itself uses double. Treat residuals at that precision
+    // floor as unobservable rather than reporting spurious target survival.
+    double target_input_scale = better.left_target_mean_square;
+    if (better.right_target_mean_square > target_input_scale) {
+        target_input_scale = better.right_target_mean_square;
+    }
+    const double float_epsilon =
+        static_cast<double>(std::numeric_limits<float>::epsilon());
+    const double target_precision_floor =
+        4.0 * float_epsilon * float_epsilon * target_input_scale;
+    const double target_energy_floor =
+        target_precision_floor > config.better_ear.minimum_mean_square
+            ? target_precision_floor
+            : config.better_ear.minimum_mean_square;
+    if (target_residual <= target_energy_floor) {
         output.status = BinauralEcStatus::low_target_energy;
         return false;
     }

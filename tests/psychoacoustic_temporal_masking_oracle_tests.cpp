@@ -61,5 +61,32 @@ int main(){
  for(const auto& x:fi)forward_case(x[0],x[1],c);
  const double bi[][2]={{0,0},{0,0.0005},{0.0005,0.003},{0.002,0.009},{0.008,0.018},{0.02,0.025},{0.024,0.027},{0.026,0.03}};
  for(const auto& x:bi)backward_case(x[0],x[1],c);
+
+ // Deterministic parameter sweep: vary independent kernel time scales,
+ // mixture weights, duration gain, and level recovery while retaining
+ // non-negative kernels and a valid total weight below one.
+ for(unsigned k=0;k<6;++k){
+  const double q=static_cast<double>(k);
+  c.forward_kernel.terms[0]={0.12+0.01*q,0.002+0.001*q};
+  c.forward_kernel.terms[1]={0.23,0.012+0.003*q};
+  c.forward_kernel.terms[2]={0.31-0.01*q,0.055+0.006*q};
+  c.forward_kernel.duration_sensitivity=0.15*q;
+  c.forward_kernel.duration_time_constant_seconds=0.012+0.008*q;
+  c.forward_kernel.level_recovery_sensitivity=0.08*q;
+  c.forward_kernel.level_reference_power=0.4+0.35*q;
+  c.forward_kernel.maximum_gap_seconds=0.16+0.01*q;
+  c.backward_kernel.terms[0]={0.14+0.01*q,0.001+0.0004*q};
+  c.backward_kernel.terms[1]={0.22,0.004+0.001*q};
+  c.backward_kernel.terms[2]={0.30-0.01*q,0.011+0.001*q};
+  c.backward_kernel.maximum_lead_seconds=0.018+0.001*q;
+  forward_case(0.0002*q,0.003+0.004*q,c);
+  forward_case(0.045+0.01*q,0.09+0.012*q,c);
+  forward_case(c.forward_kernel.maximum_gap_seconds-0.003,
+               c.forward_kernel.maximum_gap_seconds+0.004,c);
+  backward_case(0.0001*q,0.001+0.001*q,c);
+  backward_case(0.004+0.001*q,0.012+0.001*q,c);
+  backward_case(c.backward_kernel.maximum_lead_seconds-0.002,
+                c.backward_kernel.maximum_lead_seconds+0.003,c);
+ }
  return 0;
 }

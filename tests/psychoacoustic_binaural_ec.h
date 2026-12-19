@@ -41,6 +41,9 @@ struct BinauralEcResult {
     double better_ear_snr_db = 0.0;
     double release_db = 0.0;
     bool release_saturated = false;
+    // True when the selected fit touches a configured search boundary.
+    bool delay_search_saturated = false;
+    bool gain_saturated = false;
 };
 
 // Research-only integer-delay, positive-gain EC candidate. The masker alone

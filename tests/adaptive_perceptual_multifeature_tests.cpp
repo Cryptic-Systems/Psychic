@@ -485,10 +485,12 @@ void reference_wins_and_rolls_back_feature_challenger() {
     ValidationReuseLedger ledger{};
     MultiFeatureEvaluator model({}, 1u, 1u, &ledger);
     Trace result{};
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < 8; ++i) {
         result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
+        if (i < 7) assert(ledger.decisions == 0u);
+        else assert(ledger.decisions == 1u);
+    }
     assert(result.state == State::promoted);
-    assert(ledger.decisions == 1u);
     assert(model.accepted()[0] > 0.0);
     auto baseline_outcomes = constant({0.0, 0.0, 0.0});
     std::array<std::uint64_t, kWindow> baseline_ids{};

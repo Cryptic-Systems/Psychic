@@ -11,9 +11,39 @@ namespace {
 constexpr std::size_t kFeatures = 3;
 constexpr std::size_t kWindow = 8;
 using Features = std::array<double, kFeatures>;
+enum class SplitRole { adaptation, validation, final_test };
+
+class EvaluationManifest {
+public:
+    EvaluationManifest() = default;
+    static EvaluationManifest create(std::uint64_t split_id, std::uint64_t dataset_version,
+                                     SplitRole role,
+                                     std::array<std::uint64_t, kWindow> sample_ids) noexcept {
+        return EvaluationManifest(split_id, dataset_version, role, sample_ids);
+    }
+    bool valid_validation() const noexcept {
+        if (split_id_ == 0 || dataset_version_ == 0 || role_ != SplitRole::validation) return false;
+        for (std::size_t i = 0; i < kWindow; ++i) {
+            if (sample_ids_[i] == 0) return false;
+            for (std::size_t j = i + 1u; j < kWindow; ++j)
+                if (sample_ids_[i] == sample_ids_[j]) return false;
+        }
+        return true;
+    }
+    const std::array<std::uint64_t, kWindow>& sample_ids() const noexcept { return sample_ids_; }
+private:
+    EvaluationManifest(std::uint64_t split_id, std::uint64_t dataset_version, SplitRole role,
+                       std::array<std::uint64_t, kWindow> sample_ids) noexcept
+        : split_id_(split_id), dataset_version_(dataset_version), role_(role), sample_ids_(sample_ids) {}
+    std::uint64_t split_id_ = 0;
+    std::uint64_t dataset_version_ = 0;
+    SplitRole role_ = SplitRole::adaptation;
+    std::array<std::uint64_t, kWindow> sample_ids_{};
+};
+
 struct HeldOut {
     std::array<Features, kWindow> values{};
-    std::array<std::uint64_t, kWindow> sample_ids{};
+    EvaluationManifest manifest{};
 };
 
 enum class State { observing, drift, promoted, rejected, rolled_back, invalid, sensor_change, unsupported };
@@ -83,9 +113,10 @@ public:
 
         // Validation evidence must have unique, explicit provenance and must
         // be disjoint from every adaptation observation in the active window.
-        bool invalid_provenance = observation.sample_id == 0;
+        bool invalid_provenance = observation.sample_id == 0 ||
+                                  !held_out.manifest.valid_validation();
         for (std::size_t i = 0; i < kWindow; ++i) {
-            if (held_out.sample_ids[i] == 0) invalid_provenance = true;
+            if (held_out.manifest.sample_ids()[i] == 0) invalid_provenance = true;
             for (std::size_t j = i + 1u; j < kWindow; ++j)
                 if (held_out.sample_ids[i] == held_out.sample_ids[j])
                     invalid_provenance = true;
@@ -246,8 +277,10 @@ private:
 HeldOut constant(Features value) {
     HeldOut result{};
     result.values.fill(value);
+    std::array<std::uint64_t, kWindow> ids{};
     for (std::size_t i = 0; i < kWindow; ++i)
-        result.sample_ids[i] = 1000u + static_cast<std::uint64_t>(i);
+        ids[i] = 1000u + static_cast<std::uint64_t>(i);
+    result.manifest = EvaluationManifest::create(1u, 1u, SplitRole::validation, ids);
     return result;
 }
 
@@ -385,7 +418,11 @@ void held_out_provenance_must_be_disjoint_and_unique() {
 
     MultiFeatureEvaluator duplicate_validation_model;
     HeldOut duplicated = constant({0.4, 0.0, 0.0});
-    duplicated.sample_ids[1] = duplicated.sample_ids[0];
+    std::array<std::uint64_t, kWindow> duplicate_ids{};
+    for (std::size_t i = 0; i < kWindow; ++i)
+        duplicate_ids[i] = 1000u + static_cast<std::uint64_t>(i);
+    duplicate_ids[1] = duplicate_ids[0];
+    duplicated.manifest = EvaluationManifest::create(2u, 1u, SplitRole::validation, duplicate_ids);
     result = duplicate_validation_model.observe(sample({0.4, 0.0, 0.0}), duplicated);
     assert(result.state == State::invalid);
     assert(result.cause == Cause::evaluation_provenance);

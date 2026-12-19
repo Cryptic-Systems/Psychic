@@ -149,7 +149,10 @@ This is a **comparison descriptor**, not a new independent correlation
 algorithm: it reuses the same ITD primitive as the low-level cue estimator.
 It is not a masking-level difference, dB release, audibility probability, or
 source bearing. A valid result requires compatible frame windows, sample
-rates, and interaural timing metadata. If either component is low-energy,
+rates, interaural timing metadata, and matching absolute analysis-window
+start times across target and masker. Matching only the left-to-right skew
+within each pair is insufficient: both components must refer to the same
+analysis interval. If either component is low-energy,
 periodically ambiguous, invalid, or misaligned, the comparison abstains and
 retains the component-level status. Synthetic tests can verify sign, symmetry,
 common-gain behavior, and failure handling, but cannot establish perceptual

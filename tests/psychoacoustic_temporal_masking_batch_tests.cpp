@@ -102,6 +102,8 @@ int main() {
         const double gap_max = gap_min + 0.002;
         ordered.pairs[i] = {power, 0.015,
             {TemporalUncertaintyRelation::forward, gap_min, gap_max}};
+    }
+    for (std::size_t i = 0; i < ordered.pair_count; ++i) {
         reversed.pairs[i] = ordered.pairs[ordered.pair_count - 1u - i];
     }
 
@@ -134,6 +136,8 @@ int main() {
         const double gap_max = gap_min + 0.001;
         ordered.pairs[i] = {power, 0.012,
             {TemporalUncertaintyRelation::backward, gap_min, gap_max}};
+    }
+    for (std::size_t i = 0; i < ordered.pair_count; ++i) {
         reversed.pairs[i] = ordered.pairs[ordered.pair_count - 1u - i];
     }
     config.backward_accumulation.reference_power = 1.3;

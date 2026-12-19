@@ -113,6 +113,7 @@ int main(){
  ForwardMaskingAccumulationBoundsInput huge_bounds{}; huge_bounds.contribution_count=2u;
  huge_bounds.contributions[0]={0.0,std::numeric_limits<double>::max()};
  huge_bounds.contributions[1]={0.0,std::numeric_limits<double>::max()};
+ cfg.exponent=0.5;
  cfg.order=ForwardMaskingAccumulationOrder::sum_then_compress;
  assert(!accumulate_forward_masker_bounds(huge_bounds,cfg,bounded_out));
  assert(bounded_out.status==ForwardMaskingAccumulationStatus::numerical_failure);

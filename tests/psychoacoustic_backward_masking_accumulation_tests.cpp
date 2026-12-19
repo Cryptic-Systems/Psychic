@@ -208,6 +208,7 @@ int main() {
     huge_bounds.contribution_count = 2u;
     huge_bounds.contributions[0] = {0.0,std::numeric_limits<double>::max()};
     huge_bounds.contributions[1] = {0.0,std::numeric_limits<double>::max()};
+    config.exponent = 0.5;
     config.order = BackwardMaskingAccumulationOrder::sum_then_compress;
     assert(!accumulate_backward_masker_bounds(huge_bounds,config,bounded_result));
     assert(bounded_result.status == BackwardMaskingAccumulationStatus::numerical_failure);

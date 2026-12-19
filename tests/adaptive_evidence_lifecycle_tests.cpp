@@ -3,6 +3,7 @@
 // durable storage implementation and is not linked to the production DSP.
 #include <array>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>

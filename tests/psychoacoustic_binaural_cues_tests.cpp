@@ -44,6 +44,15 @@ void make_noise(float* out, std::size_t n, unsigned seed) {
             8388608.0 - 1.0);
     }
 }
+
+void make_bandlimited_noise(float* out, std::size_t n, unsigned seed) {
+    float raw[kN]{};
+    make_noise(raw, n, seed);
+    if (n == 0u) return;
+    out[0] = raw[0];
+    for (std::size_t i = 1; i < n; ++i)
+        out[i] = 0.5f * (raw[i - 1u] + raw[i]);
+}
 }
 
 int main() {
@@ -218,11 +227,12 @@ int main() {
     in.left_start_time_seconds = 0.0;
     in.right_start_time_seconds = 0.0;
 
-    // Fractional-delay fixtures on both sides of zero.
+    // Fractional-delay fixtures use deterministic band-limited noise so the
+    // correlation peak has finite bandwidth for parabolic interpolation.
     cfg.maximum_itd_lag_samples = 24u;
     const double fractional_delays[] = {-3.35, -0.40, 0.40, 3.35};
     for (const double delay : fractional_delays) {
-        make_noise(left, kN, 8123u);
+        make_bandlimited_noise(left, kN, 8123u);
         apply_fractional_delay(left, right, kN, delay);
         in.left_samples = left; in.right_samples = right;
         BinauralItdResult fractional{};
@@ -232,7 +242,7 @@ int main() {
     }
 
     // Fractional estimate reverses sign when the ears are swapped.
-    make_noise(left, kN, 8123u);
+    make_bandlimited_noise(left, kN, 8123u);
     apply_fractional_delay(left, right, kN, 2.40);
     in.left_samples = left; in.right_samples = right;
     BinauralItdResult fractional_forward{};

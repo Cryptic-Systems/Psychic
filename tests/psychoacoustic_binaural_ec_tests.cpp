@@ -211,20 +211,27 @@ int main() {
         assert(!estimate_binaural_ec(matched, cfg, out));
         assert(out.status == BinauralEcStatus::low_target_energy);
 
-        // A small but resolvable target-only interaural perturbation must
-        // survive the float-precision abstention floor. This guards against
-        // turning the numerical floor into an overly aggressive target gate.
-        float perturbed_right[kN]{};
-        for (std::size_t i = 0; i < kN; ++i) {
-            perturbed_right[i] = shared_right[i] +
-                1.0e-4f * static_cast<float>(
-                    std::sin(0.193 * static_cast<double>(i)));
+        // Small but resolvable target-only interaural perturbations must
+        // survive the float-precision abstention floor across a level sweep.
+        // This guards against turning the numerical floor into an overly
+        // aggressive target gate for genuinely weak signals.
+        const float perturbation_levels[] = {1.0e-4f, 1.0e-5f, 1.0e-6f};
+        double previous_residual = std::numeric_limits<double>::infinity();
+        for (float perturbation : perturbation_levels) {
+            float perturbed_right[kN]{};
+            for (std::size_t i = 0; i < kN; ++i) {
+                perturbed_right[i] = shared_right[i] +
+                    perturbation * static_cast<float>(
+                        std::sin(0.193 * static_cast<double>(i)));
+            }
+            auto weak_target = make_input(
+                shared_left, perturbed_right, shared_left, shared_right);
+            assert(estimate_binaural_ec(weak_target, cfg, out));
+            assert(out.status == BinauralEcStatus::valid);
+            assert(out.target_residual_mean_square > 0.0);
+            assert(out.target_residual_mean_square < previous_residual);
+            previous_residual = out.target_residual_mean_square;
         }
-        auto weak_target = make_input(
-            shared_left, perturbed_right, shared_left, shared_right);
-        assert(estimate_binaural_ec(weak_target, cfg, out));
-        assert(out.status == BinauralEcStatus::valid);
-        assert(out.target_residual_mean_square > 0.0);
     }
 
     // Alignment uncertainty is not an invitation to fit an EC transform.

@@ -439,6 +439,31 @@ void held_out_provenance_must_be_disjoint_and_unique() {
     assert(duplicate_training_model.accepted() == Features{});
 }
 
+void evaluation_manifest_rejects_wrong_role_and_missing_identity() {
+    const auto values = Features{0.4, 0.0, 0.0};
+    std::array<std::uint64_t, kWindow> ids{};
+    for (std::size_t i = 0; i < kWindow; ++i)
+        ids[i] = 2000u + static_cast<std::uint64_t>(i);
+
+    HeldOut final_test{};
+    final_test.values.fill(values);
+    final_test.manifest = EvaluationManifest::create(9u, 3u, SplitRole::final_test, ids);
+    MultiFeatureEvaluator final_model;
+    Trace result = final_model.observe(sample(values), final_test);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance && result.abstain);
+    assert(final_model.accepted() == Features{});
+
+    HeldOut missing_identity{};
+    missing_identity.values.fill(values);
+    missing_identity.manifest = EvaluationManifest::create(0u, 3u, SplitRole::validation, ids);
+    MultiFeatureEvaluator missing_model;
+    result = missing_model.observe(sample(values), missing_identity);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance && result.abstain);
+    assert(missing_model.accepted() == Features{});
+}
+
 void evidence_quality_states_are_not_confidence_scores() {
     MultiFeatureEvaluator model;
     Trace result{};
@@ -492,5 +517,6 @@ int main() {
     contradictory_directional_evidence_cannot_promote();
     evidence_quality_states_are_not_confidence_scores();
     held_out_provenance_must_be_disjoint_and_unique();
+    evaluation_manifest_rejects_wrong_role_and_missing_identity();
     return 0;
 }

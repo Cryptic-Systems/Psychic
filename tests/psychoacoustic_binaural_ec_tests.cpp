@@ -134,8 +134,18 @@ int main() {
                 assert(better.status == BinauralBetterEarStatus::valid);
                 assert(std::fabs(out.better_ear_snr_db -
                                  better.better_ear_snr_db) < 1.0e-9);
-                assert(std::fabs(out.release_db -
-                    (out.candidate_snr_db - better.better_ear_snr_db)) < 1.0e-9);
+                const double raw_release =
+                    out.candidate_snr_db - better.better_ear_snr_db;
+                const double expected_release =
+                    raw_release > cfg.maximum_absolute_release_db
+                    ? cfg.maximum_absolute_release_db
+                    : (raw_release < -cfg.maximum_absolute_release_db
+                        ? -cfg.maximum_absolute_release_db : raw_release);
+                const bool expected_release_saturated =
+                    raw_release > cfg.maximum_absolute_release_db ||
+                    raw_release < -cfg.maximum_absolute_release_db;
+                assert(std::fabs(out.release_db - expected_release) < 1.0e-9);
+                assert(out.release_saturated == expected_release_saturated);
                 assert(out.masker_residual_mean_square < 1.0e-8);
                 assert(out.target_residual_mean_square > 0.1);
                 // Recover the known physical interaural delay. Gain is

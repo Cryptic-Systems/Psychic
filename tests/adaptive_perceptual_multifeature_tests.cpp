@@ -257,18 +257,6 @@ public:
         }
         ++validation_evaluations_;
 
-        // Only a batch that could trigger promotion or rollback may spend a
-        // held-out decision. This keeps stationary monitoring from exhausting
-        // the independent-evaluation budget.
-        if (validation_evaluations_ >= kMaximumValidationEvaluations ||
-            reuse_ledger_ == nullptr ||
-            !reuse_ledger_->consume(held_out.manifest, held_out.values,
-                                    kMaximumValidationEvaluations)) {
-            trace.state = State::invalid; trace.cause = Cause::evaluation_provenance;
-            trace.abstain = true; count_ = 0; next_ = 0; return trace;
-        }
-        ++validation_evaluations_;
-
         for (std::size_t f = 0; f < kFeatures; ++f) {
             const auto& evidence = trace.features[f];
             if (!evidence.drift) continue;

@@ -27,10 +27,6 @@ bool estimate_backward_masking_bounds(
         output.status = BackwardMaskingBoundsStatus::invalid_input;
         return false;
     }
-    if (timing.minimum_gap_seconds > config.maximum_lead_seconds) {
-        output.status = BackwardMaskingBoundsStatus::outside_support;
-        return true;
-    }
     BackwardMaskingEstimate upper{};
     if (!estimate_backward_masking(
             BackwardMaskingInput{masker_power, timing.minimum_gap_seconds},

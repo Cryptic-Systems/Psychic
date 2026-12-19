@@ -27,10 +27,6 @@ bool estimate_forward_masking_bounds(
         output.status = ForwardMaskingBoundsStatus::invalid_input;
         return false;
     }
-    if (timing.minimum_gap_seconds > config.maximum_gap_seconds) {
-        output.status = ForwardMaskingBoundsStatus::outside_support;
-        return true;
-    }
     ForwardMaskingEstimate upper{};
     const ForwardMaskingInput earliest{masker_power, timing.minimum_gap_seconds,
                                        masker_duration_seconds};

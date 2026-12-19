@@ -185,5 +185,42 @@ int main(){
  backward_case(b_above, std::nextafter(
      b_above, std::numeric_limits<double>::infinity()), c);
 
+
+ // A wholly out-of-support timing envelope must not hide an invalid kernel.
+ // The scalar estimators validate the complete configuration before returning
+ // outside_support; the bounds and dispatch layers must preserve that contract.
+ {
+  TemporalUncertaintyResult forward_outside{
+      TemporalUncertaintyRelation::forward,
+      c.forward_kernel.maximum_gap_seconds * 1.1,
+      c.forward_kernel.maximum_gap_seconds * 1.2};
+  ForwardMaskingConfig malformed_forward = c.forward_kernel;
+  malformed_forward.terms[0].weight = 1.0;
+  ForwardMaskingBounds forward_bounds{};
+  assert(!estimate_forward_masking_bounds(
+      1.0, 0.02, forward_outside, malformed_forward, forward_bounds));
+  assert(forward_bounds.status == ForwardMaskingBoundsStatus::invalid_input);
+  TemporalMaskingEvaluation forward_dispatch{};
+  assert(!evaluate_temporal_masking(
+      1.0, 0.02, forward_outside, malformed_forward,
+      c.backward_kernel, forward_dispatch));
+  assert(forward_dispatch.status == TemporalMaskingDispatchStatus::invalid_input);
+
+  TemporalUncertaintyResult backward_outside{
+      TemporalUncertaintyRelation::backward,
+      c.backward_kernel.maximum_lead_seconds * 1.1,
+      c.backward_kernel.maximum_lead_seconds * 1.2};
+  BackwardMaskingConfig malformed_backward = c.backward_kernel;
+  malformed_backward.terms[0].weight = 1.0;
+  BackwardMaskingBounds backward_bounds{};
+  assert(!estimate_backward_masking_bounds(
+      1.0, backward_outside, malformed_backward, backward_bounds));
+  assert(backward_bounds.status == BackwardMaskingBoundsStatus::invalid_input);
+  TemporalMaskingEvaluation backward_dispatch{};
+  assert(!evaluate_temporal_masking(
+      1.0, 0.0, backward_outside, c.forward_kernel,
+      malformed_backward, backward_dispatch));
+  assert(backward_dispatch.status == TemporalMaskingDispatchStatus::invalid_input);
+ }
  return 0;
 }

@@ -95,13 +95,16 @@ enum class BeginResult { started, already_pending, idempotent_decision, rejected
 
 BeginResult begin(State& next, const Comparison& c, const Manifest& m) {
     if (!valid_manifest(m) || c.candidate_id.empty() ||
-        c.parent_model_version != next.accepted_model_version ||
-        c.policy_version != next.policy_version ||
         c.validation_manifest_id != m.id) return BeginResult::rejected;
 
     const auto key = comparison_key(c);
-    if (next.decisions_by_comparison.count(key) != 0)
-        return BeginResult::idempotent_decision;
+    const auto decided = next.decisions_by_comparison.find(key);
+    if (decided != next.decisions_by_comparison.end())
+        return same_comparison(decided->second.comparison, c)
+            ? BeginResult::idempotent_decision : BeginResult::rejected;
+
+    if (c.parent_model_version != next.accepted_model_version ||
+        c.policy_version != next.policy_version) return BeginResult::rejected;
 
     const auto consumed = next.consumed_manifest_to_comparison.find(m.id);
     if (consumed != next.consumed_manifest_to_comparison.end())

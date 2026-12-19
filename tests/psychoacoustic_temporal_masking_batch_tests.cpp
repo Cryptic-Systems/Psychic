@@ -1,4 +1,6 @@
 #include "psychoacoustic_temporal_masking_batch.h"
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <limits>
@@ -39,6 +41,56 @@ int main() {
            result.forward.maximum_accumulated_excess_power);
     assert(result.backward.minimum_accumulated_excess_power <=
            result.backward.maximum_accumulated_excess_power);
+
+    // Classification and per-direction aggregation must be independent of
+    // input order, including when forward, backward, outside-support,
+    // ambiguous, and simultaneous pairs are interleaved.
+    TemporalMaskingBatchInput mixed_permutation{};
+    mixed_permutation.pair_count = 5u;
+    mixed_permutation.pairs[0] = {2.0, 0.04,
+        {TemporalUncertaintyRelation::forward, 0.002, 0.008}};
+    mixed_permutation.pairs[1] = {3.0, 0.03,
+        {TemporalUncertaintyRelation::backward, 0.001, 0.006}};
+    mixed_permutation.pairs[2] = {1.0, 0.01,
+        {TemporalUncertaintyRelation::forward, 0.21, 0.25}};
+    mixed_permutation.pairs[3] = {1.0, 0.01,
+        {TemporalUncertaintyRelation::ambiguous, 0.0, 0.0}};
+    mixed_permutation.pairs[4] = {1.0, 0.01,
+        {TemporalUncertaintyRelation::simultaneous, 0.0, 0.0}};
+    TemporalMaskingBatchResult mixed_reference{};
+    assert(evaluate_temporal_masking_batch(
+        mixed_permutation, config, mixed_reference));
+    const auto same_value = [](double a, double b) {
+        const double scale = 1.0 + (std::fabs(a) > std::fabs(b)
+            ? std::fabs(a) : std::fabs(b));
+        return std::fabs(a - b) <= 1.0e-12 * scale;
+    };
+    std::array<std::size_t, 5> permutation{{0u, 1u, 2u, 3u, 4u}};
+    do {
+        TemporalMaskingBatchInput permuted{};
+        permuted.pair_count = permutation.size();
+        for (std::size_t i = 0; i < permutation.size(); ++i) {
+            permuted.pairs[i] = mixed_permutation.pairs[permutation[i]];
+        }
+        TemporalMaskingBatchResult candidate{};
+        assert(evaluate_temporal_masking_batch(permuted, config, candidate));
+        assert(candidate.status == mixed_reference.status);
+        assert(candidate.forward_count == mixed_reference.forward_count);
+        assert(candidate.backward_count == mixed_reference.backward_count);
+        assert(candidate.outside_support_count == mixed_reference.outside_support_count);
+        assert(candidate.ambiguous_count == mixed_reference.ambiguous_count);
+        assert(candidate.simultaneous_count == mixed_reference.simultaneous_count);
+        assert(candidate.temporal_coverage_complete ==
+               mixed_reference.temporal_coverage_complete);
+        assert(same_value(candidate.forward.minimum_accumulated_excess_power,
+                          mixed_reference.forward.minimum_accumulated_excess_power));
+        assert(same_value(candidate.forward.maximum_accumulated_excess_power,
+                          mixed_reference.forward.maximum_accumulated_excess_power));
+        assert(same_value(candidate.backward.minimum_accumulated_excess_power,
+                          mixed_reference.backward.minimum_accumulated_excess_power));
+        assert(same_value(candidate.backward.maximum_accumulated_excess_power,
+                          mixed_reference.backward.maximum_accumulated_excess_power));
+    } while (std::next_permutation(permutation.begin(), permutation.end()));
 
     // Outside-support pairs are explicitly accounted for as zero temporal contribution.
     input.pair_count = 1u;

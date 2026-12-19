@@ -307,6 +307,49 @@ int main() {
                0.70 * average_masker_energy);
     }
 
+    // Search-bound diagnostics: touching the configured delay or gain limit
+    // is reported even when the bounded candidate remains numerically valid.
+    {
+        float bound_tl[kN]{}, bound_tr[kN]{}, bound_ml[kN]{}, bound_mr[kN]{};
+        unsigned state = 0xb01du;
+        for (std::size_t i = 0; i < kN; ++i) {
+            state = state * 1664525u + 1013904223u;
+            const float sample = static_cast<float>((state >> 8) & 0xffffu) /
+                32768.0f - 1.0f;
+            bound_tl[i] = sample;
+            bound_tr[i] = -sample;
+            bound_ml[i] = sample;
+            bound_mr[i] = sample;
+        }
+        auto bounded = make_input(bound_tl, bound_tr, bound_ml, bound_mr);
+        cfg.maximum_delay_samples = 2u;
+        cfg.minimum_gain = 0.25;
+        cfg.maximum_gain = 4.0;
+        assert(estimate_binaural_ec(bounded, cfg, out));
+        assert(out.status == BinauralEcStatus::valid);
+        assert(!out.delay_search_saturated);
+        assert(!out.gain_saturated);
+
+        // A nonzero interaural delay larger than the configured search window
+        // must expose the delay boundary rather than silently implying resolution.
+        for (std::size_t i = 0; i < kN; ++i) {
+            const long long source = static_cast<long long>(i) - 5;
+            bound_mr[i] = source >= 0 && source < static_cast<long long>(kN)
+                ? bound_ml[static_cast<std::size_t>(source)] : 0.0f;
+        }
+        bounded = make_input(bound_tl, bound_tr, bound_ml, bound_mr);
+        assert(estimate_binaural_ec(bounded, cfg, out));
+        assert(out.delay_search_saturated);
+
+        // A gain ratio outside the configured interval is likewise surfaced.
+        for (std::size_t i = 0; i < kN; ++i) {
+            bound_mr[i] = bound_ml[i] / 8.0f;
+        }
+        bounded = make_input(bound_tl, bound_tr, bound_ml, bound_mr);
+        assert(estimate_binaural_ec(bounded, cfg, out));
+        assert(out.gain_saturated);
+    }
+
     // Invalid bounds and invalid samples fail closed.
     cfg.maximum_delay_samples = 129u;
     assert(!estimate_binaural_ec(input, cfg, out));

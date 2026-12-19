@@ -1,7 +1,6 @@
 #include "psychoacoustic_temporal_masking_batch.h"
 #include <cassert>
 #include <cmath>
-#include <limits>
 
 using namespace dsp::psychoacoustic::research;
 
@@ -73,6 +72,17 @@ int main() {
     assert(result.backward_count == kMaximumTemporalMaskingPairs);
     assert(result.forward_count == 0u && result.temporal_coverage_complete);
     assert(result.backward.status == BackwardMaskingAccumulationStatus::valid);
+
+    // Exact capacity: eight forward pairs also fit without truncation.
+    for (std::size_t i = 0; i < input.pair_count; ++i) {
+        input.pairs[i] = {1.0 + static_cast<double>(i), 0.02,
+            {TemporalUncertaintyRelation::forward, 0.001, 0.006}};
+    }
+    assert(evaluate_temporal_masking_batch(input, config, result));
+    assert(result.status == TemporalMaskingBatchStatus::valid);
+    assert(result.forward_count == kMaximumTemporalMaskingPairs);
+    assert(result.backward_count == 0u && result.temporal_coverage_complete);
+    assert(result.forward.status == ForwardMaskingAccumulationStatus::valid);
 
     // A late invalid pair must not leak a partially accumulated result.
     input.pair_count = 2u;

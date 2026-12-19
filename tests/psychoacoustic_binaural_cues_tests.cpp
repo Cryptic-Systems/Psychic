@@ -109,6 +109,49 @@ int main() {
     assert(estimate_binaural_itd(in, cfg, reverse_itd));
     assert(reverse_itd.lag_samples == -itd.lag_samples);
 
+    // Exercise both signs and the configured search boundaries.
+    const int boundary_delays[] = {-24, -23, -1, 0, 1, 23, 24};
+    cfg.maximum_itd_lag_samples = 24u;
+    for (const int delay : boundary_delays) {
+        make_noise(left, kN, 700u + static_cast<unsigned>(delay + 24));
+        for (std::size_t i = 0; i < kN; ++i) {
+            const long source = static_cast<long>(i) - delay;
+            right[i] = source >= 0 && source < static_cast<long>(kN)
+                ? left[static_cast<std::size_t>(source)] : 0.0f;
+        }
+        in.left_samples = left;
+        in.right_samples = right;
+        BinauralItdResult boundary{};
+        assert(estimate_binaural_itd(in, cfg, boundary));
+        assert(boundary.lag_samples == delay);
+    }
+
+    // The ITD estimator must reject sub-threshold energy, not report a
+    // high normalized correlation from a nearly silent pair.
+    make_noise(left, kN, 991u);
+    for (std::size_t i = 0; i < kN; ++i) {
+        left[i] *= 1.0e-12f;
+        right[i] = i >= 5u ? left[i - 5u] : 0.0f;
+    }
+    in.left_samples = left;
+    in.right_samples = right;
+    BinauralItdResult quiet_itd{};
+    assert(!estimate_binaural_itd(in, cfg, quiet_itd));
+    assert(quiet_itd.status == BinauralCueStatus::low_energy);
+
+    // A large constant offset must not change the sample-domain delay.
+    make_noise(left, kN, 991u);
+    for (std::size_t i = 0; i < kN; ++i) {
+        right[i] = i >= 5u ? left[i - 5u] : 0.0f;
+        left[i] += 3.0f;
+        right[i] -= 2.0f;
+    }
+    in.left_samples = left;
+    in.right_samples = right;
+    BinauralItdResult offset_itd{};
+    assert(estimate_binaural_itd(in, cfg, offset_itd));
+    assert(offset_itd.lag_samples == 5);
+
     // Degenerate windows fail closed.
     for (std::size_t i = 0; i < kN; ++i) left[i] = right[i] = 0.0f;
     in.left_samples = left; in.right_samples = right;

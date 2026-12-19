@@ -116,9 +116,20 @@ bool estimate_binaural_itd(const BinauralPairedInput& input,
         output.status = BinauralCueStatus::insufficient_data;
         return false;
     }
+    const double left_power = mean_square(input.left_samples, input.frame_count);
+    const double right_power = mean_square(input.right_samples, input.frame_count);
+    if (!std::isfinite(left_power) || !std::isfinite(right_power)) {
+        output.status = BinauralCueStatus::numerical_failure;
+        return false;
+    }
+    if (left_power <= config.minimum_mean_square ||
+        right_power <= config.minimum_mean_square) {
+        output.status = BinauralCueStatus::low_energy;
+        return false;
+    }
     const std::size_t max_lag = std::min(
         std::min(config.maximum_itd_lag_samples, input.frame_count - 2u),
-        static_cast<std::size_t>(std::numeric_limits<int>::max()));
+        static_cast<std::size_t>(std::numeric_limits<int>::max() - 1));
     if (max_lag == 0u) {
         output.status = BinauralCueStatus::insufficient_data;
         return false;

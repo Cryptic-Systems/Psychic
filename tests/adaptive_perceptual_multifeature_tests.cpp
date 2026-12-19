@@ -258,6 +258,10 @@ void trace_exposes_residual_reliability_and_model_disagreement() {
     assert(result.features[0].drift);
     assert(result.features[0].residual_mean >= 0.12);
     assert(result.features[0].reliability < 1.0);
+    // Disagreement is measured against the reference on the next evaluation
+    // window, after the first candidate has been promoted.
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
     assert(result.features[0].disagreement);
     assert(result.cause == Cause::model_disagreement);
 }

@@ -511,6 +511,37 @@ void evaluation_manifest_rejects_wrong_role_and_missing_identity() {
     assert(missing_model.accepted() == Features{});
 }
 
+void oscillating_environment_rolls_back_then_fails_closed() {
+    ValidationReuseLedger ledger{};
+    const auto held_out = constant({0.4, 0.0, 0.0});
+    MultiFeatureEvaluator model({}, 1u, 1u, &ledger);
+    Trace result{};
+
+    // First stable shift: candidate earns one bounded promotion.
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), held_out);
+    assert(result.state == State::promoted);
+    assert(model.accepted()[0] > 0.0);
+    assert(model.reference()[0] == 0.0);
+
+    // Environment returns to baseline: reference wins and challenger rolls back.
+    const auto baseline_outcomes = constant({0.0, 0.0, 0.0});
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.0, 0.0, 0.0}), baseline_outcomes);
+    assert(result.state == State::rolled_back);
+    assert(model.accepted() == model.reference());
+    assert(ledger.decisions == 2u);
+
+    // A further reversal cannot trigger a third decision on reused validation.
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), held_out);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance);
+    assert(result.abstain);
+    assert(model.accepted() == model.reference());
+    assert(ledger.decisions == 2u);
+}
+
 void validation_reuse_budget_survives_evaluator_recreation() {
     ValidationReuseLedger ledger{};
     const auto held_out = constant({0.4, 0.0, 0.0});
@@ -644,6 +675,7 @@ int main() {
     held_out_provenance_must_be_disjoint_and_unique();
     evaluation_manifest_rejects_wrong_role_and_missing_identity();
     validation_reuse_budget_survives_evaluator_recreation();
+    oscillating_environment_rolls_back_then_fails_closed();
     validation_reuse_ledger_rejects_split_identity_changes();
     validation_reuse_ledger_rejects_sample_substitution_under_same_split_id();
     return 0;

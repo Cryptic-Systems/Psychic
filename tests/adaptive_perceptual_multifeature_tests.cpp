@@ -50,9 +50,12 @@ struct ValidationReuseLedger {
     std::uint64_t split_id = 0;
     std::uint64_t dataset_version = 0;
     std::array<std::uint64_t, kWindow> sample_ids{};
+    std::array<Features, kWindow> outcomes{};
     std::size_t decisions = 0;
 
-    bool consume(const EvaluationManifest& manifest, std::size_t maximum) noexcept {
+    bool consume(const EvaluationManifest& manifest,
+                 const std::array<Features, kWindow>& validation_outcomes,
+                 std::size_t maximum) noexcept {
         if (!manifest.valid_validation()) return false;
         // Bind the ledger to the exact validation population, not merely its
         // caller-supplied label. Reusing an identity with substituted samples
@@ -61,9 +64,11 @@ struct ValidationReuseLedger {
             split_id = manifest.split_id();
             dataset_version = manifest.dataset_version();
             sample_ids = manifest.sample_ids();
+            outcomes = validation_outcomes;
         }
         if (split_id != manifest.split_id() || dataset_version != manifest.dataset_version() ||
-            sample_ids != manifest.sample_ids() || decisions >= maximum) return false;
+            sample_ids != manifest.sample_ids() || outcomes != validation_outcomes ||
+            decisions >= maximum) return false;
         ++decisions;
         return true;
     }
@@ -174,7 +179,8 @@ public:
         if (next_ != 0u) return trace;
         if (validation_evaluations_ >= kMaximumValidationEvaluations ||
             reuse_ledger_ == nullptr ||
-            !reuse_ledger_->consume(held_out.manifest, kMaximumValidationEvaluations)) {
+            !reuse_ledger_->consume(held_out.manifest, held_out.values,
+                                    kMaximumValidationEvaluations)) {
             trace.state = State::invalid; trace.cause = Cause::evaluation_provenance;
             trace.abstain = true; count_ = 0; next_ = 0; return trace;
         }
@@ -620,6 +626,29 @@ void validation_reuse_ledger_rejects_sample_substitution_under_same_split_id() {
     assert(ledger.decisions == 1u);
 }
 
+void validation_reuse_ledger_rejects_outcome_mutation_under_same_manifest() {
+    ValidationReuseLedger ledger{};
+    const auto original = constant({0.4, 0.0, 0.0});
+    MultiFeatureEvaluator first({}, 1u, 1u, &ledger);
+    Trace result{};
+    for (int i = 0; i < 8; ++i)
+        result = first.observe(sample({0.4, 0.0, 0.0}), original);
+    assert(result.state == State::promoted);
+    assert(ledger.decisions == 1u);
+
+    HeldOut changed_outcomes = original;
+    changed_outcomes.values.fill({-0.4, 0.0, 0.0});
+    // Keep every manifest field and sample identity unchanged while changing
+    // the actual held-out targets.
+    MultiFeatureEvaluator mutated({}, 1u, 1u, &ledger);
+    for (int i = 0; i < 8; ++i)
+        result = mutated.observe(sample({0.4, 0.0, 0.0}), changed_outcomes);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance);
+    assert(result.abstain);
+    assert(ledger.decisions == 1u);
+}
+
 void evidence_quality_states_are_not_confidence_scores() {
     MultiFeatureEvaluator model;
     Trace result{};
@@ -678,5 +707,6 @@ int main() {
     oscillating_environment_rolls_back_then_fails_closed();
     validation_reuse_ledger_rejects_split_identity_changes();
     validation_reuse_ledger_rejects_sample_substitution_under_same_split_id();
+    validation_reuse_ledger_rejects_outcome_mutation_under_same_manifest();
     return 0;
 }

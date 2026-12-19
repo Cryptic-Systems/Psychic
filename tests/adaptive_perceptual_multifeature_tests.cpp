@@ -43,6 +43,7 @@ struct Trace {
     Cause cause = Cause::none;
     std::array<FeatureTrace, kFeatures> features{};
     bool abstain = false;
+    bool model_disagreement = false; // Diagnostic orthogonal to the primary transition cause.
 };
 
 class MultiFeatureEvaluator {
@@ -153,7 +154,7 @@ public:
             trace.state = State::promoted; trace.cause = Cause::persistent_feature_shift;
         }
         for (const auto& feature : trace.features)
-            if (feature.disagreement) trace.cause = Cause::model_disagreement;
+            trace.model_disagreement = trace.model_disagreement || feature.disagreement;
         return trace;
     }
 
@@ -332,7 +333,10 @@ void trace_exposes_evidence_quality_and_model_disagreement() {
     for (int i = 0; i < 8; ++i)
         result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
     assert(result.features[0].disagreement);
-    assert(result.cause == Cause::model_disagreement);
+    assert(result.model_disagreement);
+    // Disagreement is diagnostic metadata; it must not erase the reason
+    // the evaluator promoted this window.
+    assert(result.cause == Cause::persistent_feature_shift);
 }
 
 void evidence_quality_states_are_not_confidence_scores() {

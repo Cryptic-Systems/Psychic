@@ -245,7 +245,8 @@ public:
             // superiority. The neutral band prevents small score fluctuations
             // around a tie from repeatedly switching the accepted model.
             if (reference_error + kRollbackImprovementMargin < accepted_error ||
-                has_group_regression(accepted_[f], reference_[f], held_out, f)) {
+                has_group_regression(accepted_[f], reference_[f], held_out, f,
+                                     kRollbackImprovementMargin)) {
                 accepted_[f] = reference_[f];
                 any_rollback = true;
                 continue;
@@ -263,7 +264,8 @@ public:
             // thresholds and require external calibration before deployment.
             if (!std::isfinite(candidate_error) ||
                 candidate_error + kPromotionImprovementMargin >= reference_error ||
-                has_group_regression(candidate, reference_[f], held_out, f)) {
+                has_group_regression(candidate, reference_[f], held_out, f,
+                                     kValidationMargin)) {
                 any_rejection = true;
                 continue;
             }
@@ -313,8 +315,8 @@ private:
     // Two predeclared strata prevent a pooled average from hiding harm in
     // one held-out condition. This synthetic harness uses equal-sized halves.
     static bool has_group_regression(double candidate, double reference,
-                                     const HeldOut& outcomes,
-                                     std::size_t feature) noexcept {
+                                     const HeldOut& outcomes, std::size_t feature,
+                                     double minimum_regression_margin) noexcept {
         constexpr std::size_t group_size = kWindow / 2u;
         for (std::size_t group = 0; group < 2u; ++group) {
             double candidate_sum = 0.0;
@@ -330,7 +332,7 @@ private:
             }
             candidate_sum /= static_cast<double>(group_size);
             reference_sum /= static_cast<double>(group_size);
-            if (candidate_sum > reference_sum + kValidationMargin)
+            if (candidate_sum > reference_sum + minimum_regression_margin)
                 return true;
         }
         return false;

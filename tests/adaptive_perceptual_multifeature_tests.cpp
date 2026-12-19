@@ -26,9 +26,14 @@ struct Observation {
     bool valid = true;
 };
 
+enum class EvidenceQuality { insufficient_support, partial_support, contradictory, consistent_support };
+
 struct FeatureTrace {
     double residual_mean = 0.0;
-    double reliability = 0.0;
+    double support_fraction = 0.0; // Fraction of observations beyond the residual threshold; not probability.
+    std::size_t changed_count = 0;
+    std::size_t positive_count = 0;
+    EvidenceQuality evidence_quality = EvidenceQuality::insufficient_support;
     bool drift = false;
     bool disagreement = false;
 };
@@ -81,16 +86,32 @@ public:
         bool any_rejection = false;
         for (std::size_t f = 0; f < kFeatures; ++f) {
             double residual_sum = 0.0;
-            std::size_t persistent = 0;
+            auto& evidence = trace.features[f];
             for (const auto& sample : window_) {
                 const double residual = sample[f] - accepted_[f];
                 residual_sum += residual;
-                if (std::fabs(residual) >= kResidualThreshold) ++persistent;
+                if (std::fabs(residual) >= kResidualThreshold) {
+                    ++evidence.changed_count;
+                    if (residual > 0.0) ++evidence.positive_count;
+                }
             }
             const double mean = residual_sum / static_cast<double>(kWindow);
-            trace.features[f].residual_mean = mean;
-            trace.features[f].reliability =
-                std::clamp(1.0 - std::fabs(mean) / kSupportLimit, 0.0, 1.0);
+            evidence.residual_mean = mean;
+            evidence.support_fraction =
+                static_cast<double>(evidence.changed_count) / static_cast<double>(kWindow);
+            const std::size_t negative_count = evidence.changed_count - evidence.positive_count;
+            const std::size_t dominant_direction =
+                mean >= 0.0 ? evidence.positive_count : negative_count;
+            if (evidence.changed_count == 0) {
+                evidence.evidence_quality = EvidenceQuality::insufficient_support;
+            } else if (evidence.changed_count >= kPersistenceCount &&
+                       dominant_direction >= kPersistenceCount) {
+                evidence.evidence_quality = EvidenceQuality::consistent_support;
+            } else if (evidence.changed_count >= kPersistenceCount) {
+                evidence.evidence_quality = EvidenceQuality::contradictory;
+            } else {
+                evidence.evidence_quality = EvidenceQuality::partial_support;
+            }
             trace.features[f].disagreement =
                 std::fabs(accepted_[f] - reference_[f]) >= kResidualThreshold;
 
@@ -105,7 +126,7 @@ public:
                 any_rollback = true;
                 continue;
             }
-            if (persistent < kPersistenceCount ||
+            if (evidence.evidence_quality != EvidenceQuality::consistent_support ||
                 std::fabs(mean) < kResidualThreshold) continue;
 
             trace.features[f].drift = true;
@@ -250,20 +271,37 @@ void reference_wins_and_rolls_back_feature_challenger() {
     assert(model.accepted() == Features{});
 }
 
-void trace_exposes_residual_reliability_and_model_disagreement() {
+void trace_exposes_evidence_quality_and_model_disagreement() {
     MultiFeatureEvaluator model;
     Trace result{};
     for (int i = 0; i < 8; ++i)
         result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
     assert(result.features[0].drift);
     assert(result.features[0].residual_mean >= 0.12);
-    assert(result.features[0].reliability < 1.0);
+    assert(result.features[0].evidence_quality == EvidenceQuality::consistent_support);
+    assert(result.features[0].changed_count == 8);
+    assert(result.features[0].support_fraction == 1.0);
     // Disagreement is measured against the reference on the next evaluation
     // window, after the first candidate has been promoted.
     for (int i = 0; i < 8; ++i)
         result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
     assert(result.features[0].disagreement);
     assert(result.cause == Cause::model_disagreement);
+}
+
+void contradictory_directional_evidence_cannot_promote() {
+    MultiFeatureEvaluator model;
+    Trace result{};
+    for (int i = 0; i < 8; ++i) {
+        const double value = (i % 2 == 0) ? 0.3 : -0.3;
+        result = model.observe(sample({value, 0.0, 0.0}), constant({0.0, 0.0, 0.0}));
+    }
+    assert(result.state == State::observing);
+    assert(result.features[0].changed_count == 8);
+    assert(result.features[0].positive_count == 4);
+    assert(result.features[0].evidence_quality == EvidenceQuality::contradictory);
+    assert(!result.features[0].drift);
+    assert(model.accepted() == Features{});
 }
 
 } // namespace
@@ -275,6 +313,7 @@ int main() {
     route_and_calibration_changes_are_not_learned();
     held_out_regression_rejects_without_promotion();
     reference_wins_and_rolls_back_feature_challenger();
-    trace_exposes_residual_reliability_and_model_disagreement();
+    trace_exposes_evidence_quality_and_model_disagreement();
+    contradictory_directional_evidence_cannot_promote();
     return 0;
 }

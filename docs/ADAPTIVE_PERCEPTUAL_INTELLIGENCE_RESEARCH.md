@@ -63,7 +63,7 @@ Do not collapse these into one threshold.
 - **Surprise:** a large residual for a particular observation.
 - **Fault:** evidence that the measurement chain or input contract is invalid or has changed.
 
-Use complementary signals: robust per-feature residuals, rolling distribution summaries, change-point evidence, and model disagreement. Require persistence and sufficient effective sample support before declaring drift. Preserve feature-wise attribution so the system can say what changed rather than emit a single opaque anomaly score.
+Use complementary signals: robust per-feature residuals, rolling distribution summaries, change-point evidence, and model disagreement. Require persistence, sufficient effective sample support, and directional consistency before declaring drift. Preserve feature-wise attribution so the system can say what changed rather than emit a single opaque anomaly score. Contradictory directional evidence remains unresolved/surprising; it must not become a model-update trigger.
 
 An unknown sound should initially produce “unsupported/uncertain,” not a forced known-class label. The system may collect bounded, non-identifying feature statistics for later evaluation only where an explicit data-retention policy permits it. Raw audio retention is off by default.
 
@@ -77,7 +77,9 @@ Every adaptive output must carry:
 - whether the candidate or reference produced the result;
 - reason codes for abstention or degraded operation.
 
-Confidence must not increase merely because the model has adapted. It must be evaluated against held-out outcomes. Out-of-distribution inputs, unresolved sensor changes, insufficient evidence, and model disagreement must be able to lower confidence or produce `not_observable` / unsupported status.
+Confidence must not increase merely because the model has adapted. It must be evaluated against held-out outcomes and reported only with a documented calibration method and validation population. A heuristic residual score, evidence-coverage fraction, input-quality gate, or ordinal evidence label is not a calibrated probability and must never be exposed as one. Keep evidence coverage, directional consistency, input validity, model disagreement, and calibrated predictive confidence as separate fields. Out-of-distribution inputs, unresolved sensor changes, insufficient or contradictory evidence, and model disagreement must be able to lower confidence or produce `not_observable` / unsupported status.
+
+For deterministic diagnostics, an ordinal evidence-quality state may distinguish `insufficient_support`, `partial_support`, `contradictory`, and `consistent_support`. A support fraction describes only the share of observations crossing a declared residual threshold; it is not confidence. Persistent drift requires both adequate coverage and a consistent dominant direction. Alternating deviations must not qualify as a sustained directional shift.
 
 ## Evaluation protocol
 

@@ -237,7 +237,8 @@ private:
     Features accepted_;
     const std::uint32_t route_;
     const std::uint32_t calibration_;
-    std::array<Features, kWindow> window_{};\n    std::array<std::uint64_t, kWindow> window_sample_ids_{};
+    std::array<Features, kWindow> window_{};
+    std::array<std::uint64_t, kWindow> window_sample_ids_{};
     std::size_t count_ = 0;
     std::size_t next_ = 0;
 };
@@ -452,6 +453,7 @@ int main() {
     reference_wins_and_rolls_back_feature_challenger();
     trace_exposes_evidence_quality_and_model_disagreement();
     contradictory_directional_evidence_cannot_promote();
-    evidence_quality_states_are_not_confidence_scores();\n    held_out_provenance_must_be_disjoint_and_unique();
+    evidence_quality_states_are_not_confidence_scores();
+    held_out_provenance_must_be_disjoint_and_unique();
     return 0;
 }

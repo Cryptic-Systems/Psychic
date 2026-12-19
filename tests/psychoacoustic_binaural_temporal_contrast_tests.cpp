@@ -66,6 +66,55 @@ int main() {
         (std::fabs(result.target.peak_correlation) -
          std::fabs(result.masker.peak_correlation))) < 1.0e-12);
 
+    // Correlation strength sweep: fully correlated, partially correlated,
+    // and independent masker pairs. The target remains unchanged.
+    float masker_independent[kN]{}, masker_partial[kN]{};
+    float independent_noise[kN]{}, partial_noise[kN]{};
+    make_noise(masker_independent, kN, 404u);
+    make_noise(independent_noise, kN, 505u);
+    make_noise(partial_noise, kN, 606u);
+    delay_integer(masker_independent, masker_right, kN, -3);
+    delay_integer(partial_noise, independent_noise, kN, -3);
+    constexpr float partial_weight = 0.5f;
+    constexpr float independent_weight = 0.8660254037844386f;
+    for (std::size_t i = 0; i < kN; ++i)
+        masker_partial[i] = partial_weight * masker_right[i] +
+                            independent_weight * independent_noise[i];
+
+    // Fully correlated masker is the high-correlation reference.
+    input.target = pair(target_left, target_right);
+    input.masker = pair(masker_independent, masker_right);
+    BinauralTemporalContrastResult correlated{};
+    assert(estimate_binaural_temporal_contrast(input, config, correlated));
+    assert(correlated.status == BinauralTemporalContrastStatus::valid);
+    assert(correlated.masker.lag_samples == -3);
+    assert(std::fabs(correlated.masker.peak_correlation) > 0.95);
+
+    // A 0.5 correlated component plus independent noise retains the known
+    // lag, but its normalized peak must be lower than the correlated case.
+    input.masker = pair(masker_independent, masker_partial);
+    BinauralTemporalContrastResult partially_correlated{};
+    assert(estimate_binaural_temporal_contrast(
+        input, config, partially_correlated));
+    assert(partially_correlated.status == BinauralTemporalContrastStatus::valid);
+    assert(partially_correlated.masker.lag_samples == -3);
+    assert(std::fabs(partially_correlated.masker.peak_correlation) > 0.30);
+    assert(std::fabs(partially_correlated.masker.peak_correlation) < 0.70);
+    assert(std::fabs(partially_correlated.peak_magnitude_contrast) >
+           std::fabs(correlated.peak_magnitude_contrast));
+
+    // Independent streams have adequate power but no reliable interaural
+    // correlation peak above the configured 0.20 threshold: abstain with the
+    // weak-correlation reason, not low-energy or a fabricated lag contrast.
+    input.masker = pair(masker_independent, independent_noise);
+    BinauralTemporalContrastResult independent{};
+    assert(!estimate_binaural_temporal_contrast(input, config, independent));
+    assert(independent.status == BinauralTemporalContrastStatus::masker_unavailable);
+    assert(independent.masker.status == BinauralCueStatus::weak_correlation);
+
+    // Restore the original correlated fixture for the metamorphic tests below.
+    input.masker = pair(masker_left, masker_right);
+
     // A common absolute-time translation of every channel preserves
     // interaural lag contrast and correlation-peak contrast. Keep the sample
     // windows intact: shifting finite arrays with zero fill would crop one

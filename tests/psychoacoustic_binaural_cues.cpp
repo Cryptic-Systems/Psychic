@@ -158,7 +158,7 @@ bool estimate_binaural_itd(const BinauralPairedInput& input,
                               std::fabs(itd_correlation_at(input, lag)));
     }
     if (best_abs < config.minimum_itd_peak_correlation) {
-        output.status = BinauralCueStatus::low_energy;
+        output.status = BinauralCueStatus::weak_correlation;
         return false;
     }
     if (second_abs >= best_abs * config.itd_ambiguity_ratio) {

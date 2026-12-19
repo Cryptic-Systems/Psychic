@@ -8,6 +8,7 @@ namespace dsp::psychoacoustic::research {
 enum class BinauralCueStatus : unsigned char {
     valid,
     low_energy,
+    weak_correlation,
     insufficient_data,
     ambiguous_peak,
     invalid_input,

@@ -112,6 +112,15 @@ int main() {
     assert(estimate_interaural_coherence(in, cfg, coh));
     assert(std::fabs(coh.zero_lag_correlation - 1.0) < 1.0e-6);
 
+    // Adequate-energy but weakly correlated streams are not "low energy".
+    // They must report a distinct confidence/observability failure.
+    make_noise(left, kN, 710u);
+    make_noise(right, kN, 711u);
+    in.left_samples = left; in.right_samples = right;
+    BinauralItdResult weak_correlation{};
+    assert(!estimate_binaural_itd(in, cfg, weak_correlation));
+    assert(weak_correlation.status == BinauralCueStatus::weak_correlation);
+
     // A periodic waveform has multiple comparable delay peaks: abstain.
     constexpr double kPi = 3.14159265358979323846;
     for (std::size_t i = 0; i < kN; ++i) {

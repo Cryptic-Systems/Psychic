@@ -43,13 +43,24 @@ bool estimate_binaural_temporal_contrast(
         input.masker.right_start_time_seconds -
         input.masker.left_start_time_seconds;
     const double offset_error = std::fabs(target_offset - masker_offset);
+    const double target_masker_left_window_error = std::fabs(
+        input.target.left_start_time_seconds -
+        input.masker.left_start_time_seconds);
+    const double target_masker_right_window_error = std::fabs(
+        input.target.right_start_time_seconds -
+        input.masker.right_start_time_seconds);
     const double combined_uncertainty =
         input.target.alignment_uncertainty_seconds +
         input.masker.alignment_uncertainty_seconds;
+    const double maximum_alignment_error =
+        config.input_validation.maximum_alignment_error_seconds;
     if (input.target.frame_count != input.masker.frame_count ||
         rate_error > allowed_rate_error ||
-        offset_error + combined_uncertainty >
-            config.input_validation.maximum_alignment_error_seconds) {
+        offset_error + combined_uncertainty > maximum_alignment_error ||
+        target_masker_left_window_error + combined_uncertainty >
+            maximum_alignment_error ||
+        target_masker_right_window_error + combined_uncertainty >
+            maximum_alignment_error) {
         output.status = BinauralTemporalContrastStatus::alignment_mismatch;
         return false;
     }

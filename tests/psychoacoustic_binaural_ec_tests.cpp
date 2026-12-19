@@ -364,6 +364,13 @@ int main() {
         assert(estimate_binaural_ec(bounded, cfg, out));
         assert(out.delay_search_saturated);
 
+        // Physical channel inversion plus matching polarity metadata must
+        // preserve the same boundary diagnostic (not hide a saturated fit).
+        for (std::size_t i = 0; i < kN; ++i) bound_mr[i] = -bound_mr[i];
+        bounded.masker.right_polarity = BinauralChannelPolarity::inverted;
+        assert(estimate_binaural_ec(bounded, cfg, out));
+        assert(out.delay_search_saturated);
+
         // A gain ratio outside the configured interval is likewise surfaced.
         for (std::size_t i = 0; i < kN; ++i) {
             bound_mr[i] = bound_ml[i] / 8.0f;

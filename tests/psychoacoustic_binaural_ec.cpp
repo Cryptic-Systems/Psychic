@@ -47,13 +47,23 @@ Fit fit_masker(
         for (int lag = -max_lag; lag <= max_lag; ++lag) {
             std::size_t begin = 0u, end = 0u;
             overlap_for_lag(count, lag, begin, end);
+            double reference_mean = 0.0;
+            double other_mean = 0.0;
+            for (std::size_t i = begin; i < end; ++i) {
+                reference_mean += static_cast<double>(reference[i]);
+                other_mean += static_cast<double>(other[
+                    static_cast<std::size_t>(static_cast<long long>(i) + lag)]);
+            }
+            const double overlap = static_cast<double>(end - begin);
+            reference_mean /= overlap;
+            other_mean /= overlap;
             double cross = 0.0;
             double other_energy = 0.0;
             for (std::size_t i = begin; i < end; ++i) {
-                const double a = static_cast<double>(reference[i]);
-                const double b = static_cast<double>(
-                    other[static_cast<std::size_t>(
-                        static_cast<long long>(i) + lag)]);
+                const double a = static_cast<double>(reference[i]) - reference_mean;
+                const double b = static_cast<double>(other[
+                    static_cast<std::size_t>(static_cast<long long>(i) + lag)]) -
+                    other_mean;
                 cross += a * b;
                 other_energy += b * b;
             }
@@ -67,14 +77,16 @@ Fit fit_masker(
 
             double residual = 0.0;
             for (std::size_t i = begin; i < end; ++i) {
-                const double a = static_cast<double>(reference[i]);
-                const double b = static_cast<double>(
-                    other[static_cast<std::size_t>(
-                        static_cast<long long>(i) + lag)]);
+                const double a = static_cast<double>(reference[i]) - reference_mean;
+                const double b = static_cast<double>(other[
+                    static_cast<std::size_t>(static_cast<long long>(i) + lag)]) -
+                    other_mean;
                 const double error = a - gain * b;
                 residual += error * error;
             }
             residual /= static_cast<double>(end - begin);
+            // Fit centered waveforms so constant channel offsets do not bias
+            // the equalization gain or delay; report AC residual energy only.
             // Normalize by the combined channel weights. Without this term,
             // swapping ears changes the residual scale when the fitted gain
             // becomes its reciprocal, biasing orientation selection.
@@ -105,12 +117,22 @@ double transformed_mean_square(
         ? pair.right_samples : pair.left_samples;
     std::size_t begin = 0u, end = 0u;
     overlap_for_lag(pair.frame_count, fit.lag, begin, end);
+    double reference_mean = 0.0;
+    double other_mean = 0.0;
+    for (std::size_t i = begin; i < end; ++i) {
+        reference_mean += static_cast<double>(reference[i]);
+        other_mean += static_cast<double>(other[
+            static_cast<std::size_t>(static_cast<long long>(i) + fit.lag)]);
+    }
+    const double overlap = static_cast<double>(end - begin);
+    reference_mean /= overlap;
+    other_mean /= overlap;
     double energy = 0.0;
     for (std::size_t i = begin; i < end; ++i) {
-        const double a = static_cast<double>(reference[i]);
-        const double b = static_cast<double>(
-            other[static_cast<std::size_t>(
-                static_cast<long long>(i) + fit.lag)]);
+        const double a = static_cast<double>(reference[i]) - reference_mean;
+        const double b = static_cast<double>(other[
+            static_cast<std::size_t>(static_cast<long long>(i) + fit.lag)]) -
+            other_mean;
         const double value = a - fit.gain * b;
         energy += value * value;
     }

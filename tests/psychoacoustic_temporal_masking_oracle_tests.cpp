@@ -1,0 +1,65 @@
+#include "psychoacoustic_temporal_masking_batch.h"
+#include <cassert>
+#include <cmath>
+using namespace dsp::psychoacoustic::research;
+namespace {
+bool near(double a,double b){const double s=1.0+(std::fabs(a)>std::fabs(b)?std::fabs(a):std::fabs(b));return std::fabs(a-b)<=2.0e-12*s;}
+// Independent scalar formulae; these deliberately do not call production estimators.
+double f_oracle(double p,double d,double g,const ForwardMaskingConfig& c){
+ if(g>c.maximum_gap_seconds)return 0.0;
+ double lr=p>0.0?std::log(p)-std::log(c.level_reference_power):0.0;
+ if(lr<0.0)lr=0.0;
+ const double recovery=1.0+c.level_recovery_sensitivity*lr;
+ double shape=0.0;
+ for(std::size_t i=0;i<c.term_count;++i)shape+=c.terms[i].weight*std::exp(-g/(c.terms[i].time_constant_seconds*recovery));
+ const double duration_gain=1.0-c.duration_sensitivity*std::exp(-d/c.duration_time_constant_seconds);
+ return p*shape*duration_gain;
+}
+double b_oracle(double p,double g,const BackwardMaskingConfig& c){
+ if(g>c.maximum_lead_seconds)return 0.0;
+ double shape=0.0;
+ for(std::size_t i=0;i<c.term_count;++i)shape+=c.terms[i].weight*std::exp(-g/c.terms[i].time_constant_seconds);
+ return p*shape;
+}
+void forward_case(double lo,double hi,const TemporalMaskingBatchConfig& c){
+ constexpr double p=7.25,d=0.037;
+ TemporalMaskingBatchInput in{};in.pair_count=1;in.pairs[0]={p,d,{TemporalUncertaintyRelation::forward,lo,hi}};
+ TemporalMaskingBatchResult out{};assert(evaluate_temporal_masking_batch(in,c,out));
+ if(lo>c.forward_kernel.maximum_gap_seconds){assert(out.forward_count==0&&out.outside_support_count==1);return;}
+ assert(out.status==TemporalMaskingBatchStatus::valid&&out.forward_count==1);
+ const double expected_lo=hi>c.forward_kernel.maximum_gap_seconds?0.0:f_oracle(p,d,hi,c.forward_kernel);
+ const double expected_hi=f_oracle(p,d,lo,c.forward_kernel);
+ assert(near(out.forward.minimum_accumulated_excess_power,expected_lo));
+ assert(near(out.forward.maximum_accumulated_excess_power,expected_hi));
+ for(unsigned j=0;j<=32;++j){const double g=lo+(hi-lo)*(static_cast<double>(j)/32.0);const double v=f_oracle(p,d,g,c.forward_kernel);assert(v+2e-12*(1+expected_hi)>=expected_lo);assert(v<=expected_hi+2e-12*(1+expected_hi));}
+}
+void backward_case(double lo,double hi,const TemporalMaskingBatchConfig& c){
+ constexpr double p=5.5;
+ TemporalMaskingBatchInput in{};in.pair_count=1;in.pairs[0]={p,0.0,{TemporalUncertaintyRelation::backward,lo,hi}};
+ TemporalMaskingBatchResult out{};assert(evaluate_temporal_masking_batch(in,c,out));
+ if(lo>c.backward_kernel.maximum_lead_seconds){assert(out.backward_count==0&&out.outside_support_count==1);return;}
+ assert(out.status==TemporalMaskingBatchStatus::valid&&out.backward_count==1);
+ const double expected_lo=hi>c.backward_kernel.maximum_lead_seconds?0.0:b_oracle(p,hi,c.backward_kernel);
+ const double expected_hi=b_oracle(p,lo,c.backward_kernel);
+ assert(near(out.backward.minimum_accumulated_excess_power,expected_lo));
+ assert(near(out.backward.maximum_accumulated_excess_power,expected_hi));
+ for(unsigned j=0;j<=32;++j){const double g=lo+(hi-lo)*(static_cast<double>(j)/32.0);const double v=b_oracle(p,g,c.backward_kernel);assert(v+2e-12*(1+expected_hi)>=expected_lo);assert(v<=expected_hi+2e-12*(1+expected_hi));}
+}
+}
+int main(){
+ TemporalMaskingBatchConfig c{};
+ c.forward_kernel.term_count=3;c.forward_kernel.maximum_gap_seconds=0.2;
+ c.forward_kernel.terms[0]={0.42,0.004};c.forward_kernel.terms[1]={0.31,0.019};c.forward_kernel.terms[2]={0.17,0.083};
+ c.forward_kernel.duration_sensitivity=0.63;c.forward_kernel.duration_time_constant_seconds=0.028;
+ c.forward_kernel.level_recovery_sensitivity=0.22;c.forward_kernel.level_reference_power=1.4;
+ c.backward_kernel.term_count=3;c.backward_kernel.maximum_lead_seconds=0.025;
+ c.backward_kernel.terms[0]={0.38,0.0015};c.backward_kernel.terms[1]={0.29,0.006};c.backward_kernel.terms[2]={0.21,0.014};
+ // Identity accumulation exposes the independent kernel oracle through full batch routing.
+ c.forward_accumulation.reference_power=1.0;c.forward_accumulation.exponent=1.0;
+ c.backward_accumulation.reference_power=1.0;c.backward_accumulation.exponent=1.0;
+ const double fi[][2]={{0,0},{0,0.001},{0.001,0.004},{0.004,0.021},{0.018,0.071},{0.12,0.2},{0.19,0.205},{0.201,0.24}};
+ for(const auto& x:fi)forward_case(x[0],x[1],c);
+ const double bi[][2]={{0,0},{0,0.0005},{0.0005,0.003},{0.002,0.009},{0.008,0.018},{0.02,0.025},{0.024,0.027},{0.026,0.03}};
+ for(const auto& x:bi)backward_case(x[0],x[1],c);
+ return 0;
+}

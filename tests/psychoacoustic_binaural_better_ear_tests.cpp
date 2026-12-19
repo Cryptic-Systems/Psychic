@@ -105,5 +105,56 @@ int main() {
     assert(!estimate_binaural_better_ear(input, cfg, result));
     assert(result.status == BinauralBetterEarStatus::invalid_input);
 
+
+    // Controlled 4x4x4x4 amplitude matrix. The expected per-ear SNR is
+    // calculated independently from the known scalar amplitudes; selection
+    // must follow the ratio, not target loudness or masker loudness alone.
+    const float levels[] = {0.10f, 0.20f, 0.40f, 0.80f};
+    constexpr double kDbPerLn = 8.685889638065036553;
+    for (float target_left : levels) {
+        for (float target_right : levels) {
+            for (float masker_left : levels) {
+                for (float masker_right : levels) {
+                    fill(tl, kN, target_left);
+                    fill(tr, kN, target_right);
+                    fill(ml, kN, masker_left);
+                    fill(mr, kN, masker_right);
+                    assert(estimate_binaural_better_ear(input, cfg, result));
+                    const double expected_left =
+                        kDbPerLn * (std::log(static_cast<double>(target_left)) -
+                                    std::log(static_cast<double>(masker_left)));
+                    const double expected_right =
+                        kDbPerLn * (std::log(static_cast<double>(target_right)) -
+                                    std::log(static_cast<double>(masker_right)));
+                    assert(std::fabs(result.left_snr_db - expected_left) < 2.0e-5);
+                    assert(std::fabs(result.right_snr_db - expected_right) < 2.0e-5);
+                    const bool right_is_better = expected_right > expected_left;
+                    assert(result.better_ear ==
+                        (right_is_better ? BinauralBetterEarChannel::right
+                                         : BinauralBetterEarChannel::left));
+                    const double expected_best =
+                        right_is_better ? expected_right : expected_left;
+                    assert(std::fabs(result.better_ear_snr_db - expected_best) < 2.0e-5);
+                }
+            }
+        }
+    }
+
+    // Independent target scaling raises only that ear's SNR by 6.0206 dB;
+    // independent masker scaling lowers only that ear's SNR by 6.0206 dB.
+    fill(tl, kN, 0.2f); fill(tr, kN, 0.2f);
+    fill(ml, kN, 0.2f); fill(mr, kN, 0.2f);
+    assert(estimate_binaural_better_ear(input, cfg, result));
+    const double base_left = result.left_snr_db;
+    const double base_right = result.right_snr_db;
+    fill(tl, kN, 0.4f);
+    assert(estimate_binaural_better_ear(input, cfg, result));
+    assert(std::fabs(result.left_snr_db - (base_left + 6.020599913279624)) < 1.0e-5);
+    assert(std::fabs(result.right_snr_db - base_right) < 1.0e-12);
+    fill(tl, kN, 0.2f); fill(mr, kN, 0.4f);
+    assert(estimate_binaural_better_ear(input, cfg, result));
+    assert(std::fabs(result.left_snr_db - base_left) < 1.0e-12);
+    assert(std::fabs(result.right_snr_db - (base_right - 6.020599913279624)) < 1.0e-5);
+
     return 0;
 }

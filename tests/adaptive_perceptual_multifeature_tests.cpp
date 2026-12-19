@@ -11,7 +11,10 @@ namespace {
 constexpr std::size_t kFeatures = 3;
 constexpr std::size_t kWindow = 8;
 using Features = std::array<double, kFeatures>;
-using HeldOut = std::array<Features, kWindow>;
+struct HeldOut {
+    std::array<Features, kWindow> values{};
+    std::array<std::uint64_t, kWindow> sample_ids{};
+};
 
 enum class State { observing, drift, promoted, rejected, rolled_back, invalid, sensor_change, unsupported };
 enum class Cause { none, persistent_feature_shift, held_out_regression, reference_recovery,
@@ -77,7 +80,30 @@ public:
             }
         }
 
+        // Validation evidence must have unique, explicit provenance and must
+        // be disjoint from every adaptation observation in the active window.
+        bool invalid_provenance = observation.sample_id == 0;
+        for (std::size_t i = 0; i < kWindow; ++i) {
+            if (held_out.sample_ids[i] == 0) invalid_provenance = true;
+            for (std::size_t j = i + 1u; j < kWindow; ++j)
+                if (held_out.sample_ids[i] == held_out.sample_ids[j])
+                    invalid_provenance = true;
+            if (held_out.sample_ids[i] == observation.sample_id)
+                invalid_provenance = true;
+            if (i < count_ && window_sample_ids_[i] == observation.sample_id)
+                invalid_provenance = true;
+        }
+        for (std::size_t i = 0; i < count_; ++i)
+            for (std::size_t j = 0; j < kWindow; ++j)
+                if (window_sample_ids_[i] == held_out.sample_ids[j])
+                    invalid_provenance = true;
+        if (invalid_provenance) {
+            trace.state = State::invalid; trace.cause = Cause::evaluation_provenance;
+            trace.abstain = true; count_ = 0; return trace;
+        }
+
         window_[next_] = observation.values;
+        window_sample_ids_[next_] = observation.sample_id;
         next_ = (next_ + 1u) % kWindow;
         if (count_ < kWindow) ++count_;
         if (count_ != kWindow) return trace;
@@ -191,7 +217,7 @@ private:
             double reference_sum = 0.0;
             for (std::size_t i = group * group_size;
                  i < (group + 1u) * group_size; ++i) {
-                const double target = outcomes[i][feature];
+                const double target = outcomes.values[i][feature];
                 if (!std::isfinite(target)) return true;
                 const double candidate_error = candidate - target;
                 const double reference_error = reference - target;
@@ -210,20 +236,24 @@ private:
     Features accepted_;
     const std::uint32_t route_;
     const std::uint32_t calibration_;
-    std::array<Features, kWindow> window_{};
+    std::array<Features, kWindow> window_{};\n    std::array<std::uint64_t, kWindow> window_sample_ids_{};
     std::size_t count_ = 0;
     std::size_t next_ = 0;
 };
 
 HeldOut constant(Features value) {
     HeldOut result{};
-    result.fill(value);
+    result.values.fill(value);
+    for (std::size_t i = 0; i < kWindow; ++i)
+        result.sample_ids[i] = 1000u + static_cast<std::uint64_t>(i);
     return result;
 }
 
-Observation sample(Features values) {
+Observation sample(Features values, std::uint64_t sample_id = 0) {
+    static std::uint64_t next_sample_id = 1;
     Observation result{};
     result.values = values;
+    result.sample_id = sample_id == 0 ? next_sample_id++ : sample_id;
     return result;
 }
 
@@ -289,10 +319,10 @@ void held_out_regression_rejects_without_promotion() {
 
 void pooled_improvement_cannot_hide_condition_regression() {
     MultiFeatureEvaluator model;
-    HeldOut mixed{};
-    for (std::size_t i = 0; i < mixed.size(); ++i)
-        mixed[i] = (i < 4u) ? Features{1.0, 0.0, 0.0}
-                            : Features{-0.1, 0.0, 0.0};
+    HeldOut mixed = constant({0.0, 0.0, 0.0});
+    for (std::size_t i = 0; i < mixed.values.size(); ++i)
+        mixed.values[i] = (i < 4u) ? Features{1.0, 0.0, 0.0}
+                                   : Features{-0.1, 0.0, 0.0};
     Trace result{};
     for (int i = 0; i < 8; ++i)
         result = model.observe(sample({0.4, 0.0, 0.0}), mixed);
@@ -339,6 +369,35 @@ void trace_exposes_evidence_quality_and_model_disagreement() {
     // the evaluator promoted this window.
     assert(result.state == State::promoted);
     assert(result.cause == Cause::persistent_feature_shift);
+}
+
+void held_out_provenance_must_be_disjoint_and_unique() {
+    MultiFeatureEvaluator overlap_model;
+    const auto held_out = constant({0.4, 0.0, 0.0});
+    // Explicitly reuse a held-out sample identity as adaptation evidence.
+    Trace result = overlap_model.observe(sample({0.4, 0.0, 0.0}, 1000u), held_out);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance);
+    assert(result.abstain);
+    assert(overlap_model.accepted() == Features{});
+
+    MultiFeatureEvaluator duplicate_validation_model;
+    HeldOut duplicated = constant({0.4, 0.0, 0.0});
+    duplicated.sample_ids[1] = duplicated.sample_ids[0];
+    result = duplicate_validation_model.observe(sample({0.4, 0.0, 0.0}), duplicated);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance);
+    assert(result.abstain);
+    assert(duplicate_validation_model.accepted() == Features{});
+
+    MultiFeatureEvaluator duplicate_training_model;
+    const auto clean_validation = constant({0.4, 0.0, 0.0});
+    duplicate_training_model.observe(sample({0.4, 0.0, 0.0}, 77u), clean_validation);
+    result = duplicate_training_model.observe(sample({0.4, 0.0, 0.0}, 77u), clean_validation);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance);
+    assert(result.abstain);
+    assert(duplicate_training_model.accepted() == Features{});
 }
 
 void evidence_quality_states_are_not_confidence_scores() {
@@ -392,6 +451,6 @@ int main() {
     reference_wins_and_rolls_back_feature_challenger();
     trace_exposes_evidence_quality_and_model_disagreement();
     contradictory_directional_evidence_cannot_promote();
-    evidence_quality_states_are_not_confidence_scores();
+    evidence_quality_states_are_not_confidence_scores();\n    held_out_provenance_must_be_disjoint_and_unique();
     return 0;
 }

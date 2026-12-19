@@ -68,10 +68,19 @@ public:
         const double candidate_error = mean_squared_error(candidate, held_out);
 
         if (!std::isfinite(reference_error) ||
-            !std::isfinite(candidate_error) ||
-            candidate_error + kValidationMargin >= reference_error) {
+            !std::isfinite(candidate_error)) {
             return Decision::rejected;
         }
+
+        // The immutable reference is a recovery anchor. If it now validates
+        // better than the accepted challenger, roll the challenger back.
+        const double accepted_error = mean_squared_error(accepted_, held_out);
+        if (reference_error + kValidationMargin < accepted_error) {
+            accepted_ = reference_;
+        }
+
+        if (candidate_error + kValidationMargin >= reference_error)
+            return Decision::rejected;
 
         accepted_ = candidate;
         return Decision::promoted;
@@ -202,7 +211,9 @@ void accepted_model_recovers_when_condition_reverts() {
     result = Decision::observing;
     for (int i = 0; i < 8; ++i)
         result = model.observe({0.0, 1u, true}, constant(0.0));
-    assert(result == Decision::promoted);
+    // The original reference is now better on held-out observations, so
+    // the challenger must be rejected and rolled back to the reference.
+    assert(result == Decision::rejected);
     assert(std::fabs(model.accepted()) < 1.0e-12);
     assert(model.reference() == 0.0);
 }

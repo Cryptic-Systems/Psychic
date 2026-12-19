@@ -3,6 +3,7 @@
 #include <cmath>
 #include <limits>
 #include <cstdio>
+#include <cstdlib>
 using namespace dsp::psychoacoustic::research;
 namespace {
 bool near(double a,double b){const double s=1.0+(std::fabs(a)>std::fabs(b)?std::fabs(a):std::fabs(b));return std::fabs(a-b)<=2.0e-12*s;}
@@ -33,7 +34,7 @@ void forward_case(double lo,double hi,const TemporalMaskingBatchConfig& c){
  const double expected_hi=f_oracle(p,d,lo,c.forward_kernel);
  assert(near(out.forward.minimum_accumulated_excess_power,expected_lo));
  assert(near(out.forward.maximum_accumulated_excess_power,expected_hi));
- for(unsigned j=0;j<=32;++j){const double g=lo+(hi-lo)*(static_cast<double>(j)/32.0);const double v=f_oracle(p,d,g,c.forward_kernel);if (!(v+2e-12*(1+expected_hi)>=expected_lo)) { std::fprintf(stderr, "forward enclosure lower failure lo=%.17g hi=%.17g g=%.17g v=%.17g lower=%.17g upper=%.17g support=%.17g\n", lo, hi, g, v, expected_lo, expected_hi, c.forward_kernel.maximum_gap_seconds); std::abort(); }if (!(v<=expected_hi+2e-12*(1+expected_hi))) { std::fprintf(stderr, "forward enclosure upper failure lo=%.17g hi=%.17g g=%.17g v=%.17g lower=%.17g upper=%.17g support=%.17g\n", lo, hi, g, v, expected_lo, expected_hi, c.forward_kernel.maximum_gap_seconds); std::abort(); }}
+ for(unsigned j=0;j<=32;++j){const double fraction=static_cast<double>(j)/32.0;const double g=j==0?lo:(j==32?hi:lo+(hi-lo)*fraction);const double v=f_oracle(p,d,g,c.forward_kernel);if (!(v+2e-12*(1+expected_hi)>=expected_lo)) { std::fprintf(stderr, "forward enclosure lower failure lo=%.17g hi=%.17g g=%.17g v=%.17g lower=%.17g upper=%.17g support=%.17g\n", lo, hi, g, v, expected_lo, expected_hi, c.forward_kernel.maximum_gap_seconds); std::abort(); }if (!(v<=expected_hi+2e-12*(1+expected_hi))) { std::fprintf(stderr, "forward enclosure upper failure lo=%.17g hi=%.17g g=%.17g v=%.17g lower=%.17g upper=%.17g support=%.17g\n", lo, hi, g, v, expected_lo, expected_hi, c.forward_kernel.maximum_gap_seconds); std::abort(); }}
 }
 void backward_case(double lo,double hi,const TemporalMaskingBatchConfig& c){
  constexpr double p=5.5;
@@ -45,7 +46,7 @@ void backward_case(double lo,double hi,const TemporalMaskingBatchConfig& c){
  const double expected_hi=b_oracle(p,lo,c.backward_kernel);
  assert(near(out.backward.minimum_accumulated_excess_power,expected_lo));
  assert(near(out.backward.maximum_accumulated_excess_power,expected_hi));
- for(unsigned j=0;j<=32;++j){const double g=lo+(hi-lo)*(static_cast<double>(j)/32.0);const double v=b_oracle(p,g,c.backward_kernel);assert(v+2e-12*(1+expected_hi)>=expected_lo);assert(v<=expected_hi+2e-12*(1+expected_hi));}
+ for(unsigned j=0;j<=32;++j){const double fraction=static_cast<double>(j)/32.0;const double g=j==0?lo:(j==32?hi:lo+(hi-lo)*fraction);const double v=b_oracle(p,g,c.backward_kernel);assert(v+2e-12*(1+expected_hi)>=expected_lo);assert(v<=expected_hi+2e-12*(1+expected_hi));}
 }
 }
 int main(){

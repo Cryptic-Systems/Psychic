@@ -183,6 +183,9 @@ int main() {
 
     // Subnormal positive power remains a valid input; underflow of its
     // contribution to zero is representable and must not create NaNs.
+    // Restore identity compression after the preceding permutation tests.
+    // A sublinear exponent intentionally expands tiny inputs.
+    config.forward_accumulation.exponent = 1.0;
     input.pair_count = 1u;
     input.pairs[0] = {std::numeric_limits<double>::denorm_min(), 0.01,
         {TemporalUncertaintyRelation::forward, 0.001, 0.002}};

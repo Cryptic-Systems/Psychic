@@ -166,6 +166,8 @@ bool estimate_binaural_itd(const BinauralPairedInput& input,
         return false;
     }
     output.lag_samples = best_lag;
+    output.signed_channel_start_offset_seconds =
+        input.right_start_time_seconds - input.left_start_time_seconds;
     output.delay_seconds = static_cast<double>(best_lag) /
                            (0.5 * input.left_sample_rate_hz +
                             0.5 * input.right_sample_rate_hz);

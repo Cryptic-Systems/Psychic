@@ -152,6 +152,45 @@ int main() {
     assert(estimate_binaural_itd(in, cfg, offset_itd));
     assert(offset_itd.lag_samples == 5);
 
+    // Common-mode scaling preserves normalized ITD/coherence away from
+    // the configured energy floor.
+    make_noise(left, kN, 31337u);
+    for (std::size_t i = 0; i < kN; ++i)
+        right[i] = i >= 7u ? left[i - 7u] : 0.0f;
+    in.left_samples = left; in.right_samples = right;
+    BinauralItdResult gain_reference{};
+    assert(estimate_binaural_itd(in, cfg, gain_reference));
+    BinauralCoherenceResult gain_coherence_reference{};
+    assert(estimate_interaural_coherence(in, cfg, gain_coherence_reference));
+    for (std::size_t i = 0; i < kN; ++i) {
+        left[i] *= 0.25f;
+        right[i] *= 0.25f;
+    }
+    BinauralItdResult gain_scaled{};
+    assert(estimate_binaural_itd(in, cfg, gain_scaled));
+    assert(gain_scaled.lag_samples == gain_reference.lag_samples);
+    BinauralCoherenceResult gain_coherence_scaled{};
+    assert(estimate_interaural_coherence(in, cfg, gain_coherence_scaled));
+    assert(std::fabs(gain_coherence_scaled.zero_lag_correlation -
+                     gain_coherence_reference.zero_lag_correlation) < 1.0e-6);
+
+    // Timestamp alignment metadata is surfaced separately and is not
+    // silently folded into the sample-domain correlation lag.
+    make_noise(left, kN, 991u);
+    for (std::size_t i = 0; i < kN; ++i)
+        right[i] = i >= 5u ? left[i - 5u] : 0.0f;
+    in.left_samples = left; in.right_samples = right;
+    in.left_start_time_seconds = 0.0;
+    in.right_start_time_seconds = 0.5e-6;
+    BinauralItdResult timestamped{};
+    assert(estimate_binaural_itd(in, cfg, timestamped));
+    assert(timestamped.lag_samples == 5);
+    assert(std::fabs(timestamped.delay_seconds - 5.0 / 48000.0) < 1.0e-12);
+    assert(std::fabs(timestamped.signed_channel_start_offset_seconds -
+                     0.5e-6) < 1.0e-15);
+    in.left_start_time_seconds = 0.0;
+    in.right_start_time_seconds = 0.0;
+
     // Degenerate windows fail closed.
     for (std::size_t i = 0; i < kN; ++i) left[i] = right[i] = 0.0f;
     in.left_samples = left; in.right_samples = right;

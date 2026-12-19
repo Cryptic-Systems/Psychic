@@ -142,24 +142,26 @@ int main() {
     // delay/gain or the centered residual-energy descriptor.
     {
         float dc_tl[kN]{}, dc_tr[kN]{}, dc_ml[kN]{}, dc_mr[kN]{};
+        float base_m[kN]{}, base_t[kN]{};
         unsigned state = 0xdccafeu;
         constexpr int known_delay = 3;
         constexpr double known_gain = 1.4;
         for (std::size_t i = 0; i < kN; ++i) {
             state = state * 1664525u + 1013904223u;
-            const float masker =
+            base_m[i] =
                 static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
             state = state * 1664525u + 1013904223u;
-            const float target =
+            base_t[i] =
                 static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
-            dc_ml[i] = masker;
-            dc_tl[i] = target;
+            dc_ml[i] = base_m[i];
+            dc_tl[i] = base_t[i];
+        }
+        for (std::size_t i = 0; i < kN; ++i) {
             const long long source = static_cast<long long>(i) - known_delay;
             if (source >= 0 && source < static_cast<long long>(kN)) {
-                dc_mr[i] = static_cast<float>(
-                    masker / known_gain);
-                dc_tr[i] = static_cast<float>(
-                    -target / known_gain);
+                const std::size_t j = static_cast<std::size_t>(source);
+                dc_mr[i] = static_cast<float>(base_m[j] / known_gain);
+                dc_tr[i] = static_cast<float>(-base_t[j] / known_gain);
             }
         }
         auto clean = make_input(dc_tl, dc_tr, dc_ml, dc_mr);

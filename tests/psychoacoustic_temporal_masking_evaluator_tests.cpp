@@ -1,5 +1,6 @@
 #include "psychoacoustic_temporal_masking_evaluator.h"
 #include <cassert>
+#include <limits>
 using namespace dsp::psychoacoustic::research;
 int main() {
     ForwardMaskingConfig forward{};
@@ -35,6 +36,10 @@ int main() {
     const TemporalUncertaintyResult ambiguous{TemporalUncertaintyRelation::ambiguous, 0.0, 0.0};
     assert(evaluate_temporal_masking(2.0, 0.04, ambiguous, forward, backward, result));
     assert(result.status == TemporalMaskingDispatchStatus::ambiguous_timing);
+    auto malformed_ambiguous = ambiguous;
+    malformed_ambiguous.minimum_gap_seconds = std::numeric_limits<double>::quiet_NaN();
+    assert(!evaluate_temporal_masking(2.0, 0.04, malformed_ambiguous, forward, backward, result));
+    assert(result.status == TemporalMaskingDispatchStatus::invalid_input);
 
     const TemporalUncertaintyResult invalid{TemporalUncertaintyRelation::invalid_input, 0.0, 0.0};
     assert(!evaluate_temporal_masking(2.0, 0.04, invalid, forward, backward, result));

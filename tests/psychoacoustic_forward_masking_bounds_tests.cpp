@@ -1,6 +1,7 @@
 #include "psychoacoustic_forward_masking_bounds.h"
 #include <cassert>
 #include <cmath>
+#include <limits>
 using namespace dsp::psychoacoustic::research;
 int main() {
     ForwardMaskingConfig config{};
@@ -40,6 +41,10 @@ int main() {
     ambiguous.relation = TemporalUncertaintyRelation::ambiguous;
     assert(estimate_forward_masking_bounds(4.0, 0.05, ambiguous, config, bounds));
     assert(bounds.status == ForwardMaskingBoundsStatus::ambiguous_timing);
+    auto malformed_ambiguous = ambiguous;
+    malformed_ambiguous.maximum_gap_seconds = std::numeric_limits<double>::infinity();
+    assert(!estimate_forward_masking_bounds(4.0, 0.05, malformed_ambiguous, config, bounds));
+    assert(bounds.status == ForwardMaskingBoundsStatus::invalid_input);
 
     auto backward = timing;
     backward.relation = TemporalUncertaintyRelation::backward;

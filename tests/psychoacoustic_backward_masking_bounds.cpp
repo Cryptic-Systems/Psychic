@@ -7,6 +7,14 @@ bool estimate_backward_masking_bounds(
     const BackwardMaskingConfig& config,
     BackwardMaskingBounds& output) noexcept {
     output = BackwardMaskingBounds{};
+    if (!std::isfinite(masker_power) || masker_power < 0.0 ||
+        !std::isfinite(timing.minimum_gap_seconds) ||
+        !std::isfinite(timing.maximum_gap_seconds) ||
+        timing.minimum_gap_seconds < 0.0 ||
+        timing.maximum_gap_seconds < timing.minimum_gap_seconds) {
+        output.status = BackwardMaskingBoundsStatus::invalid_input;
+        return false;
+    }
     if (timing.relation == TemporalUncertaintyRelation::ambiguous) {
         output.status = BackwardMaskingBoundsStatus::ambiguous_timing;
         return true;
@@ -17,12 +25,7 @@ bool estimate_backward_masking_bounds(
             : BackwardMaskingBoundsStatus::wrong_temporal_relation;
         return timing.relation != TemporalUncertaintyRelation::invalid_input;
     }
-    if (!std::isfinite(timing.minimum_gap_seconds) ||
-        !std::isfinite(timing.maximum_gap_seconds) ||
-        timing.minimum_gap_seconds < 0.0 ||
-        timing.maximum_gap_seconds < timing.minimum_gap_seconds ||
-        !std::isfinite(masker_power) || masker_power < 0.0 ||
-        !std::isfinite(config.maximum_lead_seconds) ||
+    if (!std::isfinite(config.maximum_lead_seconds) ||
         config.maximum_lead_seconds <= 0.0) {
         output.status = BackwardMaskingBoundsStatus::invalid_input;
         return false;

@@ -10,7 +10,11 @@ bool evaluate_temporal_masking(
     TemporalMaskingEvaluation& output) noexcept {
     output = TemporalMaskingEvaluation{};
     if (!std::isfinite(masker_power) || masker_power < 0.0 ||
-        !std::isfinite(masker_duration_seconds) || masker_duration_seconds < 0.0) {
+        !std::isfinite(masker_duration_seconds) || masker_duration_seconds < 0.0 ||
+        !std::isfinite(timing.minimum_gap_seconds) ||
+        !std::isfinite(timing.maximum_gap_seconds) ||
+        timing.minimum_gap_seconds < 0.0 ||
+        timing.maximum_gap_seconds < timing.minimum_gap_seconds) {
         output.status = TemporalMaskingDispatchStatus::invalid_input;
         return false;
     }

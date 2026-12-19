@@ -40,6 +40,10 @@ int main() {
     ambiguous.relation = TemporalUncertaintyRelation::ambiguous;
     assert(estimate_backward_masking_bounds(2.0, ambiguous, config, bounds));
     assert(bounds.status == BackwardMaskingBoundsStatus::ambiguous_timing);
+    auto malformed_ambiguous = ambiguous;
+    malformed_ambiguous.minimum_gap_seconds = -0.001;
+    assert(!estimate_backward_masking_bounds(2.0, malformed_ambiguous, config, bounds));
+    assert(bounds.status == BackwardMaskingBoundsStatus::invalid_input);
     auto forward = timing;
     forward.relation = TemporalUncertaintyRelation::forward;
     assert(estimate_backward_masking_bounds(2.0, forward, config, bounds));

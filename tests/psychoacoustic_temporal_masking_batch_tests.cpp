@@ -201,7 +201,7 @@ int main() {
     // batch must fail transactionally rather than expose a valid prefix.
     input.pair_count = kMaximumTemporalMaskingPairs;
     for (std::size_t i = 0; i < input.pair_count; ++i) {
-        input.pairs[i] = {1.0e307, 0.01,
+        input.pairs[i] = {1.0e308, 0.01,
             {TemporalUncertaintyRelation::forward, 0.001, 0.002}};
     }
     assert(!evaluate_temporal_masking_batch(input, config, result));

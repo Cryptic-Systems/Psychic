@@ -1,6 +1,7 @@
 #include "psychoacoustic_temporal_masking_batch.h"
 #include <cassert>
 #include <cmath>
+#include <limits>
 
 using namespace dsp::psychoacoustic::research;
 
@@ -175,5 +176,47 @@ int main() {
     input.pair_count = kMaximumTemporalMaskingPairs + 1u;
     assert(!evaluate_temporal_masking_batch(input, config, result));
     assert(result.status == TemporalMaskingBatchStatus::invalid_input);
+
+    // Subnormal positive power remains a valid input; underflow of its
+    // contribution to zero is representable and must not create NaNs.
+    input.pair_count = 1u;
+    input.pairs[0] = {std::numeric_limits<double>::denorm_min(), 0.01,
+        {TemporalUncertaintyRelation::forward, 0.001, 0.002}};
+    config.forward_kernel.duration_sensitivity = 0.0;
+    config.forward_kernel.level_recovery_sensitivity = 0.0;
+    assert(evaluate_temporal_masking_batch(input, config, result));
+    assert(result.status == TemporalMaskingBatchStatus::valid);
+    assert(result.forward.minimum_accumulated_excess_power == 0.0);
+    assert(result.forward.maximum_accumulated_excess_power == 0.0);
+
+    // A large but individually representable contribution is valid.
+    input.pairs[0] = {1.0e307, 0.01,
+        {TemporalUncertaintyRelation::forward, 0.001, 0.002}};
+    assert(evaluate_temporal_masking_batch(input, config, result));
+    assert(result.status == TemporalMaskingBatchStatus::valid);
+    assert(std::isfinite(result.forward.maximum_accumulated_excess_power));
+
+    // Eight large finite contributions overflow only at aggregation. The
+    // batch must fail transactionally rather than expose a valid prefix.
+    input.pair_count = kMaximumTemporalMaskingPairs;
+    for (std::size_t i = 0; i < input.pair_count; ++i) {
+        input.pairs[i] = {1.0e307, 0.01,
+            {TemporalUncertaintyRelation::forward, 0.001, 0.002}};
+    }
+    assert(!evaluate_temporal_masking_batch(input, config, result));
+    assert(result.status == TemporalMaskingBatchStatus::numerical_failure);
+    assert(result.forward_count == 0u && result.backward_count == 0u);
+    assert(result.forward.minimum_accumulated_excess_power == 0.0);
+    assert(result.forward.maximum_accumulated_excess_power == 0.0);
+
+    // Malformed kernel parameters are rejected even if the input pair would
+    // otherwise be outside support.
+    config.forward_kernel.terms[0].time_constant_seconds = 0.0;
+    input.pair_count = 1u;
+    input.pairs[0] = {1.0, 0.01,
+        {TemporalUncertaintyRelation::forward, 0.21, 0.25}};
+    assert(!evaluate_temporal_masking_batch(input, config, result));
+    assert(result.status == TemporalMaskingBatchStatus::invalid_input);
+    assert(result.forward_count == 0u && result.backward_count == 0u);
     return 0;
 }

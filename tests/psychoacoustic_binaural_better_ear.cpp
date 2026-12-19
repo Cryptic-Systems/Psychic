@@ -126,7 +126,11 @@ bool estimate_binaural_better_ear(
         return false;
     }
 
-    if (output.right_snr_db > output.left_snr_db) {
+    // Treat sub-picodB differences as numerical ties so channel selection is
+    // deterministic when the underlying per-ear ratios are mathematically equal.
+    constexpr double kSelectionTieToleranceDb = 1.0e-12;
+    if (output.right_snr_db >
+        output.left_snr_db + kSelectionTieToleranceDb) {
         output.better_ear = BinauralBetterEarChannel::right;
         output.better_ear_snr_db = output.right_snr_db;
     } else {

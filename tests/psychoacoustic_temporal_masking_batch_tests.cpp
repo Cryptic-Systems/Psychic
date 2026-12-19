@@ -84,6 +84,79 @@ int main() {
     assert(result.backward_count == 0u && result.temporal_coverage_complete);
     assert(result.forward.status == ForwardMaskingAccumulationStatus::valid);
 
+    // End-to-end permutation invariance for both candidate accumulation orders.
+    // Inputs deliberately span different magnitudes and timing gaps; comparisons
+    // allow small floating-point summation differences, not arbitrary drift.
+    const auto close_enough = [](double a, double b) {
+        const double scale = 1.0 + (std::fabs(a) > std::fabs(b) ? std::fabs(a) : std::fabs(b));
+        return std::fabs(a - b) <= 1.0e-12 * scale;
+    };
+    TemporalMaskingBatchInput ordered{};
+    TemporalMaskingBatchInput reversed{};
+    ordered.pair_count = kMaximumTemporalMaskingPairs;
+    reversed.pair_count = kMaximumTemporalMaskingPairs;
+    for (std::size_t i = 0; i < ordered.pair_count; ++i) {
+        const double power = 0.25 + static_cast<double>((i + 1u) * (i + 2u));
+        const double gap_min = 0.001 * static_cast<double>(i + 1u);
+        const double gap_max = gap_min + 0.002;
+        ordered.pairs[i] = {power, 0.015,
+            {TemporalUncertaintyRelation::forward, gap_min, gap_max}};
+        reversed.pairs[i] = ordered.pairs[ordered.pair_count - 1u - i];
+    }
+
+    config.forward_accumulation.reference_power = 1.7;
+    config.forward_accumulation.exponent = 0.63;
+    config.forward_accumulation.order = ForwardMaskingAccumulationOrder::sum_then_compress;
+    TemporalMaskingBatchResult forward_sum_ordered{}, forward_sum_reversed{};
+    assert(evaluate_temporal_masking_batch(ordered, config, forward_sum_ordered));
+    assert(evaluate_temporal_masking_batch(reversed, config, forward_sum_reversed));
+    assert(forward_sum_ordered.forward_count == forward_sum_reversed.forward_count);
+    assert(close_enough(forward_sum_ordered.forward.minimum_accumulated_excess_power,
+                        forward_sum_reversed.forward.minimum_accumulated_excess_power));
+    assert(close_enough(forward_sum_ordered.forward.maximum_accumulated_excess_power,
+                        forward_sum_reversed.forward.maximum_accumulated_excess_power));
+
+    config.forward_accumulation.order = ForwardMaskingAccumulationOrder::compress_then_sum;
+    TemporalMaskingBatchResult forward_compress_ordered{}, forward_compress_reversed{};
+    assert(evaluate_temporal_masking_batch(ordered, config, forward_compress_ordered));
+    assert(evaluate_temporal_masking_batch(reversed, config, forward_compress_reversed));
+    assert(close_enough(forward_compress_ordered.forward.minimum_accumulated_excess_power,
+                        forward_compress_reversed.forward.minimum_accumulated_excess_power));
+    assert(close_enough(forward_compress_ordered.forward.maximum_accumulated_excess_power,
+                        forward_compress_reversed.forward.maximum_accumulated_excess_power));
+    assert(!close_enough(forward_sum_ordered.forward.maximum_accumulated_excess_power,
+                         forward_compress_ordered.forward.maximum_accumulated_excess_power));
+
+    for (std::size_t i = 0; i < ordered.pair_count; ++i) {
+        const double power = 0.5 + static_cast<double>((i + 1u) * (i + 1u));
+        const double gap_min = 0.0005 * static_cast<double>(i + 1u);
+        const double gap_max = gap_min + 0.001;
+        ordered.pairs[i] = {power, 0.012,
+            {TemporalUncertaintyRelation::backward, gap_min, gap_max}};
+        reversed.pairs[i] = ordered.pairs[ordered.pair_count - 1u - i];
+    }
+    config.backward_accumulation.reference_power = 1.3;
+    config.backward_accumulation.exponent = 0.71;
+    config.backward_accumulation.order = BackwardMaskingAccumulationOrder::sum_then_compress;
+    TemporalMaskingBatchResult backward_sum_ordered{}, backward_sum_reversed{};
+    assert(evaluate_temporal_masking_batch(ordered, config, backward_sum_ordered));
+    assert(evaluate_temporal_masking_batch(reversed, config, backward_sum_reversed));
+    assert(close_enough(backward_sum_ordered.backward.minimum_accumulated_excess_power,
+                        backward_sum_reversed.backward.minimum_accumulated_excess_power));
+    assert(close_enough(backward_sum_ordered.backward.maximum_accumulated_excess_power,
+                        backward_sum_reversed.backward.maximum_accumulated_excess_power));
+
+    config.backward_accumulation.order = BackwardMaskingAccumulationOrder::compress_then_sum;
+    TemporalMaskingBatchResult backward_compress_ordered{}, backward_compress_reversed{};
+    assert(evaluate_temporal_masking_batch(ordered, config, backward_compress_ordered));
+    assert(evaluate_temporal_masking_batch(reversed, config, backward_compress_reversed));
+    assert(close_enough(backward_compress_ordered.backward.minimum_accumulated_excess_power,
+                        backward_compress_reversed.backward.minimum_accumulated_excess_power));
+    assert(close_enough(backward_compress_ordered.backward.maximum_accumulated_excess_power,
+                        backward_compress_reversed.backward.maximum_accumulated_excess_power));
+    assert(!close_enough(backward_sum_ordered.backward.maximum_accumulated_excess_power,
+                         backward_compress_ordered.backward.maximum_accumulated_excess_power));
+
     // A late invalid pair must not leak a partially accumulated result.
     input.pair_count = 2u;
     input.pairs[0] = {1.0, 0.02, {TemporalUncertaintyRelation::forward, 0.002, 0.008}};

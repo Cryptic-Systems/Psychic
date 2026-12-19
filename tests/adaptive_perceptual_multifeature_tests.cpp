@@ -480,11 +480,13 @@ void pooled_improvement_cannot_hide_condition_regression() {
 }
 
 void reference_wins_and_rolls_back_feature_challenger() {
-    MultiFeatureEvaluator model;
+    ValidationReuseLedger ledger{};
+    MultiFeatureEvaluator model({}, 1u, 1u, &ledger);
     Trace result{};
     for (int i = 0; i < 8; ++i)
         result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
     assert(result.state == State::promoted);
+    assert(ledger.decisions == 1u);
     assert(model.accepted()[0] > 0.0);
     auto baseline_outcomes = constant({0.0, 0.0, 0.0});
     std::array<std::uint64_t, kWindow> baseline_ids{};
@@ -494,6 +496,9 @@ void reference_wins_and_rolls_back_feature_challenger() {
         EvaluationManifest::create(2u, 1u, SplitRole::validation, baseline_ids);
     for (int i = 0; i < 8 && result.state != State::rolled_back; ++i)
         result = model.observe(sample({0.0, 0.0, 0.0}), baseline_outcomes);
+    assert(result.features[0].drift);
+    assert(ledger.decisions == 2u);
+    assert(result.cause == Cause::reference_recovery);
     assert(result.state == State::rolled_back);
     assert(model.accepted() == Features{});
 }

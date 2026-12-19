@@ -45,13 +45,29 @@ int main() {
 
     // Antiphasic target with a diotic masker: the masker-derived transform
     // cancels masker while retaining target. This is a synthetic control only.
-    fill(tl, 0.2f); fill(tr, -0.2f);
-    fill(ml, 0.2f); fill(mr, 0.2f);
+    double target_mean = 0.0;
+    for (std::size_t i = 0; i < kN; ++i) {
+        const float sample = 0.2f * static_cast<float>(
+            std::sin(0.17 * static_cast<double>(i)) +
+            0.31 * std::sin(0.071 * static_cast<double>(i)));
+        tl[i] = ml[i] = mr[i] = sample;
+        tr[i] = -sample;
+        target_mean += sample;
+    }
+    target_mean /= static_cast<double>(kN);
+    double target_variance = 0.0;
+    for (std::size_t i = 0; i < kN; ++i) {
+        const double centered = static_cast<double>(tl[i]) - target_mean;
+        target_variance += centered * centered;
+    }
+    target_variance /= static_cast<double>(kN);
     assert(estimate_binaural_ec(input, cfg, out));
     assert(out.status == BinauralEcStatus::valid);
     assert(out.masker_residual_mean_square < 1.0e-10);
-    // Symmetric two-channel normalization yields (0.2 - -0.2)^2 / 2.
-    assert(std::fabs(out.target_residual_mean_square - 0.08) < 1.0e-6);
+    // Antiphasic target residual is twice its centered per-channel variance
+    // under the symmetric two-channel normalization.
+    assert(std::fabs(out.target_residual_mean_square -
+                     2.0 * target_variance) < 1.0e-6);
     assert(out.release_db > 0.0);
     assert(std::fabs(out.equalization_gain - 1.0) < 1.0e-6);
     assert(out.release_saturated);

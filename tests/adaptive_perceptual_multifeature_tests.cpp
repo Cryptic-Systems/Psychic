@@ -241,7 +241,10 @@ public:
                 trace.state = State::rejected; trace.cause = Cause::held_out_regression;
                 trace.abstain = true; return trace;
             }
-            if (reference_error + kValidationMargin < accepted_error ||
+            // Rollback requires a larger evidence margin than mere numerical
+            // superiority. The neutral band prevents small score fluctuations
+            // around a tie from repeatedly switching the accepted model.
+            if (reference_error + kRollbackImprovementMargin < accepted_error ||
                 has_group_regression(accepted_[f], reference_[f], held_out, f)) {
                 accepted_[f] = reference_[f];
                 any_rollback = true;
@@ -255,8 +258,11 @@ public:
             const double candidate = accepted_[f] +
                 std::clamp(mean, -kMaximumUpdate, kMaximumUpdate);
             const double candidate_error = mse(candidate, held_out, f);
+            // Promotion and rollback have distinct margins. These fixture
+            // values exercise hysteresis mechanics; they are not perceptual
+            // thresholds and require external calibration before deployment.
             if (!std::isfinite(candidate_error) ||
-                candidate_error + kValidationMargin >= reference_error ||
+                candidate_error + kPromotionImprovementMargin >= reference_error ||
                 has_group_regression(candidate, reference_[f], held_out, f)) {
                 any_rejection = true;
                 continue;
@@ -286,6 +292,8 @@ private:
     static constexpr double kResidualThreshold = 0.12;
     static constexpr double kMaximumUpdate = 0.25;
     static constexpr double kValidationMargin = 1.0e-12;
+    static constexpr double kPromotionImprovementMargin = 0.01;
+    static constexpr double kRollbackImprovementMargin = 0.02;
     static constexpr std::size_t kPersistenceCount = 6;
     // A model instance gets only two validation decisions before requiring
     // a fresh, externally managed evaluation lifecycle.
@@ -454,6 +462,29 @@ void reference_wins_and_rolls_back_feature_challenger() {
         result = model.observe(sample({0.0, 0.0, 0.0}), baseline_outcomes);
     assert(result.state == State::rolled_back);
     assert(model.accepted() == Features{});
+}
+
+void hysteresis_neutral_band_prevents_small_score_reversal() {
+    MultiFeatureEvaluator model;
+    Trace result{};
+    const auto shifted = constant({0.4, 0.0, 0.0});
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), shifted);
+    assert(result.state == State::promoted);
+    const double promoted_value = model.accepted()[0];
+    assert(promoted_value > 0.0);
+
+    // The reference is very slightly better on this independent split, but
+    // not by the rollback margin. The accepted challenger must remain active.
+    auto near_tie = constant({0.12, 0.0, 0.0});
+    std::array<std::uint64_t, kWindow> ids{};
+    for (std::size_t i = 0; i < kWindow; ++i)
+        ids[i] = 8000u + static_cast<std::uint64_t>(i);
+    near_tie.manifest = EvaluationManifest::create(2u, 1u, SplitRole::validation, ids);
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({promoted_value, 0.0, 0.0}), near_tie);
+    assert(result.state == State::observing);
+    assert(model.accepted()[0] == promoted_value);
 }
 
 void trace_exposes_evidence_quality_and_model_disagreement() {
@@ -730,6 +761,7 @@ int main() {
     held_out_regression_rejects_without_promotion();
     pooled_improvement_cannot_hide_condition_regression();
     reference_wins_and_rolls_back_feature_challenger();
+    hysteresis_neutral_band_prevents_small_score_reversal();
     trace_exposes_evidence_quality_and_model_disagreement();
     contradictory_directional_evidence_cannot_promote();
     evidence_quality_states_are_not_confidence_scores();

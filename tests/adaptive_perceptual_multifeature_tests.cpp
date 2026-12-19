@@ -508,16 +508,18 @@ void hysteresis_neutral_band_prevents_small_score_reversal() {
     const double promoted_value = model.accepted()[0];
     assert(promoted_value > 0.0);
 
-    // The reference is very slightly better on this independent split, but
-    // not by the rollback margin. The accepted challenger must remain active.
-    auto near_tie = constant({0.12, 0.0, 0.0});
+    // The reference is slightly better on this independent split, but by
+    // less than the rollback margin. The challenger must not be switched out.
+    // A return-direction observation supplies the evidence needed to exercise
+    // the rollback gate; the candidate still cannot clear promotion margin.
+    auto near_tie = constant({0.0, 0.0, 0.0});
     std::array<std::uint64_t, kWindow> ids{};
     for (std::size_t i = 0; i < kWindow; ++i)
         ids[i] = 8000u + static_cast<std::uint64_t>(i);
     near_tie.manifest = EvaluationManifest::create(2u, 1u, SplitRole::validation, ids);
     for (int i = 0; i < 8; ++i)
-        result = model.observe(sample({promoted_value, 0.0, 0.0}), near_tie);
-    assert(result.state == State::observing);
+        result = model.observe(sample({promoted_value - 0.12, 0.0, 0.0}), near_tie);
+    assert(result.state == State::rejected && result.abstain);
     assert(model.accepted()[0] == promoted_value);
 }
 

@@ -986,3 +986,20 @@ if(MSVC)
 else()
     target_compile_options(psychoacoustic_binaural_better_ear_tests PRIVATE -UNDEBUG)
 endif()
+
+
+# Research-only bounded equalization-cancellation candidate. Kept out of dsp_engine.
+add_executable(psychoacoustic_binaural_ec_tests
+    psychoacoustic_binaural_input.cpp
+    psychoacoustic_binaural_better_ear.cpp
+    psychoacoustic_binaural_ec.cpp
+    psychoacoustic_binaural_ec_tests.cpp)
+target_include_directories(psychoacoustic_binaural_ec_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_binaural_ec_tests PRIVATE /fp:precise /UNDEBUG)
+else()
+    target_compile_options(psychoacoustic_binaural_ec_tests PRIVATE -fno-fast-math -UNDEBUG)
+endif()
+add_test(NAME psychoacoustic_binaural_ec_tests
+    COMMAND psychoacoustic_binaural_ec_tests)

@@ -52,6 +52,48 @@ int main() {
     assert(estimate_interaural_coherence(in, cfg, coh));
     assert(std::fabs(coh.zero_lag_correlation + 1.0) < 1.0e-12);
 
+    // Common-mode gain must not change ILD.
+    make_noise(left, kN, 17u);
+    for (std::size_t i = 0; i < kN; ++i) right[i] = left[i] * 0.5f;
+    in.left_samples = left; in.right_samples = right;
+    BinauralIldResult reference_ild{};
+    BinauralIldResult scaled_ild{};
+    assert(estimate_binaural_ild(in, cfg, reference_ild));
+    for (std::size_t i = 0; i < kN; ++i) {
+        left[i] *= 0.01f;
+        right[i] *= 0.01f;
+    }
+    assert(estimate_binaural_ild(in, cfg, scaled_ild));
+    assert(std::fabs(scaled_ild.ild_db - reference_ild.ild_db) < 1.0e-4);
+
+    // DC offsets must not masquerade as interaural coherence.
+    make_noise(left, kN, 456u);
+    for (std::size_t i = 0; i < kN; ++i) {
+        left[i] += 2.0f;
+        right[i] = left[i] - 5.0f;
+    }
+    in.left_samples = left; in.right_samples = right;
+    assert(estimate_interaural_coherence(in, cfg, coh));
+    assert(std::fabs(coh.zero_lag_correlation - 1.0) < 1.0e-6);
+
+    // A periodic waveform has multiple comparable delay peaks: abstain.
+    constexpr double kPi = 3.14159265358979323846;
+    for (std::size_t i = 0; i < kN; ++i) {
+        left[i] = static_cast<float>(std::sin(
+            2.0 * kPi * static_cast<double>(i) / 8.0));
+        right[i] = i >= 2u ? left[i - 2u] : 0.0f;
+    }
+    in.left_samples = left; in.right_samples = right;
+    BinauralItdResult periodic_itd{};
+    assert(!estimate_binaural_itd(in, cfg, periodic_itd));
+    assert(periodic_itd.status == BinauralCueStatus::ambiguous_peak);
+
+    // Invalid estimator thresholds fail closed.
+    BinauralCueConfig invalid_cfg = cfg;
+    invalid_cfg.itd_ambiguity_ratio = 1.5;
+    assert(!estimate_binaural_itd(in, invalid_cfg, periodic_itd));
+    assert(periodic_itd.status == BinauralCueStatus::invalid_input);
+
     // Integer ITD oracle from seeded aperiodic data; positive means right late.
     make_noise(left, kN, 991u);
     for (std::size_t i = 0; i < kN; ++i)

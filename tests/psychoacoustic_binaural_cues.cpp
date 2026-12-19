@@ -34,6 +34,42 @@ double mean_square(const float* x, std::size_t n) noexcept {
     return sum / static_cast<double>(n);
 }
 
+double normalized_centered_correlation(const float* left,
+                                       const float* right,
+                                       std::size_t left_start,
+                                       std::size_t right_start,
+                                       std::size_t count) noexcept {
+    double mean_left = 0.0, mean_right = 0.0;
+    for (std::size_t i = 0; i < count; ++i) {
+        mean_left += left[left_start + i];
+        mean_right += right[right_start + i];
+    }
+    mean_left /= static_cast<double>(count);
+    mean_right /= static_cast<double>(count);
+    double cross = 0.0, left_energy = 0.0, right_energy = 0.0;
+    for (std::size_t i = 0; i < count; ++i) {
+        const double l = static_cast<double>(left[left_start + i]) - mean_left;
+        const double r = static_cast<double>(right[right_start + i]) - mean_right;
+        cross += l * r;
+        left_energy += l * l;
+        right_energy += r * r;
+    }
+    const double denominator = std::sqrt(left_energy * right_energy);
+    if (!(denominator > 0.0) || !std::isfinite(denominator)) return 0.0;
+    return std::max(-1.0, std::min(1.0, cross / denominator));
+}
+
+double itd_correlation_at(const BinauralPairedInput& input, int lag) noexcept {
+    const std::size_t left_start = lag < 0
+        ? static_cast<std::size_t>(-lag) : 0u;
+    const std::size_t right_start = lag > 0
+        ? static_cast<std::size_t>(lag) : 0u;
+    const std::size_t count = input.frame_count -
+        static_cast<std::size_t>(lag < 0 ? -lag : lag);
+    if (count < 4u) return 0.0;
+    return normalized_centered_correlation(input.left_samples,
+        input.right_samples, left_start, right_start, count);
+}
 } // namespace
 
 bool estimate_binaural_ild(const BinauralPairedInput& input,
@@ -56,8 +92,10 @@ bool estimate_binaural_ild(const BinauralPairedInput& input,
         output.status = BinauralCueStatus::low_energy;
         return false;
     }
-    output.ild_db = 10.0 * std::log10(
-        output.left_mean_square / output.right_mean_square);
+    // Difference of logarithms avoids overflow in the intermediate ratio.
+    output.ild_db = (10.0 / std::log(10.0)) *
+        (std::log(output.left_mean_square) -
+         std::log(output.right_mean_square));
     if (!std::isfinite(output.ild_db)) {
         output.status = BinauralCueStatus::numerical_failure;
         return false;
@@ -89,37 +127,24 @@ bool estimate_binaural_itd(const BinauralPairedInput& input,
     double best_abs = -1.0;
     double best_signed = 0.0;
     int best_lag = 0;
-    double second_abs = -1.0;
     for (int lag = -static_cast<int>(max_lag);
          lag <= static_cast<int>(max_lag); ++lag) {
-        const std::size_t start_left = lag < 0
-            ? static_cast<std::size_t>(-lag) : 0u;
-        const std::size_t start_right = lag > 0
-            ? static_cast<std::size_t>(lag) : 0u;
-        const std::size_t count = input.frame_count -
-            static_cast<std::size_t>(lag < 0 ? -lag : lag);
-        if (count < 4u) continue;
-        double cross = 0.0, left_energy = 0.0, right_energy = 0.0;
-        for (std::size_t i = 0; i < count; ++i) {
-            const double l = input.left_samples[start_left + i];
-            const double r = input.right_samples[start_right + i];
-            cross += l * r;
-            left_energy += l * l;
-            right_energy += r * r;
-        }
-        const double denom = std::sqrt(left_energy * right_energy);
-        if (!(denom > 0.0) || !std::isfinite(denom)) continue;
-        const double corr = std::max(-1.0, std::min(1.0, cross / denom));
+        const double corr = itd_correlation_at(input, lag);
         const double magnitude = std::fabs(corr);
         if (magnitude > best_abs) {
-            if (std::abs(lag - best_lag) > 1)
-                second_abs = best_abs;
             best_abs = magnitude;
             best_signed = corr;
             best_lag = lag;
-        } else if (std::abs(lag - best_lag) > 1 && magnitude > second_abs) {
-            second_abs = magnitude;
         }
+    }
+    // A second pass excludes the winning peak and its immediate neighbors.
+    // This catches periodic/multi-peaked ambiguity without allocating storage.
+    double second_abs = -1.0;
+    for (int lag = -static_cast<int>(max_lag);
+         lag <= static_cast<int>(max_lag); ++lag) {
+        if (std::abs(lag - best_lag) <= 1) continue;
+        second_abs = std::max(second_abs,
+                              std::fabs(itd_correlation_at(input, lag)));
     }
     if (best_abs < config.minimum_itd_peak_correlation) {
         output.status = BinauralCueStatus::low_energy;
@@ -150,26 +175,15 @@ bool estimate_interaural_coherence(const BinauralPairedInput& input,
         output.status = BinauralCueStatus::invalid_input;
         return false;
     }
-    double cross = 0.0, left_energy = 0.0, right_energy = 0.0;
-    for (std::size_t i = 0; i < input.frame_count; ++i) {
-        const double l = input.left_samples[i];
-        const double r = input.right_samples[i];
-        cross += l * r;
-        left_energy += l * l;
-        right_energy += r * r;
-    }
-    const double minimum_energy = config.minimum_mean_square *
-                                  static_cast<double>(input.frame_count);
-    if (left_energy <= minimum_energy || right_energy <= minimum_energy) {
+    const double left_power = mean_square(input.left_samples, input.frame_count);
+    const double right_power = mean_square(input.right_samples, input.frame_count);
+    if (left_power <= config.minimum_mean_square ||
+        right_power <= config.minimum_mean_square) {
         output.status = BinauralCueStatus::low_energy;
         return false;
     }
-    const double denom = std::sqrt(left_energy * right_energy);
-    if (!(denom > 0.0) || !std::isfinite(denom)) {
-        output.status = BinauralCueStatus::numerical_failure;
-        return false;
-    }
-    output.zero_lag_correlation = std::max(-1.0, std::min(1.0, cross / denom));
+    output.zero_lag_correlation = normalized_centered_correlation(
+        input.left_samples, input.right_samples, 0u, 0u, input.frame_count);
     output.status = BinauralCueStatus::valid;
     return true;
 }

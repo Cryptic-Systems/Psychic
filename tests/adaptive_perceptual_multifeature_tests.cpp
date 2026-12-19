@@ -330,12 +330,14 @@ void trace_exposes_evidence_quality_and_model_disagreement() {
     assert(result.features[0].support_fraction == 1.0);
     // Disagreement is measured against the reference on the next evaluation
     // window, after the first candidate has been promoted.
-    for (int i = 0; i < 8; ++i)
-        result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
+    // Inspect the first complete evaluation after promotion. Later windows
+    // are expected to settle to observing once the challenger matches outcomes.
+    result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
     assert(result.features[0].disagreement);
     assert(result.model_disagreement);
     // Disagreement is diagnostic metadata; it must not erase the reason
     // the evaluator promoted this window.
+    assert(result.state == State::promoted);
     assert(result.cause == Cause::persistent_feature_shift);
 }
 

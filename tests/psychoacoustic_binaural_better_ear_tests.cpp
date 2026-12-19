@@ -128,7 +128,8 @@ int main() {
                                     std::log(static_cast<double>(masker_right)));
                     assert(std::fabs(result.left_snr_db - expected_left) < 2.0e-5);
                     assert(std::fabs(result.right_snr_db - expected_right) < 2.0e-5);
-                    const bool right_is_better = expected_right > expected_left;
+                    const bool right_is_better =
+                        expected_right > expected_left + 1.0e-12;
                     assert(result.better_ear ==
                         (right_is_better ? BinauralBetterEarChannel::right
                                          : BinauralBetterEarChannel::left));

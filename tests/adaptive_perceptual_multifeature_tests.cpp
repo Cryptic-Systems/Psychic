@@ -62,7 +62,7 @@ public:
         if (!observation.valid || !std::isfinite(observation.input_quality) ||
             observation.input_quality < 0.0 || observation.input_quality > 1.0) {
             trace.state = State::invalid; trace.cause = Cause::low_input_quality;
-            trace.abstain = true; count_ = 0; return trace;
+            trace.abstain = true; count_ = 0; next_ = 0; return trace;
         }
         if (observation.input_quality < kMinimumQuality) {
             trace.state = State::invalid; trace.cause = Cause::low_input_quality;

@@ -905,6 +905,7 @@ int main() {
     evaluation_manifest_rejects_wrong_role_and_missing_identity();
     validation_reuse_budget_survives_evaluator_recreation();
     oscillating_environment_rolls_back_then_fails_closed();
+    stationary_batches_do_not_consume_validation_budget();
     long_run_exhausted_validation_budget_fails_closed_without_model_churn();
     validation_reuse_ledger_accepts_distinct_immutable_splits_within_global_budget();
     validation_reuse_ledger_rejects_sample_overlap_under_new_split_id();

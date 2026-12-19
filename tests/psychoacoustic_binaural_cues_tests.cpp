@@ -8,6 +8,33 @@ using namespace dsp::psychoacoustic::research;
 
 namespace {
 constexpr std::size_t kN = 512u;
+float sinc(double x) {
+    if (std::fabs(x) < 1.0e-12) return 1.0f;
+    constexpr double pi = 3.14159265358979323846;
+    return static_cast<float>(std::sin(pi * x) / (pi * x));
+}
+void apply_fractional_delay(const float* source, float* destination,
+                            std::size_t n, double delay) {
+    for (std::size_t i = 0; i < n; ++i) {
+        const double position = static_cast<double>(i) - delay;
+        const long center = static_cast<long>(std::floor(position));
+        double sum = 0.0, weights = 0.0;
+        for (long tap = -11; tap <= 12; ++tap) {
+            const long index = center + tap;
+            if (index < 0 || index >= static_cast<long>(n)) continue;
+            const double d = position - static_cast<double>(index);
+            const double wpos = static_cast<double>(tap) / 12.0;
+            const double window = 0.5 + 0.5 * std::cos(
+                3.14159265358979323846 * wpos);
+            const double weight = static_cast<double>(sinc(d)) * window;
+            sum += source[static_cast<std::size_t>(index)] * weight;
+            weights += weight;
+        }
+        destination[i] = std::fabs(weights) > 1.0e-12
+            ? static_cast<float>(sum / weights) : 0.0f;
+    }
+}
+
 void make_noise(float* out, std::size_t n, unsigned seed) {
     unsigned state = seed;
     for (std::size_t i = 0; i < n; ++i) {
@@ -190,6 +217,33 @@ int main() {
                      0.5e-6) < 1.0e-15);
     in.left_start_time_seconds = 0.0;
     in.right_start_time_seconds = 0.0;
+
+    // Fractional-delay fixtures on both sides of zero.
+    cfg.maximum_itd_lag_samples = 24u;
+    const double fractional_delays[] = {-3.35, -0.40, 0.40, 3.35};
+    for (const double delay : fractional_delays) {
+        make_noise(left, kN, 8123u);
+        apply_fractional_delay(left, right, kN, delay);
+        in.left_samples = left; in.right_samples = right;
+        BinauralItdResult fractional{};
+        assert(estimate_binaural_itd(in, cfg, fractional));
+        assert(fractional.fractional_refinement_valid);
+        assert(std::fabs(fractional.fractional_lag_samples - delay) < 0.20);
+    }
+
+    // Fractional estimate reverses sign when the ears are swapped.
+    make_noise(left, kN, 8123u);
+    apply_fractional_delay(left, right, kN, 2.40);
+    in.left_samples = left; in.right_samples = right;
+    BinauralItdResult fractional_forward{};
+    assert(estimate_binaural_itd(in, cfg, fractional_forward));
+    for (std::size_t i = 0; i < kN; ++i) swapped[i] = left[i];
+    in.left_samples = right; in.right_samples = swapped;
+    BinauralItdResult fractional_reverse{};
+    assert(estimate_binaural_itd(in, cfg, fractional_reverse));
+    assert(fractional_reverse.fractional_refinement_valid);
+    assert(std::fabs(fractional_reverse.fractional_lag_samples +
+                     fractional_forward.fractional_lag_samples) < 0.10);
 
     // Degenerate windows fail closed.
     for (std::size_t i = 0; i < kN; ++i) left[i] = right[i] = 0.0f;

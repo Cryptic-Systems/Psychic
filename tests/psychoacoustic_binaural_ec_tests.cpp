@@ -24,6 +24,10 @@ BinauralMaskingInput make_input(
     x.masker.left_sample_rate_hz = x.masker.right_sample_rate_hz = 48000.0;
     return x;
 }
+double canonical_gain(const BinauralEcResult& result) {
+    return result.reference == BinauralEcReference::left
+        ? result.equalization_gain : 1.0 / result.equalization_gain;
+}
 }
 
 int main() {
@@ -195,9 +199,12 @@ int main() {
         assert(estimate_binaural_ec(biased, cfg, out));
         assert(out.equalization_delay_samples ==
                clean_out.equalization_delay_samples);
-        assert(out.reference == clean_out.reference);
-        assert(std::fabs(out.equalization_gain -
-                         clean_out.equalization_gain) < 1.0e-5);
+        // The symmetric EC objective has equivalent left/right parameter
+        // representations. Float rounding after adding DC can change which
+        // equivalent representation wins a near-tie, so compare canonical
+        // physical gain rather than requiring the internal reference label.
+        assert(std::fabs(canonical_gain(out) -
+                         canonical_gain(clean_out)) < 1.0e-5);
         assert(std::fabs(out.masker_residual_mean_square -
                          clean_out.masker_residual_mean_square) < 1.0e-6);
         assert(std::fabs(out.target_residual_mean_square -

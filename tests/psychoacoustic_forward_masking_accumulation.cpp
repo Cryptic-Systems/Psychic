@@ -22,9 +22,10 @@ bool accumulate_forward_maskers(const ForwardMaskingAccumulationInput& input,
  for(std::size_t i=0;i<input.contribution_count;++i){
   const double value=input.contributions[i];
   if(!std::isfinite(value)||value<0.0){output.status=ForwardMaskingAccumulationStatus::invalid_input;return false;}
-  linear_sum+=value;
-  if(!std::isfinite(linear_sum)){output.status=ForwardMaskingAccumulationStatus::numerical_failure;return false;}
-  if(config.order==ForwardMaskingAccumulationOrder::compress_then_sum){
+  if(config.order==ForwardMaskingAccumulationOrder::sum_then_compress){
+   linear_sum+=value;
+   if(!std::isfinite(linear_sum)){output.status=ForwardMaskingAccumulationStatus::numerical_failure;return false;}
+  } else {
    double compressed=0.0;
    if(!compress_power(value,config.reference_power,config.exponent,compressed)){
     output.status=ForwardMaskingAccumulationStatus::numerical_failure;return false;}
@@ -65,13 +66,14 @@ bool accumulate_forward_masker_bounds(
             output.status = ForwardMaskingAccumulationStatus::invalid_input;
             return false;
         }
-        minimum_sum += interval.minimum_excess_power;
-        maximum_sum += interval.maximum_excess_power;
-        if (!std::isfinite(minimum_sum) || !std::isfinite(maximum_sum)) {
-            output.status = ForwardMaskingAccumulationStatus::numerical_failure;
-            return false;
-        }
-        if (config.order == ForwardMaskingAccumulationOrder::compress_then_sum) {
+        if (config.order == ForwardMaskingAccumulationOrder::sum_then_compress) {
+            minimum_sum += interval.minimum_excess_power;
+            maximum_sum += interval.maximum_excess_power;
+            if (!std::isfinite(minimum_sum) || !std::isfinite(maximum_sum)) {
+                output.status = ForwardMaskingAccumulationStatus::numerical_failure;
+                return false;
+            }
+        } else {
             double compressed_minimum = 0.0, compressed_maximum = 0.0;
             if (!compress_power(interval.minimum_excess_power, config.reference_power,
                                 config.exponent, compressed_minimum) ||

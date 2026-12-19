@@ -106,13 +106,14 @@ bool accumulate_backward_masker_bounds(
             output.status = BackwardMaskingAccumulationStatus::invalid_input;
             return false;
         }
-        minimum_sum += interval.minimum_excess_power;
-        maximum_sum += interval.maximum_excess_power;
-        if (!std::isfinite(minimum_sum) || !std::isfinite(maximum_sum)) {
-            output.status = BackwardMaskingAccumulationStatus::numerical_failure;
-            return false;
-        }
-        if (config.order == BackwardMaskingAccumulationOrder::compress_then_sum) {
+        if (config.order == BackwardMaskingAccumulationOrder::sum_then_compress) {
+            minimum_sum += interval.minimum_excess_power;
+            maximum_sum += interval.maximum_excess_power;
+            if (!std::isfinite(minimum_sum) || !std::isfinite(maximum_sum)) {
+                output.status = BackwardMaskingAccumulationStatus::numerical_failure;
+                return false;
+            }
+        } else {
             double compressed_minimum = 0.0, compressed_maximum = 0.0;
             if (!compress_power(interval.minimum_excess_power, config.reference_power,
                                 config.exponent, compressed_minimum) ||

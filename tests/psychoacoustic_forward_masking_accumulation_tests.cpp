@@ -53,6 +53,10 @@ int main(){
  cfg.order=ForwardMaskingAccumulationOrder::sum_then_compress;cfg.exponent=0.5;
  assert(!accumulate_forward_maskers(huge,cfg,out));
  assert(out.status==ForwardMaskingAccumulationStatus::numerical_failure);
+ cfg.order=ForwardMaskingAccumulationOrder::compress_then_sum;
+ assert(accumulate_forward_maskers(huge,cfg,out));
+ assert(out.status==ForwardMaskingAccumulationStatus::valid);
+ assert(std::isfinite(out.accumulated_excess_power) && out.accumulated_excess_power>0.0);
 
  // Propagate timing-derived intervals through both nonlinear accumulation orders.
  ForwardMaskingAccumulationBoundsInput bounded{};
@@ -112,5 +116,10 @@ int main(){
  cfg.order=ForwardMaskingAccumulationOrder::sum_then_compress;
  assert(!accumulate_forward_masker_bounds(huge_bounds,cfg,bounded_out));
  assert(bounded_out.status==ForwardMaskingAccumulationStatus::numerical_failure);
+ cfg.order=ForwardMaskingAccumulationOrder::compress_then_sum;
+ assert(accumulate_forward_masker_bounds(huge_bounds,cfg,bounded_out));
+ assert(bounded_out.status==ForwardMaskingAccumulationStatus::valid);
+ assert(std::isfinite(bounded_out.maximum_accumulated_excess_power));
+ assert(bounded_out.maximum_accumulated_excess_power>0.0);
  return 0;
 }

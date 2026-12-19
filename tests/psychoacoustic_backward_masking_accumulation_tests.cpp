@@ -138,6 +138,11 @@ int main() {
     config.exponent = 0.5;
     assert(!accumulate_backward_maskers(huge, config, result));
     assert(result.status == BackwardMaskingAccumulationStatus::numerical_failure);
+    config.order = BackwardMaskingAccumulationOrder::compress_then_sum;
+    assert(accumulate_backward_maskers(huge, config, result));
+    assert(result.status == BackwardMaskingAccumulationStatus::valid);
+    assert(std::isfinite(result.accumulated_excess_power));
+    assert(result.accumulated_excess_power > 0.0);
 
 
     BackwardMaskingAccumulationBoundsInput bounded{};
@@ -206,6 +211,11 @@ int main() {
     config.order = BackwardMaskingAccumulationOrder::sum_then_compress;
     assert(!accumulate_backward_masker_bounds(huge_bounds,config,bounded_result));
     assert(bounded_result.status == BackwardMaskingAccumulationStatus::numerical_failure);
+    config.order = BackwardMaskingAccumulationOrder::compress_then_sum;
+    assert(accumulate_backward_masker_bounds(huge_bounds,config,bounded_result));
+    assert(bounded_result.status == BackwardMaskingAccumulationStatus::valid);
+    assert(std::isfinite(bounded_result.maximum_accumulated_excess_power));
+    assert(bounded_result.maximum_accumulated_excess_power > 0.0);
 
     return 0;
 }

@@ -118,16 +118,16 @@ public:
         for (std::size_t i = 0; i < kWindow; ++i) {
             if (held_out.manifest.sample_ids()[i] == 0) invalid_provenance = true;
             for (std::size_t j = i + 1u; j < kWindow; ++j)
-                if (held_out.sample_ids[i] == held_out.sample_ids[j])
+                if (held_out.manifest.sample_ids()[i] == held_out.manifest.sample_ids()[j])
                     invalid_provenance = true;
-            if (held_out.sample_ids[i] == observation.sample_id)
+            if (held_out.manifest.sample_ids()[i] == observation.sample_id)
                 invalid_provenance = true;
             if (i < count_ && window_sample_ids_[i] == observation.sample_id)
                 invalid_provenance = true;
         }
         for (std::size_t i = 0; i < count_; ++i)
             for (std::size_t j = 0; j < kWindow; ++j)
-                if (window_sample_ids_[i] == held_out.sample_ids[j])
+                if (window_sample_ids_[i] == held_out.manifest.sample_ids()[j])
                     invalid_provenance = true;
         if (invalid_provenance) {
             trace.state = State::invalid; trace.cause = Cause::evaluation_provenance;

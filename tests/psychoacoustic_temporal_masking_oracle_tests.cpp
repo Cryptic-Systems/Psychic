@@ -1,6 +1,7 @@
 #include "psychoacoustic_temporal_masking_batch.h"
 #include <cassert>
 #include <cmath>
+#include <limits>
 using namespace dsp::psychoacoustic::research;
 namespace {
 bool near(double a,double b){const double s=1.0+(std::fabs(a)>std::fabs(b)?std::fabs(a):std::fabs(b));return std::fabs(a-b)<=2.0e-12*s;}
@@ -88,5 +89,78 @@ int main(){
   backward_case(c.backward_kernel.maximum_lead_seconds-0.002,
                 c.backward_kernel.maximum_lead_seconds+0.003,c);
  }
+
+ // Dense monotonicity sweeps across masker power and duration. These assert
+ // properties of the candidate equations only, not perceptual calibration.
+ const double powers[] = {0.0, 0.01, 0.5, 3.0, 40.0};
+ const double durations[] = {0.0, 0.001, 0.04, 0.5};
+ for (double power : powers) {
+  for (double duration : durations) {
+   double previous_forward = std::numeric_limits<double>::infinity();
+   for (unsigned sample = 0; sample <= 256; ++sample) {
+    const double gap = c.forward_kernel.maximum_gap_seconds *
+        (static_cast<double>(sample) / 256.0);
+    ForwardMaskingEstimate estimate{};
+    assert(estimate_forward_masking(
+        ForwardMaskingInput{power, gap, duration},
+        c.forward_kernel, estimate));
+    assert(estimate.status == ForwardMaskingStatus::valid);
+    assert(std::isfinite(estimate.excess_masking_power));
+    assert(estimate.excess_masking_power <= previous_forward +
+        2.0e-12 * (1.0 + previous_forward));
+    previous_forward = estimate.excess_masking_power;
+   }
+   double previous_backward = std::numeric_limits<double>::infinity();
+   for (unsigned sample = 0; sample <= 256; ++sample) {
+    const double gap = c.backward_kernel.maximum_lead_seconds *
+        (static_cast<double>(sample) / 256.0);
+    BackwardMaskingEstimate estimate{};
+    assert(estimate_backward_masking(
+        BackwardMaskingInput{power, gap}, c.backward_kernel, estimate));
+    assert(estimate.status == BackwardMaskingStatus::valid);
+    assert(std::isfinite(estimate.excess_masking_power));
+    assert(estimate.excess_masking_power <= previous_backward +
+        2.0e-12 * (1.0 + previous_backward));
+    previous_backward = estimate.excess_masking_power;
+   }
+  }
+ }
+
+ // The finite-support convention is inclusive at the boundary: exactly
+ // support is still evaluated; the next representable larger gap is outside.
+ const double f_support = c.forward_kernel.maximum_gap_seconds;
+ const double f_below = std::nextafter(f_support, 0.0);
+ const double f_above = std::nextafter(
+     f_support, std::numeric_limits<double>::infinity());
+ ForwardMaskingEstimate f_at{}, f_after{};
+ assert(estimate_forward_masking(
+     ForwardMaskingInput{2.0, f_support, 0.03}, c.forward_kernel, f_at));
+ assert(f_at.status == ForwardMaskingStatus::valid);
+ assert(estimate_forward_masking(
+     ForwardMaskingInput{2.0, f_above, 0.03}, c.forward_kernel, f_after));
+ assert(f_after.status == ForwardMaskingStatus::outside_support);
+ forward_case(f_support, f_support, c);
+ forward_case(f_below, f_support, c);
+ forward_case(f_support, f_above, c);
+ forward_case(f_above, std::nextafter(
+     f_above, std::numeric_limits<double>::infinity()), c);
+
+ const double b_support = c.backward_kernel.maximum_lead_seconds;
+ const double b_below = std::nextafter(b_support, 0.0);
+ const double b_above = std::nextafter(
+     b_support, std::numeric_limits<double>::infinity());
+ BackwardMaskingEstimate b_at{}, b_after{};
+ assert(estimate_backward_masking(
+     BackwardMaskingInput{2.0, b_support}, c.backward_kernel, b_at));
+ assert(b_at.status == BackwardMaskingStatus::valid);
+ assert(estimate_backward_masking(
+     BackwardMaskingInput{2.0, b_above}, c.backward_kernel, b_after));
+ assert(b_after.status == BackwardMaskingStatus::outside_support);
+ backward_case(b_support, b_support, c);
+ backward_case(b_below, b_support, c);
+ backward_case(b_support, b_above, c);
+ backward_case(b_above, std::nextafter(
+     b_above, std::numeric_limits<double>::infinity()), c);
+
  return 0;
 }

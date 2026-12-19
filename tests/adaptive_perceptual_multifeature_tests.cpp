@@ -139,6 +139,14 @@ public:
         next_ = (next_ + 1u) % kWindow;
         if (count_ < kWindow) ++count_;
         if (count_ != kWindow) return trace;
+        // Evaluate only non-overlapping evidence batches. Re-scoring a sliding
+        // window on every observation would repeatedly query the same holdout.
+        if (next_ != 0u) return trace;
+        if (validation_evaluations_ >= kMaximumValidationEvaluations) {
+            trace.state = State::invalid; trace.cause = Cause::evaluation_provenance;
+            trace.abstain = true; count_ = 0; next_ = 0; return trace;
+        }
+        ++validation_evaluations_;
 
         bool any_drift = false;
         bool any_rollback = false;
@@ -226,6 +234,9 @@ private:
     static constexpr double kMaximumUpdate = 0.25;
     static constexpr double kValidationMargin = 1.0e-12;
     static constexpr std::size_t kPersistenceCount = 6;
+    // A model instance gets only two validation decisions before requiring
+    // a fresh, externally managed evaluation lifecycle.
+    static constexpr std::size_t kMaximumValidationEvaluations = 2;
 
     static double mse(double prediction, const HeldOut& outcomes,
                       std::size_t feature) noexcept {
@@ -272,6 +283,7 @@ private:
     std::array<std::uint64_t, kWindow> window_sample_ids_{};
     std::size_t count_ = 0;
     std::size_t next_ = 0;
+    std::size_t validation_evaluations_ = 0;
 };
 
 HeldOut constant(Features value) {
@@ -397,7 +409,8 @@ void trace_exposes_evidence_quality_and_model_disagreement() {
     // window, after the first candidate has been promoted.
     // Inspect the first complete evaluation after promotion. Later windows
     // are expected to settle to observing once the challenger matches outcomes.
-    result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
     assert(result.features[0].disagreement);
     assert(result.model_disagreement);
     // Disagreement is diagnostic metadata; it must not erase the reason
@@ -464,6 +477,26 @@ void evaluation_manifest_rejects_wrong_role_and_missing_identity() {
     assert(missing_model.accepted() == Features{});
 }
 
+void validation_reuse_budget_is_bounded_per_evaluator() {
+    MultiFeatureEvaluator model;
+    const auto held_out = constant({0.4, 0.0, 0.0});
+    Trace result{};
+    // First and second disjoint batches may consult validation.
+    for (int i = 0; i < 16; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), held_out);
+    assert(result.state == State::promoted);
+    assert(std::fabs(model.accepted()[0] - 0.4) < 1e-12);
+
+    // A third batch is refused rather than repeatedly tuning against the same
+    // validation evidence. The accepted challenger is preserved.
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), held_out);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance);
+    assert(result.abstain);
+    assert(std::fabs(model.accepted()[0] - 0.4) < 1e-12);
+}
+
 void evidence_quality_states_are_not_confidence_scores() {
     MultiFeatureEvaluator model;
     Trace result{};
@@ -518,5 +551,6 @@ int main() {
     evidence_quality_states_are_not_confidence_scores();
     held_out_provenance_must_be_disjoint_and_unique();
     evaluation_manifest_rejects_wrong_role_and_missing_identity();
+    validation_reuse_budget_is_bounded_per_evaluator();
     return 0;
 }

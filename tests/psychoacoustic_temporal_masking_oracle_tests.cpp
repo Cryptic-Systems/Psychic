@@ -88,6 +88,29 @@ int main(){
   backward_case(0.004+0.001*q,0.012+0.001*q,c);
   backward_case(c.backward_kernel.maximum_lead_seconds-0.002,
                 c.backward_kernel.maximum_lead_seconds+0.003,c);
+
+  // Exhaustive ordered timing-envelope grid, including degenerate intervals,
+  // exact support endpoints, and intervals crossing/beyond finite support.
+  // Each helper compares batch bounds with independent scalar equations and
+  // samples 33 interior points to verify enclosure.
+  for (unsigned lo_index = 0; lo_index <= 12; ++lo_index) {
+   const double lo = c.forward_kernel.maximum_gap_seconds *
+       (static_cast<double>(lo_index) / 10.0);
+   for (unsigned hi_index = lo_index; hi_index <= 12; ++hi_index) {
+    const double hi = c.forward_kernel.maximum_gap_seconds *
+        (static_cast<double>(hi_index) / 10.0);
+    forward_case(lo, hi, c);
+   }
+  }
+  for (unsigned lo_index = 0; lo_index <= 12; ++lo_index) {
+   const double lo = c.backward_kernel.maximum_lead_seconds *
+       (static_cast<double>(lo_index) / 10.0);
+   for (unsigned hi_index = lo_index; hi_index <= 12; ++hi_index) {
+    const double hi = c.backward_kernel.maximum_lead_seconds *
+        (static_cast<double>(hi_index) / 10.0);
+    backward_case(lo, hi, c);
+   }
+  }
  }
 
  // Dense monotonicity sweeps across masker power and duration. These assert

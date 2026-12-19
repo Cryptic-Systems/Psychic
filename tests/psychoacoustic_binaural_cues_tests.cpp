@@ -247,6 +247,23 @@ int main() {
         assert(std::fabs(fractional.fractional_lag_samples - delay) < 0.20);
     }
 
+    // Repeat the fractional-delay oracle across independent deterministic
+    // noise seeds. This checks that the interpolation tolerance is not tied
+    // to one favorable realization or one side of the integer peak.
+    const unsigned fractional_seeds[] = {991u, 31337u, 0x5a17u};
+    for (const unsigned seed : fractional_seeds) {
+        for (const double delay : fractional_delays) {
+            make_bandlimited_noise(left, kN, seed);
+            apply_fractional_delay(left, right, kN, delay);
+            in.left_samples = left;
+            in.right_samples = right;
+            BinauralItdResult swept{};
+            assert(estimate_binaural_itd(in, cfg, swept));
+            assert(swept.fractional_refinement_valid);
+            assert(std::fabs(swept.fractional_lag_samples - delay) < 0.20);
+        }
+    }
+
     // Fractional estimate reverses sign when the ears are swapped.
     make_bandlimited_noise(left, kN, 8123u);
     apply_fractional_delay(left, right, kN, 2.40);

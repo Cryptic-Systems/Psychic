@@ -15,14 +15,10 @@ constexpr double kNoveltyThreshold = 0.65;
 constexpr double kHardSupportLimit = 1.0;
 using Features = std::array<double, kFeatures>;
 
-enum class State {
-    collecting, stable, surprise, drift, novelty, sensor_fault, invalid, unsupported
-};
-enum class Cause {
-    none, isolated_deviation, persistent_supported_shift, persistent_out_of_reference,
-    explicit_sensor_health_failure, route_or_calibration_change,
-    invalid_observation, outside_hard_support
-};
+enum class State { collecting, stable, surprise, drift, novelty, sensor_fault, invalid, unsupported };
+enum class Cause { none, isolated_deviation, persistent_supported_shift, persistent_out_of_reference,
+                   explicit_sensor_health_failure, route_or_calibration_change,
+                   invalid_observation, outside_hard_support };
 
 struct SensorHealth {
     bool healthy = true;
@@ -30,7 +26,6 @@ struct SensorHealth {
     bool dropout = false;
     bool clock_discontinuity = false;
 };
-
 struct Observation {
     Features values{};
     std::uint32_t route_epoch = 1;
@@ -38,13 +33,13 @@ struct Observation {
     SensorHealth sensor{};
     bool valid = true;
 };
-
 struct FeatureEvidence {
     double mean_residual = 0.0;
+    double support_fraction = 0.0; // Evidence coverage, not a calibrated probability.
     std::size_t changed_count = 0;
+    std::size_t directional_count = 0;
     bool persistent = false;
 };
-
 struct Trace {
     State state = State::collecting;
     Cause cause = Cause::none;
@@ -54,8 +49,7 @@ struct Trace {
 
 class ChangeDiagnostics {
 public:
-    explicit ChangeDiagnostics(Features reference = {},
-                               std::uint32_t route = 1,
+    explicit ChangeDiagnostics(Features reference = {}, std::uint32_t route = 1,
                                std::uint32_t calibration = 1) noexcept
         : reference_(reference), route_(route), calibration_(calibration) {}
 
@@ -69,8 +63,7 @@ public:
             trace.abstain = true;
             return trace;
         }
-        if (observation.route_epoch != route_ ||
-            observation.calibration_epoch != calibration_) {
+        if (observation.route_epoch != route_ || observation.calibration_epoch != calibration_) {
             reset_window();
             trace.state = State::sensor_fault;
             trace.cause = Cause::route_or_calibration_change;
@@ -115,11 +108,21 @@ public:
             for (const auto& sample : window_) {
                 const double residual = sample[feature] - reference_[feature];
                 sum += residual;
-                if (std::fabs(residual) >= kChangeThreshold)
+                if (std::fabs(residual) >= kChangeThreshold) {
                     ++evidence.changed_count;
+                    if (residual > 0.0) ++evidence.directional_count;
+                }
             }
             evidence.mean_residual = sum / static_cast<double>(kWindow);
-            evidence.persistent = evidence.changed_count >= kPersistentCount;
+            evidence.support_fraction =
+                static_cast<double>(evidence.changed_count) / static_cast<double>(kWindow);
+            const std::size_t opposite_count =
+                evidence.changed_count - evidence.directional_count;
+            const std::size_t dominant_direction =
+                evidence.mean_residual >= 0.0 ? evidence.directional_count : opposite_count;
+            // Persistence requires both repeated deviations and a consistent direction.
+            evidence.persistent = evidence.changed_count >= kPersistentCount &&
+                                  dominant_direction >= kPersistentCount;
             if (evidence.persistent &&
                 std::fabs(evidence.mean_residual) >= kNoveltyThreshold) {
                 any_novelty = true;
@@ -148,12 +151,7 @@ public:
     }
 
 private:
-    void reset_window() noexcept {
-        count_ = 0;
-        next_ = 0;
-        window_ = {};
-    }
-
+    void reset_window() noexcept { count_ = 0; next_ = 0; window_ = {}; }
     const Features reference_;
     const std::uint32_t route_;
     const std::uint32_t calibration_;
@@ -167,80 +165,68 @@ Observation sample(Features values) {
     observation.values = values;
     return observation;
 }
-
 void stable_reference_is_not_a_change() {
     ChangeDiagnostics detector;
     Trace trace{};
-    for (std::size_t i = 0; i < kWindow; ++i)
-        trace = detector.observe(sample({0.0, 0.0, 0.0}));
-    assert(trace.state == State::stable);
-    assert(trace.cause == Cause::none);
-    assert(!trace.abstain);
+    for (std::size_t i = 0; i < kWindow; ++i) trace = detector.observe(sample({0.0, 0.0, 0.0}));
+    assert(trace.state == State::stable && trace.cause == Cause::none && !trace.abstain);
 }
-
 void isolated_outlier_is_surprise_not_drift() {
     ChangeDiagnostics detector;
-    Trace trace{};
-    trace = detector.observe(sample({0.5, 0.0, 0.0}));
-    for (std::size_t i = 1; i < kWindow; ++i)
-        trace = detector.observe(sample({0.0, 0.0, 0.0}));
-    assert(trace.state == State::surprise);
-    assert(trace.cause == Cause::isolated_deviation);
-    assert(trace.features[0].changed_count == 1);
-    assert(!trace.features[0].persistent);
+    Trace trace = detector.observe(sample({0.5, 0.0, 0.0}));
+    for (std::size_t i = 1; i < kWindow; ++i) trace = detector.observe(sample({0.0, 0.0, 0.0}));
+    assert(trace.state == State::surprise && trace.cause == Cause::isolated_deviation);
+    assert(trace.features[0].changed_count == 1 && !trace.features[0].persistent);
+    assert(std::fabs(trace.features[0].support_fraction - 0.125) < 1e-12);
 }
-
 void sustained_supported_shift_is_drift() {
     ChangeDiagnostics detector;
     Trace trace{};
-    for (std::size_t i = 0; i < kWindow; ++i)
-        trace = detector.observe(sample({0.3, 0.0, 0.0}));
-    assert(trace.state == State::drift);
-    assert(trace.cause == Cause::persistent_supported_shift);
-    assert(trace.features[0].persistent);
-    assert(!trace.abstain);
+    for (std::size_t i = 0; i < kWindow; ++i) trace = detector.observe(sample({0.3, 0.0, 0.0}));
+    assert(trace.state == State::drift && trace.cause == Cause::persistent_supported_shift);
+    assert(trace.features[0].persistent && trace.features[0].directional_count == 8);
+    assert(trace.features[0].support_fraction == 1.0 && !trace.abstain);
 }
-
 void sustained_out_of_reference_shift_is_novelty_and_abstains() {
     ChangeDiagnostics detector;
     Trace trace{};
-    for (std::size_t i = 0; i < kWindow; ++i)
-        trace = detector.observe(sample({0.8, 0.0, 0.0}));
-    assert(trace.state == State::novelty);
-    assert(trace.cause == Cause::persistent_out_of_reference);
+    for (std::size_t i = 0; i < kWindow; ++i) trace = detector.observe(sample({0.8, 0.0, 0.0}));
+    assert(trace.state == State::novelty && trace.cause == Cause::persistent_out_of_reference);
     assert(trace.abstain);
 }
-
+void alternating_deviations_are_not_mislabelled_as_persistent_drift() {
+    ChangeDiagnostics detector;
+    Trace trace{};
+    for (std::size_t i = 0; i < kWindow; ++i)
+        trace = detector.observe(sample({i % 2 == 0 ? 0.3 : -0.3, 0.0, 0.0}));
+    assert(trace.state == State::surprise);
+    assert(trace.features[0].changed_count == 8);
+    assert(trace.features[0].directional_count == 4);
+    assert(!trace.features[0].persistent);
+}
 void explicit_sensor_fault_takes_priority_and_resets_evidence() {
     ChangeDiagnostics detector;
     Trace trace{};
-    for (std::size_t i = 0; i < 5; ++i)
-        trace = detector.observe(sample({0.3, 0.0, 0.0}));
+    for (std::size_t i = 0; i < 5; ++i) trace = detector.observe(sample({0.3, 0.0, 0.0}));
     auto faulty = sample({0.3, 0.0, 0.0});
     faulty.sensor.clipped = true;
     trace = detector.observe(faulty);
-    assert(trace.state == State::sensor_fault);
-    assert(trace.cause == Cause::explicit_sensor_health_failure);
+    assert(trace.state == State::sensor_fault && trace.cause == Cause::explicit_sensor_health_failure);
     assert(trace.abstain);
-    for (std::size_t i = 0; i < 7; ++i)
-        trace = detector.observe(sample({0.0, 0.0, 0.0}));
+    for (std::size_t i = 0; i < 7; ++i) trace = detector.observe(sample({0.0, 0.0, 0.0}));
     assert(trace.state == State::collecting);
 }
-
 void route_and_calibration_changes_are_sensor_context_changes() {
     ChangeDiagnostics detector;
     auto changed = sample({0.3, 0.0, 0.0});
     changed.route_epoch = 2;
     Trace trace = detector.observe(changed);
-    assert(trace.state == State::sensor_fault);
-    assert(trace.cause == Cause::route_or_calibration_change);
+    assert(trace.state == State::sensor_fault && trace.cause == Cause::route_or_calibration_change);
     changed = sample({0.3, 0.0, 0.0});
     changed.calibration_epoch = 2;
     trace = detector.observe(changed);
-    assert(trace.state == State::sensor_fault);
-    assert(trace.abstain);
+    assert(trace.state == State::sensor_fault && trace.abstain);
 }
-
 void invalid_and_unsupported_inputs_fail_closed() {
     ChangeDiagnostics detector;
     auto observation = sample({0.0, 0.0, 0.0});
@@ -249,17 +235,16 @@ void invalid_and_unsupported_inputs_fail_closed() {
     assert(trace.state == State::invalid && trace.abstain);
     observation = sample({1.1, 0.0, 0.0});
     trace = detector.observe(observation);
-    assert(trace.state == State::unsupported);
-    assert(trace.cause == Cause::outside_hard_support && trace.abstain);
+    assert(trace.state == State::unsupported && trace.cause == Cause::outside_hard_support);
+    assert(trace.abstain);
 }
-
 } // namespace
-
 int main() {
     stable_reference_is_not_a_change();
     isolated_outlier_is_surprise_not_drift();
     sustained_supported_shift_is_drift();
     sustained_out_of_reference_shift_is_novelty_and_abstains();
+    alternating_deviations_are_not_mislabelled_as_persistent_drift();
     explicit_sensor_fault_takes_priority_and_resets_evidence();
     route_and_calibration_changes_are_sensor_context_changes();
     invalid_and_unsupported_inputs_fail_closed();

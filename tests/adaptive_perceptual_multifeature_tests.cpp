@@ -18,11 +18,12 @@ struct HeldOut {
 
 enum class State { observing, drift, promoted, rejected, rolled_back, invalid, sensor_change, unsupported };
 enum class Cause { none, persistent_feature_shift, held_out_regression, reference_recovery,
-                   low_input_quality, route_or_calibration_change, out_of_support,
+                   evaluation_provenance, low_input_quality, route_or_calibration_change, out_of_support,
                    model_disagreement };
 
 struct Observation {
     Features values{};
+    std::uint64_t sample_id = 0;
     std::uint32_t route_epoch = 1;
     std::uint32_t calibration_epoch = 1;
     double input_quality = 1.0;
@@ -198,7 +199,7 @@ private:
     static double mse(double prediction, const HeldOut& outcomes,
                       std::size_t feature) noexcept {
         double sum = 0.0;
-        for (const auto& outcome : outcomes) {
+        for (const auto& outcome : outcomes.values) {
             if (!std::isfinite(outcome[feature])) return INFINITY;
             const double error = prediction - outcome[feature];
             sum += error * error;

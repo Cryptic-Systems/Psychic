@@ -168,9 +168,31 @@ bool estimate_binaural_itd(const BinauralPairedInput& input,
     output.lag_samples = best_lag;
     output.signed_channel_start_offset_seconds =
         input.right_start_time_seconds - input.left_start_time_seconds;
-    output.delay_seconds = static_cast<double>(best_lag) /
-                           (0.5 * input.left_sample_rate_hz +
-                            0.5 * input.right_sample_rate_hz);
+    const double sample_rate = 0.5 * input.left_sample_rate_hz +
+                               0.5 * input.right_sample_rate_hz;
+    output.delay_seconds = static_cast<double>(best_lag) / sample_rate;
+
+    // Three-point parabolic refinement of the absolute correlation peak.
+    // Keep the integer estimate valid when the peak is at a search boundary
+    // or the local curvature is unsuitable; never extrapolate beyond +/-0.5.
+    if (best_lag > -static_cast<int>(max_lag) &&
+        best_lag < static_cast<int>(max_lag)) {
+        const double y_left = std::fabs(itd_correlation_at(input, best_lag - 1));
+        const double y_peak = best_abs;
+        const double y_right = std::fabs(itd_correlation_at(input, best_lag + 1));
+        const double curvature = y_left - 2.0 * y_peak + y_right;
+        if (std::isfinite(curvature) && curvature < -1.0e-12) {
+            const double delta = 0.5 * (y_left - y_right) / curvature;
+            if (std::isfinite(delta) && std::fabs(delta) <= 0.5) {
+                output.fractional_lag_samples =
+                    static_cast<double>(best_lag) + delta;
+                output.fractional_delay_seconds =
+                    output.fractional_lag_samples / sample_rate;
+                output.fractional_refinement_valid =
+                    std::isfinite(output.fractional_delay_seconds);
+            }
+        }
+    }
     output.peak_correlation = best_signed;
     if (!std::isfinite(output.delay_seconds)) {
         output.status = BinauralCueStatus::numerical_failure;

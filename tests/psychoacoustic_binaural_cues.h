@@ -31,7 +31,10 @@ struct BinauralIldResult {
 struct BinauralItdResult {
     BinauralCueStatus status = BinauralCueStatus::invalid_input;
     int lag_samples = 0; // Positive means the right channel is delayed.
-    double delay_seconds = 0.0; // Sample-domain delay only; excludes timestamp offset.
+    double delay_seconds = 0.0; // Integer sample-domain delay; excludes timestamp offset.
+    double fractional_lag_samples = 0.0; // Parabolic refinement; may be unavailable at search boundary.
+    double fractional_delay_seconds = 0.0;
+    bool fractional_refinement_valid = false;
     double signed_channel_start_offset_seconds = 0.0; // Right start minus left start.
     double peak_correlation = 0.0; // Signed; magnitude selects the peak.
 };

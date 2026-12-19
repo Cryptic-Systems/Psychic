@@ -13,6 +13,8 @@ struct Fit {
     double gain = 1.0;
     double residual = 0.0;
     std::size_t overlap = 0u;
+    bool delay_search_saturated = false;
+    bool gain_saturated = false;
 };
 
 double polarity_sign(BinauralChannelPolarity polarity) noexcept {
@@ -83,6 +85,8 @@ Fit fit_masker(
             }
             double gain = cross / other_energy;
             if (!std::isfinite(gain)) continue;
+            const bool gain_saturated =
+                gain < minimum_gain || gain > maximum_gain;
             if (gain < minimum_gain) gain = minimum_gain;
             if (gain > maximum_gain) gain = maximum_gain;
 
@@ -111,6 +115,9 @@ Fit fit_masker(
                 best.gain = gain;
                 best.residual = residual;
                 best.overlap = end - begin;
+                best.delay_search_saturated = maximum_delay > 0u &&
+                    (lag == -max_lag || lag == max_lag);
+                best.gain_saturated = gain_saturated;
             }
         }
     }
@@ -227,6 +234,8 @@ bool estimate_binaural_ec(
     }
     const double limit = config.maximum_absolute_release_db;
     output.release_saturated = raw_release > limit || raw_release < -limit;
+    output.delay_search_saturated = fit.delay_search_saturated;
+    output.gain_saturated = fit.gain_saturated;
     output.release_db = raw_release > limit ? limit
         : (raw_release < -limit ? -limit : raw_release);
     output.reference = fit.reference;

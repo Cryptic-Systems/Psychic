@@ -126,6 +126,16 @@ int main() {
                 input = make_input(tl, tr, ml, mr);
                 assert(estimate_binaural_ec(input, cfg, out));
                 assert(out.status == BinauralEcStatus::valid);
+                // The EC result must carry the independently computed
+                // better-ear baseline, not a separately approximated value.
+                BinauralBetterEarResult better{};
+                assert(estimate_binaural_better_ear(
+                    input, cfg.better_ear, better));
+                assert(better.status == BinauralBetterEarStatus::valid);
+                assert(std::fabs(out.better_ear_snr_db -
+                                 better.better_ear_snr_db) < 1.0e-9);
+                assert(std::fabs(out.release_db -
+                    (out.candidate_snr_db - better.better_ear_snr_db)) < 1.0e-9);
                 assert(out.masker_residual_mean_square < 1.0e-8);
                 assert(out.target_residual_mean_square > 0.1);
                 // Recover the known physical interaural delay. Gain is
@@ -160,6 +170,44 @@ int main() {
                                  reference_masker_residual) < 1.0e-8);
             }
         }
+    }
+
+    // If target and masker share the same interaural transfer, the
+    // masker-fitted transform must not manufacture target preservation.
+    // The EC candidate should abstain when both components cancel together.
+    {
+        float shared_left[kN]{}, shared_right[kN]{};
+        unsigned state = 0x7711u;
+        constexpr int shared_delay = 2;
+        constexpr double shared_gain = 1.3;
+        for (std::size_t i = 0; i < kN; ++i) {
+            state = state * 1664525u + 1013904223u;
+            shared_left[i] =
+                static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
+            const long long source =
+                static_cast<long long>(i) - shared_delay;
+            if (source >= 0 && source < static_cast<long long>(kN)) {
+                shared_right[i] = static_cast<float>(
+                    shared_left[static_cast<std::size_t>(source)] /
+                    shared_gain);
+            }
+        }
+        auto matched = make_input(
+            shared_left, shared_right, shared_left, shared_right);
+        BinauralBetterEarResult matched_better{};
+        assert(estimate_binaural_better_ear(
+            matched, cfg.better_ear, matched_better));
+        assert(matched_better.status == BinauralBetterEarStatus::valid);
+        assert(!estimate_binaural_ec(matched, cfg, out));
+        assert(out.status == BinauralEcStatus::low_target_energy);
+    }
+
+    // Alignment uncertainty is not an invitation to fit an EC transform.
+    {
+        auto uncertain = make_input(tl, tr, ml, mr);
+        uncertain.target.alignment_uncertainty_seconds = 2.0e-6;
+        assert(!estimate_binaural_ec(uncertain, cfg, out));
+        assert(out.status == BinauralEcStatus::alignment_uncertain);
     }
 
     // Constant per-channel DC offsets must not alter the fitted AC

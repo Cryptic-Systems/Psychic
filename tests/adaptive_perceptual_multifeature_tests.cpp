@@ -615,6 +615,48 @@ void oscillating_environment_rolls_back_then_fails_closed() {
     assert(ledger.decisions == 2u);
 }
 
+void long_run_exhausted_validation_budget_fails_closed_without_model_churn() {
+    ValidationReuseLedger ledger{};
+    const auto shifted = constant({0.4, 0.0, 0.0});
+    MultiFeatureEvaluator model({}, 1u, 1u, &ledger);
+    Trace result{};
+
+    // Establish a candidate, then validate a return to the reference.
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), shifted);
+    assert(result.state == State::promoted);
+    assert(model.accepted()[0] > 0.0);
+
+    auto baseline = constant({0.0, 0.0, 0.0});
+    std::array<std::uint64_t, kWindow> baseline_ids{};
+    for (std::size_t i = 0; i < kWindow; ++i)
+        baseline_ids[i] = 9000u + static_cast<std::uint64_t>(i);
+    baseline.manifest =
+        EvaluationManifest::create(2u, 1u, SplitRole::validation, baseline_ids);
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.0, 0.0, 0.0}), baseline);
+    assert(result.state == State::rolled_back);
+    assert(model.accepted() == model.reference());
+    assert(ledger.decisions == 2u);
+
+    // Sustain a strong reversal over many complete batches. Once the
+    // independent-evaluation budget is exhausted, every completed batch
+    // must abstain rather than silently adapt or oscillate.
+    constexpr int kAdditionalBatches = 16;
+    int provenance_abstentions = 0;
+    for (int batch = 0; batch < kAdditionalBatches; ++batch) {
+        for (std::size_t i = 0; i < kWindow; ++i)
+            result = model.observe(sample({0.4, 0.0, 0.0}), shifted);
+        assert(result.state == State::invalid);
+        assert(result.cause == Cause::evaluation_provenance);
+        assert(result.abstain);
+        ++provenance_abstentions;
+        assert(model.accepted() == model.reference());
+        assert(ledger.decisions == 2u);
+    }
+    assert(provenance_abstentions == kAdditionalBatches);
+}
+
 void validation_reuse_budget_survives_evaluator_recreation() {
     ValidationReuseLedger ledger{};
     const auto held_out = constant({0.4, 0.0, 0.0});

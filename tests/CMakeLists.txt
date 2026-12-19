@@ -1005,6 +1005,28 @@ add_test(NAME psychoacoustic_binaural_ec_tests
     COMMAND psychoacoustic_binaural_ec_tests)
 
 
+
+# Held-out synthetic comparison across better-ear, EC, and temporal-contrast
+# candidates. The models retain separate units/statuses; no winner is inferred.
+add_executable(psychoacoustic_binaural_model_comparison_tests
+    psychoacoustic_binaural_input.cpp
+    psychoacoustic_binaural_better_ear.cpp
+    psychoacoustic_binaural_ec.cpp
+    psychoacoustic_binaural_cues.cpp
+    psychoacoustic_binaural_temporal_contrast.cpp
+    psychoacoustic_binaural_model_comparison_tests.cpp)
+target_include_directories(psychoacoustic_binaural_model_comparison_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_binaural_model_comparison_tests PRIVATE
+        /fp:precise /UNDEBUG)
+else()
+    target_compile_options(psychoacoustic_binaural_model_comparison_tests PRIVATE
+        -fno-fast-math -UNDEBUG)
+endif()
+add_test(NAME psychoacoustic_binaural_model_comparison_tests
+    COMMAND psychoacoustic_binaural_model_comparison_tests)
+
 # Research-only target-versus-masker temporal-correlation contrast.
 # Reuses the cue ITD primitive; not linked into production DSP.
 add_executable(psychoacoustic_binaural_temporal_contrast_tests

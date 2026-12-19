@@ -908,6 +908,23 @@ endif()
 add_test(NAME psychoacoustic_temporal_masking_oracle_tests
     COMMAND psychoacoustic_temporal_masking_oracle_tests)
 
+
+# Paired-channel binaural input contract and deterministic synthetic fixtures.
+# Research-only: no production or callback linkage.
+add_executable(psychoacoustic_binaural_input_tests
+    psychoacoustic_binaural_input.cpp
+    psychoacoustic_binaural_synthetic.cpp
+    psychoacoustic_binaural_input_tests.cpp)
+target_include_directories(psychoacoustic_binaural_input_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_binaural_input_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_binaural_input_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_binaural_input_tests
+    COMMAND psychoacoustic_binaural_input_tests)
+
 # These research tests use assert-based oracles. Keep assertions active even
 # when the surrounding CI build selects a Release configuration.
 if(MSVC)
@@ -926,6 +943,7 @@ foreach(_target
     psychoacoustic_backward_masking_bounds_tests
     psychoacoustic_temporal_masking_evaluator_tests
     psychoacoustic_temporal_masking_batch_tests
-    psychoacoustic_temporal_masking_oracle_tests)
+    psychoacoustic_temporal_masking_oracle_tests
+    psychoacoustic_binaural_input_tests)
     target_compile_options(${_target} PRIVATE ${_psychoacoustic_assert_flag})
 endforeach()

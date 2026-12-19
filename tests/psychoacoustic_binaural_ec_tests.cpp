@@ -138,6 +138,50 @@ int main() {
         }
     }
 
+    // Constant per-channel DC offsets must not alter the fitted AC
+    // delay/gain or the centered residual-energy descriptor.
+    {
+        float dc_tl[kN]{}, dc_tr[kN]{}, dc_ml[kN]{}, dc_mr[kN]{};
+        unsigned state = 0xdccafeu;
+        constexpr int known_delay = 3;
+        constexpr double known_gain = 1.4;
+        for (std::size_t i = 0; i < kN; ++i) {
+            state = state * 1664525u + 1013904223u;
+            const float masker =
+                static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
+            state = state * 1664525u + 1013904223u;
+            const float target =
+                static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
+            dc_ml[i] = masker;
+            dc_tl[i] = target;
+            const long long source = static_cast<long long>(i) - known_delay;
+            if (source >= 0 && source < static_cast<long long>(kN)) {
+                dc_mr[i] = static_cast<float>(
+                    masker / known_gain);
+                dc_tr[i] = static_cast<float>(
+                    -target / known_gain);
+            }
+        }
+        auto clean = make_input(dc_tl, dc_tr, dc_ml, dc_mr);
+        BinauralEcResult clean_out{};
+        assert(estimate_binaural_ec(clean, cfg, clean_out));
+        for (std::size_t i = 0; i < kN; ++i) {
+            dc_tl[i] += 0.37f; dc_tr[i] -= 0.21f;
+            dc_ml[i] += 0.63f; dc_mr[i] -= 0.44f;
+        }
+        auto biased = make_input(dc_tl, dc_tr, dc_ml, dc_mr);
+        assert(estimate_binaural_ec(biased, cfg, out));
+        assert(out.equalization_delay_samples ==
+               clean_out.equalization_delay_samples);
+        assert(out.reference == clean_out.reference);
+        assert(std::fabs(out.equalization_gain -
+                         clean_out.equalization_gain) < 1.0e-5);
+        assert(std::fabs(out.masker_residual_mean_square -
+                         clean_out.masker_residual_mean_square) < 1.0e-6);
+        assert(std::fabs(out.target_residual_mean_square -
+                         clean_out.target_residual_mean_square) < 1.0e-6);
+    }
+
     // Decorrelated masker control: independent deterministic channels should
     // not be mistaken for a masker that can be strongly equalized and cancelled.
     {

@@ -46,7 +46,8 @@ int main() {
     assert(estimate_binaural_ec(input, cfg, out));
     assert(out.status == BinauralEcStatus::valid);
     assert(out.masker_residual_mean_square < 1.0e-10);
-    assert(out.target_residual_mean_square > 0.1);
+    // Symmetric two-channel normalization yields (0.2 - -0.2)^2 / 2.
+    assert(std::fabs(out.target_residual_mean_square - 0.08) < 1.0e-6);
     assert(out.release_db > 0.0);
     assert(std::fabs(out.equalization_gain - 1.0) < 1.0e-6);
     assert(out.release_saturated);

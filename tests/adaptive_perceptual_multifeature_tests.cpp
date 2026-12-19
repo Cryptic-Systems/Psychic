@@ -289,6 +289,30 @@ void trace_exposes_evidence_quality_and_model_disagreement() {
     assert(result.cause == Cause::model_disagreement);
 }
 
+void evidence_quality_states_are_not_confidence_scores() {
+    MultiFeatureEvaluator model;
+    Trace result{};
+    // No residual crosses the declared threshold: support is insufficient.
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.05, 0.0, 0.0}), constant({0.0, 0.0, 0.0}));
+    assert(result.features[0].evidence_quality == EvidenceQuality::insufficient_support);
+    assert(result.features[0].changed_count == 0);
+    assert(result.features[0].support_fraction == 0.0);
+    assert(!result.features[0].drift);
+
+    // Five of eight deviations are only partial support, not persistent drift.
+    MultiFeatureEvaluator partial;
+    for (int i = 0; i < 5; ++i)
+        result = partial.observe(sample({0.3, 0.0, 0.0}), constant({0.0, 0.0, 0.0}));
+    for (int i = 0; i < 3; ++i)
+        result = partial.observe(sample({0.0, 0.0, 0.0}), constant({0.0, 0.0, 0.0}));
+    assert(result.features[0].evidence_quality == EvidenceQuality::partial_support);
+    assert(result.features[0].changed_count == 5);
+    assert(std::fabs(result.features[0].support_fraction - 0.625) < 1e-12);
+    assert(!result.features[0].drift);
+    assert(partial.accepted() == Features{});
+}
+
 void contradictory_directional_evidence_cannot_promote() {
     MultiFeatureEvaluator model;
     Trace result{};
@@ -315,5 +339,6 @@ int main() {
     reference_wins_and_rolls_back_feature_challenger();
     trace_exposes_evidence_quality_and_model_disagreement();
     contradictory_directional_evidence_cannot_promote();
+    evidence_quality_states_are_not_confidence_scores();
     return 0;
 }

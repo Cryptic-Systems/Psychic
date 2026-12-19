@@ -981,3 +981,8 @@ else()
 endif()
 add_test(NAME psychoacoustic_binaural_better_ear_tests
     COMMAND psychoacoustic_binaural_better_ear_tests)
+if(MSVC)
+    target_compile_options(psychoacoustic_binaural_better_ear_tests PRIVATE /UNDEBUG)
+else()
+    target_compile_options(psychoacoustic_binaural_better_ear_tests PRIVATE -UNDEBUG)
+endif()

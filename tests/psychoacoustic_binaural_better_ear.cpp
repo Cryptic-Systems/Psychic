@@ -38,7 +38,9 @@ bool estimate_binaural_better_ear(
         input.target, config.input_validation, target_validation);
     const bool masker_valid = validate_binaural_input(
         input.masker, config.input_validation, masker_validation);
-    if (!target_valid || !masker_valid) {
+    if (!target_valid || !masker_valid ||
+        target_validation.status != BinauralInputStatus::valid ||
+        masker_validation.status != BinauralInputStatus::valid) {
         const bool alignment_problem =
             target_validation.status == BinauralInputStatus::alignment_uncertain ||
             masker_validation.status == BinauralInputStatus::alignment_uncertain;

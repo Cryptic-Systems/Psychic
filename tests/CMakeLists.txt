@@ -925,6 +925,22 @@ endif()
 add_test(NAME psychoacoustic_binaural_input_tests
     COMMAND psychoacoustic_binaural_input_tests)
 
+
+# Research-only low-level binaural cue estimators; kept out of production DSP.
+add_executable(psychoacoustic_binaural_cues_tests
+    psychoacoustic_binaural_input.cpp
+    psychoacoustic_binaural_cues.cpp
+    psychoacoustic_binaural_cues_tests.cpp)
+target_include_directories(psychoacoustic_binaural_cues_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_binaural_cues_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_binaural_cues_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_binaural_cues_tests
+    COMMAND psychoacoustic_binaural_cues_tests)
+
 # These research tests use assert-based oracles. Keep assertions active even
 # when the surrounding CI build selects a Release configuration.
 if(MSVC)
@@ -944,6 +960,7 @@ foreach(_target
     psychoacoustic_temporal_masking_evaluator_tests
     psychoacoustic_temporal_masking_batch_tests
     psychoacoustic_temporal_masking_oracle_tests
-    psychoacoustic_binaural_input_tests)
+    psychoacoustic_binaural_input_tests
+    psychoacoustic_binaural_cues_tests)
     target_compile_options(${_target} PRIVATE ${_psychoacoustic_assert_flag})
 endforeach()

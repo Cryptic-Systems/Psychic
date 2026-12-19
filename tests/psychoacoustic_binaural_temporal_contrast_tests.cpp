@@ -112,7 +112,9 @@ int main() {
     assert(independent.status == BinauralTemporalContrastStatus::masker_unavailable);
     assert(independent.masker.status == BinauralCueStatus::weak_correlation);
 
-    // Restore the original correlated fixture for the metamorphic tests below.
+    // Restore the original masker samples as well as their pair descriptor;
+    // the correlation sweep reused masker_right as scratch storage.
+    delay_integer(masker_left, masker_right, kN, -3);
     input.masker = pair(masker_left, masker_right);
 
     // A common absolute-time translation of every channel preserves

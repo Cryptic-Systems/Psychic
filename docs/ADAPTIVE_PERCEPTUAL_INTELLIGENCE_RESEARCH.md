@@ -25,6 +25,8 @@ For each observation, evaluate both models against the same valid features and r
 
 The candidate may be promoted only through an explicit validation gate. Keep the previous accepted model available for immediate rollback.
 
+The offline evaluator's split contract uses an immutable manifest carrying a nonzero split identity, dataset version, role, and unique nonzero sample identities. The adaptation gate accepts validation-role manifests only; adaptation and final-test roles are rejected. Training and validation sample identities must be disjoint within the active evidence window. This is a software-level contract, not cryptographic proof of dataset origin: a trusted dataset loader must eventually construct manifests from a versioned split artifact, and production evaluation must define how validation reuse is budgeted. A repeatedly queried validation set can become part of the tuning loop and must not be described as an untouched final test set.
+
 ## Feedback loop
 
 1. **Measure input quality.** Validate channel alignment, sample rate, clipping, missing data, calibration compatibility, feature validity, and analysis-window support. Invalid input is not evidence of a new acoustic class.

@@ -123,6 +123,7 @@ int main() {
     BinauralItdResult periodic_itd{};
     assert(!estimate_binaural_itd(in, cfg, periodic_itd));
     assert(periodic_itd.status == BinauralCueStatus::ambiguous_peak);
+    assert(!periodic_itd.fractional_refinement_valid);
 
     // Invalid estimator thresholds fail closed.
     BinauralCueConfig invalid_cfg = cfg;
@@ -160,6 +161,11 @@ int main() {
         BinauralItdResult boundary{};
         assert(estimate_binaural_itd(in, cfg, boundary));
         assert(boundary.lag_samples == delay);
+        if (delay == -24 || delay == 24) {
+            // A peak pinned to the search edge has no two-sided neighborhood;
+            // retain the integer result and explicitly abstain from refinement.
+            assert(!boundary.fractional_refinement_valid);
+        }
     }
 
     // The ITD estimator must reject sub-threshold energy, not report a

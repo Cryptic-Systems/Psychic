@@ -49,18 +49,21 @@ private:
 struct ValidationReuseLedger {
     std::uint64_t split_id = 0;
     std::uint64_t dataset_version = 0;
+    std::array<std::uint64_t, kWindow> sample_ids{};
     std::size_t decisions = 0;
 
     bool consume(const EvaluationManifest& manifest, std::size_t maximum) noexcept {
         if (!manifest.valid_validation()) return false;
-        // Bind the ledger to one validation split and dataset version.
-        // Identity is exposed through the dedicated accessors below.
+        // Bind the ledger to the exact validation population, not merely its
+        // caller-supplied label. Reusing an identity with substituted samples
+        // must not create a fresh validation budget.
         if (split_id == 0 && dataset_version == 0) {
             split_id = manifest.split_id();
             dataset_version = manifest.dataset_version();
+            sample_ids = manifest.sample_ids();
         }
         if (split_id != manifest.split_id() || dataset_version != manifest.dataset_version() ||
-            decisions >= maximum) return false;
+            sample_ids != manifest.sample_ids() || decisions >= maximum) return false;
         ++decisions;
         return true;
     }
@@ -560,6 +563,32 @@ void validation_reuse_ledger_rejects_split_identity_changes() {
     assert(ledger.decisions == 1u);
 }
 
+void validation_reuse_ledger_rejects_sample_substitution_under_same_split_id() {
+    ValidationReuseLedger ledger{};
+    const auto original = constant({0.4, 0.0, 0.0});
+    MultiFeatureEvaluator first({}, 1u, 1u, &ledger);
+    Trace result{};
+    for (int i = 0; i < 8; ++i)
+        result = first.observe(sample({0.4, 0.0, 0.0}), original);
+    assert(result.state == State::promoted);
+    assert(ledger.decisions == 1u);
+
+    HeldOut substituted = original;
+    std::array<std::uint64_t, kWindow> ids{};
+    for (std::size_t i = 0; i < kWindow; ++i)
+        ids[i] = 4000u + static_cast<std::uint64_t>(i);
+    // Deliberately retain the same split and dataset labels while changing
+    // the actual sample population.
+    substituted.manifest = EvaluationManifest::create(1u, 1u, SplitRole::validation, ids);
+    MultiFeatureEvaluator changed_population({}, 1u, 1u, &ledger);
+    for (int i = 0; i < 8; ++i)
+        result = changed_population.observe(sample({0.4, 0.0, 0.0}), substituted);
+    assert(result.state == State::invalid);
+    assert(result.cause == Cause::evaluation_provenance);
+    assert(result.abstain);
+    assert(ledger.decisions == 1u);
+}
+
 void evidence_quality_states_are_not_confidence_scores() {
     MultiFeatureEvaluator model;
     Trace result{};
@@ -616,5 +645,6 @@ int main() {
     evaluation_manifest_rejects_wrong_role_and_missing_identity();
     validation_reuse_budget_survives_evaluator_recreation();
     validation_reuse_ledger_rejects_split_identity_changes();
+    validation_reuse_ledger_rejects_sample_substitution_under_same_split_id();
     return 0;
 }

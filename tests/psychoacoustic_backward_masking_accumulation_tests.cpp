@@ -1,5 +1,6 @@
 #include "psychoacoustic_backward_masking.h"
 #include "psychoacoustic_backward_masking_accumulation.h"
+#include "psychoacoustic_backward_masking_bounds.h"
 
 #include <cassert>
 #include <cmath>
@@ -136,6 +137,58 @@ int main() {
     config.exponent = 0.5;
     assert(!accumulate_backward_maskers(huge, config, result));
     assert(result.status == BackwardMaskingAccumulationStatus::numerical_failure);
+
+
+    BackwardMaskingAccumulationBoundsInput bounded{};
+    bounded.contribution_count = 3u;
+    bounded.contributions[0] = {0.2, 0.4};
+    bounded.contributions[1] = {0.1, 0.3};
+    bounded.contributions[2] = {0.05, 0.2};
+    BackwardMaskingAccumulationBoundsEstimate bounded_result{};
+    config.reference_power = reference;
+    config.exponent = exponent;
+    config.order = BackwardMaskingAccumulationOrder::sum_then_compress;
+    assert(accumulate_backward_masker_bounds(bounded, config, bounded_result));
+    assert(std::abs(bounded_result.minimum_accumulated_excess_power -
+        oracle_compress(0.35, reference, exponent)) < 1.0e-12);
+    assert(std::abs(bounded_result.maximum_accumulated_excess_power -
+        oracle_compress(0.9, reference, exponent)) < 1.0e-12);
+    config.order = BackwardMaskingAccumulationOrder::compress_then_sum;
+    assert(accumulate_backward_masker_bounds(bounded, config, bounded_result));
+    double lower_oracle = 0.0, upper_oracle = 0.0;
+    for (std::size_t i = 0; i < bounded.contribution_count; ++i) {
+        lower_oracle += oracle_compress(bounded.contributions[i].minimum_excess_power,
+                                        reference, exponent);
+        upper_oracle += oracle_compress(bounded.contributions[i].maximum_excess_power,
+                                        reference, exponent);
+    }
+    assert(std::abs(bounded_result.minimum_accumulated_excess_power-lower_oracle)<1e-12);
+    assert(std::abs(bounded_result.maximum_accumulated_excess_power-upper_oracle)<1e-12);
+    assert(bounded_result.minimum_accumulated_excess_power <=
+           bounded_result.maximum_accumulated_excess_power);
+    for (double a0 : {0.2,0.4}) for (double a1 : {0.1,0.3})
+        for (double a2 : {0.05,0.2}) {
+            const double point_values[] = {a0,a1,a2};
+            assert(oracle_compress_then_sum(point_values,3u,reference,exponent) >=
+                   bounded_result.minimum_accumulated_excess_power-1e-12);
+            assert(oracle_compress_then_sum(point_values,3u,reference,exponent) <=
+                   bounded_result.maximum_accumulated_excess_power+1e-12);
+        }
+    BackwardMaskingAccumulationBoundsInput bad_bounds = bounded;
+    bad_bounds.contributions[1].maximum_excess_power = -1.0;
+    assert(!accumulate_backward_masker_bounds(bad_bounds,config,bounded_result));
+    assert(bounded_result.status == BackwardMaskingAccumulationStatus::invalid_input);
+    bad_bounds = bounded;
+    bad_bounds.contributions[0].minimum_excess_power = 0.5;
+    assert(!accumulate_backward_masker_bounds(bad_bounds,config,bounded_result));
+    assert(bounded_result.status == BackwardMaskingAccumulationStatus::invalid_input);
+    BackwardMaskingAccumulationBoundsInput huge_bounds{};
+    huge_bounds.contribution_count = 2u;
+    huge_bounds.contributions[0] = {0.0,std::numeric_limits<double>::max()};
+    huge_bounds.contributions[1] = {0.0,std::numeric_limits<double>::max()};
+    config.order = BackwardMaskingAccumulationOrder::sum_then_compress;
+    assert(!accumulate_backward_masker_bounds(huge_bounds,config,bounded_result));
+    assert(bounded_result.status == BackwardMaskingAccumulationStatus::numerical_failure);
 
     return 0;
 }

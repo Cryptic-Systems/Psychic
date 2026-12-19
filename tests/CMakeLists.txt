@@ -752,6 +752,8 @@ add_test(NAME psychoacoustic_backward_masking_tests
 # Offline backward-masking accumulation order comparison and oracle tests.
 add_executable(psychoacoustic_backward_masking_accumulation_tests
     psychoacoustic_backward_masking.cpp
+    psychoacoustic_temporal_boundary_uncertainty.cpp
+    psychoacoustic_backward_masking_bounds.cpp
     psychoacoustic_backward_masking_accumulation.cpp
     psychoacoustic_backward_masking_accumulation_tests.cpp)
 target_include_directories(psychoacoustic_backward_masking_accumulation_tests PRIVATE
@@ -767,6 +769,8 @@ add_test(NAME psychoacoustic_backward_masking_accumulation_tests
 # Offline forward-masking accumulation order comparison and oracle tests.
 add_executable(psychoacoustic_forward_masking_accumulation_tests
     psychoacoustic_forward_masking.cpp
+    psychoacoustic_temporal_boundary_uncertainty.cpp
+    psychoacoustic_forward_masking_bounds.cpp
     psychoacoustic_forward_masking_accumulation.cpp
     psychoacoustic_forward_masking_accumulation_tests.cpp)
 target_include_directories(psychoacoustic_forward_masking_accumulation_tests PRIVATE

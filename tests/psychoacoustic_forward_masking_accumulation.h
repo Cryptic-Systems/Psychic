@@ -16,6 +16,29 @@ struct ForwardMaskingAccumulationEstimate {
     ForwardMaskingAccumulationStatus status = ForwardMaskingAccumulationStatus::invalid_input;
     double accumulated_excess_power = 0.0;
 };
+
+// A contribution interval is accepted only after its event pair has been
+// resolved as forward masking. Ambiguous/simultaneous pairs must not be
+// silently omitted or represented as zero.
+struct ForwardMaskingContributionInterval {
+    double minimum_excess_power = 0.0;
+    double maximum_excess_power = 0.0;
+};
+struct ForwardMaskingAccumulationBoundsInput {
+    ForwardMaskingContributionInterval contributions[kMaximumForwardMaskers]{};
+    std::size_t contribution_count = 0u;
+};
+struct ForwardMaskingAccumulationBoundsEstimate {
+    ForwardMaskingAccumulationStatus status = ForwardMaskingAccumulationStatus::invalid_input;
+    double minimum_accumulated_excess_power = 0.0;
+    double maximum_accumulated_excess_power = 0.0;
+};
+// Monotone endpoint propagation for either candidate accumulation order.
+// The interval encloses all combinations; it does not assume independence.
+bool accumulate_forward_masker_bounds(
+    const ForwardMaskingAccumulationBoundsInput& input,
+    const ForwardMaskingAccumulationConfig& config,
+    ForwardMaskingAccumulationBoundsEstimate& output) noexcept;
 // Offline/worker-side bounded research operation. Never sums dB values.
 bool accumulate_forward_maskers(const ForwardMaskingAccumulationInput& input,
     const ForwardMaskingAccumulationConfig& config,

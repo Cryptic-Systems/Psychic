@@ -1,5 +1,6 @@
 #include "psychoacoustic_forward_masking.h"
 #include "psychoacoustic_forward_masking_accumulation.h"
+#include "psychoacoustic_forward_masking_bounds.h"
 #include <cassert>
 #include <cmath>
 #include <limits>
@@ -51,5 +52,49 @@ int main(){
  cfg.order=ForwardMaskingAccumulationOrder::sum_then_compress;cfg.exponent=0.5;
  assert(!accumulate_forward_maskers(huge,cfg,out));
  assert(out.status==ForwardMaskingAccumulationStatus::numerical_failure);
+
+ // Propagate timing-derived intervals through both nonlinear accumulation orders.
+ ForwardMaskingAccumulationBoundsInput bounded{};
+ bounded.contribution_count = 3u;
+ bounded.contributions[0] = {0.2, 0.4};
+ bounded.contributions[1] = {0.1, 0.3};
+ bounded.contributions[2] = {0.05, 0.2};
+ ForwardMaskingAccumulationBoundsEstimate bounded_out{};
+ cfg.reference_power = reference; cfg.exponent = exponent;
+ cfg.order = ForwardMaskingAccumulationOrder::sum_then_compress;
+ assert(accumulate_forward_masker_bounds(bounded, cfg, bounded_out));
+ assert(std::abs(bounded_out.minimum_accumulated_excess_power -
+     compress_oracle(0.35, reference, exponent)) < 1e-12);
+ assert(std::abs(bounded_out.maximum_accumulated_excess_power -
+     compress_oracle(0.9, reference, exponent)) < 1e-12);
+ cfg.order = ForwardMaskingAccumulationOrder::compress_then_sum;
+ assert(accumulate_forward_masker_bounds(bounded, cfg, bounded_out));
+ double lower_oracle=0.0, upper_oracle=0.0;
+ for(std::size_t i=0;i<bounded.contribution_count;++i) {
+  lower_oracle += compress_oracle(bounded.contributions[i].minimum_excess_power,reference,exponent);
+  upper_oracle += compress_oracle(bounded.contributions[i].maximum_excess_power,reference,exponent);
+ }
+ assert(std::abs(bounded_out.minimum_accumulated_excess_power-lower_oracle)<1e-12);
+ assert(std::abs(bounded_out.maximum_accumulated_excess_power-upper_oracle)<1e-12);
+ assert(bounded_out.minimum_accumulated_excess_power <= bounded_out.maximum_accumulated_excess_power);
+ // Every point selection inside the input intervals must remain enclosed.
+ for(double a0 : {0.2,0.4}) for(double a1 : {0.1,0.3}) for(double a2 : {0.05,0.2}) {
+  const double point_values[]={a0,a1,a2};
+  assert(then_sum(point_values,3u,reference,exponent) >= bounded_out.minimum_accumulated_excess_power-1e-12);
+  assert(then_sum(point_values,3u,reference,exponent) <= bounded_out.maximum_accumulated_excess_power+1e-12);
+ }
+ ForwardMaskingAccumulationBoundsInput bad_bounds=bounded;
+ bad_bounds.contributions[1].maximum_excess_power=-1.0;
+ assert(!accumulate_forward_masker_bounds(bad_bounds,cfg,bounded_out));
+ assert(bounded_out.status==ForwardMaskingAccumulationStatus::invalid_input);
+ bad_bounds=bounded; bad_bounds.contributions[0].minimum_excess_power=0.5;
+ assert(!accumulate_forward_masker_bounds(bad_bounds,cfg,bounded_out));
+ assert(bounded_out.status==ForwardMaskingAccumulationStatus::invalid_input);
+ ForwardMaskingAccumulationBoundsInput huge_bounds{}; huge_bounds.contribution_count=2u;
+ huge_bounds.contributions[0]={0.0,std::numeric_limits<double>::max()};
+ huge_bounds.contributions[1]={0.0,std::numeric_limits<double>::max()};
+ cfg.order=ForwardMaskingAccumulationOrder::sum_then_compress;
+ assert(!accumulate_forward_masker_bounds(huge_bounds,cfg,bounded_out));
+ assert(bounded_out.status==ForwardMaskingAccumulationStatus::numerical_failure);
  return 0;
 }

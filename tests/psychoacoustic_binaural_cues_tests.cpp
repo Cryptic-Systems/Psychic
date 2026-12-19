@@ -264,6 +264,25 @@ int main() {
         }
     }
 
+    // Fractional ITD should be invariant to common-mode gain when the
+    // scaled pair remains above the configured energy floor.
+    make_bandlimited_noise(left, kN, 0x5a17u);
+    apply_fractional_delay(left, right, kN, 2.40);
+    in.left_samples = left;
+    in.right_samples = right;
+    BinauralItdResult fractional_gain_reference{};
+    assert(estimate_binaural_itd(in, cfg, fractional_gain_reference));
+    assert(fractional_gain_reference.fractional_refinement_valid);
+    for (std::size_t i = 0; i < kN; ++i) {
+        left[i] *= 0.25f;
+        right[i] *= 0.25f;
+    }
+    BinauralItdResult fractional_gain_scaled{};
+    assert(estimate_binaural_itd(in, cfg, fractional_gain_scaled));
+    assert(fractional_gain_scaled.fractional_refinement_valid);
+    assert(std::fabs(fractional_gain_scaled.fractional_lag_samples -
+                     fractional_gain_reference.fractional_lag_samples) < 0.02);
+
     // Fractional estimate reverses sign when the ears are swapped.
     make_bandlimited_noise(left, kN, 8123u);
     apply_fractional_delay(left, right, kN, 2.40);

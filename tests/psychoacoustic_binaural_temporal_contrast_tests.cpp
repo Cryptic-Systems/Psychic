@@ -62,6 +62,27 @@ int main() {
     assert(result.masker.lag_samples == -3);
     assert(std::fabs(result.signed_lag_separation_samples - 8.0) < 0.05);
     assert(std::fabs(result.absolute_lag_separation_samples - 8.0) < 0.05);
+    assert(std::fabs(result.peak_magnitude_contrast -
+        (std::fabs(result.target.peak_correlation) -
+         std::fabs(result.masker.peak_correlation))) < 1.0e-12);
+
+    // A common time shift applied to every channel preserves interaural
+    // lag contrast and correlation-peak contrast.
+    float common_target_left[kN]{}, common_target_right[kN]{};
+    float common_masker_left[kN]{}, common_masker_right[kN]{};
+    delay_integer(target_left, common_target_left, kN, 7);
+    delay_integer(target_right, common_target_right, kN, 7);
+    delay_integer(masker_left, common_masker_left, kN, 7);
+    delay_integer(masker_right, common_masker_right, kN, 7);
+    BinauralMaskingInput common_shifted{};
+    common_shifted.target = pair(common_target_left, common_target_right);
+    common_shifted.masker = pair(common_masker_left, common_masker_right);
+    BinauralTemporalContrastResult common_result{};
+    assert(estimate_binaural_temporal_contrast(common_shifted, config, common_result));
+    assert(std::fabs(common_result.signed_lag_separation_samples -
+                     result.signed_lag_separation_samples) < 0.05);
+    assert(std::fabs(common_result.peak_magnitude_contrast -
+                     result.peak_magnitude_contrast) < 1.0e-5);
 
     // Swapping both ears reverses each signed lag and the signed contrast,
     // while preserving the magnitude of their separation.

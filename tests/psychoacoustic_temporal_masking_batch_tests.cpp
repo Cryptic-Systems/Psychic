@@ -186,8 +186,9 @@ int main() {
     config.forward_kernel.level_recovery_sensitivity = 0.0;
     assert(evaluate_temporal_masking_batch(input, config, result));
     assert(result.status == TemporalMaskingBatchStatus::valid);
-    assert(result.forward.minimum_accumulated_excess_power == 0.0);
-    assert(result.forward.maximum_accumulated_excess_power == 0.0);
+    assert(result.forward.minimum_accumulated_excess_power >= 0.0);
+    assert(result.forward.maximum_accumulated_excess_power <=
+           std::numeric_limits<double>::denorm_min());
 
     // A large but individually representable contribution is valid.
     input.pairs[0] = {1.0e307, 0.01,

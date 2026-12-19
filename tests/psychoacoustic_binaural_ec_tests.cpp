@@ -31,10 +31,14 @@ int main() {
     BinauralEcConfig cfg{};
     BinauralEcResult out{};
 
-    // Diotic target and masker cancel together: EC must abstain rather than
-    // report an artificial release from a near-zero target residual.
-    fill(tl, 0.2f); fill(tr, 0.2f);
-    fill(ml, 0.2f); fill(mr, 0.2f);
+    // Diotic target and masker cancel together: use a non-DC waveform so
+    // the AC-centering stage does not classify the fixture itself as silence.
+    for (std::size_t i = 0; i < kN; ++i) {
+        const float sample = 0.2f * static_cast<float>(
+            std::sin(0.17 * static_cast<double>(i)) +
+            0.31 * std::sin(0.071 * static_cast<double>(i)));
+        tl[i] = tr[i] = ml[i] = mr[i] = sample;
+    }
     auto input = make_input(tl, tr, ml, mr);
     assert(!estimate_binaural_ec(input, cfg, out));
     assert(out.status == BinauralEcStatus::low_target_energy);

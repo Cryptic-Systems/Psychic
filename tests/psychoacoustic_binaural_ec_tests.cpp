@@ -104,6 +104,15 @@ int main() {
                 assert(out.status == BinauralEcStatus::valid);
                 assert(out.masker_residual_mean_square < 1.0e-8);
                 assert(out.target_residual_mean_square > 0.1);
+                // Recover the known physical interaural delay. Gain is
+                // expressed relative to the selected reference ear, so its
+                // expected value is reciprocal when the right ear is reference.
+                assert(out.equalization_delay_samples == delay);
+                const double expected_fit_gain =
+                    out.reference == BinauralEcReference::left
+                    ? gain : 1.0 / gain;
+                assert(std::fabs(out.equalization_gain - expected_fit_gain) <
+                       1.0e-4);
 
                 // Swapping both target and masker ears must preserve the
                 // residual-energy descriptor; the fitted reference may swap.

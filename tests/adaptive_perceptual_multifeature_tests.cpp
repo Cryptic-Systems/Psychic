@@ -444,8 +444,14 @@ void reference_wins_and_rolls_back_feature_challenger() {
         result = model.observe(sample({0.4, 0.0, 0.0}), constant({0.4, 0.0, 0.0}));
     assert(result.state == State::promoted);
     assert(model.accepted()[0] > 0.0);
+    auto baseline_outcomes = constant({0.0, 0.0, 0.0});
+    std::array<std::uint64_t, kWindow> baseline_ids{};
+    for (std::size_t i = 0; i < kWindow; ++i)
+        baseline_ids[i] = 7000u + static_cast<std::uint64_t>(i);
+    baseline_outcomes.manifest =
+        EvaluationManifest::create(2u, 1u, SplitRole::validation, baseline_ids);
     for (int i = 0; i < 8 && result.state != State::rolled_back; ++i)
-        result = model.observe(sample({0.0, 0.0, 0.0}), constant({0.0, 0.0, 0.0}));
+        result = model.observe(sample({0.0, 0.0, 0.0}), baseline_outcomes);
     assert(result.state == State::rolled_back);
     assert(model.accepted() == Features{});
 }

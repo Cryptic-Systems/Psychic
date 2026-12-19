@@ -66,18 +66,18 @@ public:
         }
         if (observation.input_quality < kMinimumQuality) {
             trace.state = State::invalid; trace.cause = Cause::low_input_quality;
-            trace.abstain = true; count_ = 0; return trace;
+            trace.abstain = true; count_ = 0; next_ = 0; return trace;
         }
         if (observation.route_epoch != route_ ||
             observation.calibration_epoch != calibration_) {
             trace.state = State::sensor_change;
             trace.cause = Cause::route_or_calibration_change;
-            trace.abstain = true; count_ = 0; return trace;
+            trace.abstain = true; count_ = 0; next_ = 0; return trace;
         }
         for (double value : observation.values) {
             if (!std::isfinite(value) || std::fabs(value) > kSupportLimit) {
                 trace.state = State::unsupported; trace.cause = Cause::out_of_support;
-                trace.abstain = true; count_ = 0; return trace;
+                trace.abstain = true; count_ = 0; next_ = 0; return trace;
             }
         }
 
@@ -100,7 +100,7 @@ public:
                     invalid_provenance = true;
         if (invalid_provenance) {
             trace.state = State::invalid; trace.cause = Cause::evaluation_provenance;
-            trace.abstain = true; count_ = 0; return trace;
+            trace.abstain = true; count_ = 0; next_ = 0; return trace;
         }
 
         window_[next_] = observation.values;

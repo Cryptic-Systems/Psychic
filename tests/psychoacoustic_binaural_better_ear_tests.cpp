@@ -104,7 +104,7 @@ int main() {
     cfg.minimum_mean_square = 0.0;
     assert(!estimate_binaural_better_ear(input, cfg, result));
     assert(result.status == BinauralBetterEarStatus::invalid_input);
-
+    cfg.minimum_mean_square = 1.0e-20;
 
     // Controlled 4x4x4x4 amplitude matrix. The expected per-ear SNR is
     // calculated independently from the known scalar amplitudes; selection

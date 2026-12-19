@@ -106,6 +106,13 @@ BeginResult begin(State& next, const Comparison& c, const Manifest& m) {
     if (c.parent_model_version != next.accepted_model_version ||
         c.policy_version != next.policy_version) return BeginResult::rejected;
 
+    // A retry of the exact in-flight comparison must recover its pending
+    // state before the one-use manifest guard rejects a second consumption.
+    if (next.pending) {
+        return same_comparison(next.pending_comparison, c)
+            ? BeginResult::already_pending : BeginResult::rejected;
+    }
+
     const auto consumed = next.consumed_manifest_to_comparison.find(m.id);
     if (consumed != next.consumed_manifest_to_comparison.end())
         return BeginResult::rejected;
@@ -116,10 +123,6 @@ BeginResult begin(State& next, const Comparison& c, const Manifest& m) {
         for (const auto old_id : prior.second)
             for (const auto new_id : m.sample_ids)
                 if (old_id == new_id) return BeginResult::rejected;
-    }
-    if (next.pending) {
-        return same_comparison(next.pending_comparison, c)
-            ? BeginResult::already_pending : BeginResult::rejected;
     }
 
     next.pending = true;

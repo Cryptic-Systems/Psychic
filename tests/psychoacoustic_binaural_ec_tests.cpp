@@ -138,6 +138,40 @@ int main() {
         }
     }
 
+    // Decorrelated masker control: independent deterministic channels should
+    // not be mistaken for a masker that can be strongly equalized and cancelled.
+    {
+        float independent_left[kN]{}, independent_right[kN]{};
+        float target_left[kN]{}, target_right[kN]{};
+        unsigned state = 0xdec0deu;
+        double left_energy = 0.0, right_energy = 0.0;
+        for (std::size_t i = 0; i < kN; ++i) {
+            state = state * 1664525u + 1013904223u;
+            independent_left[i] =
+                static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
+            state = state * 1664525u + 1013904223u;
+            independent_right[i] =
+                static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
+            state = state * 1664525u + 1013904223u;
+            target_left[i] =
+                static_cast<float>((state >> 8) & 0xffffu) / 32768.0f - 1.0f;
+            target_right[i] = -target_left[i];
+            left_energy += static_cast<double>(independent_left[i]) *
+                           independent_left[i];
+            right_energy += static_cast<double>(independent_right[i]) *
+                            independent_right[i];
+        }
+        auto decorrelated = make_input(
+            target_left, target_right, independent_left, independent_right);
+        cfg.maximum_delay_samples = 8u;
+        cfg.internal_noise_mean_square = 1.0e-12;
+        assert(estimate_binaural_ec(decorrelated, cfg, out));
+        const double average_masker_energy =
+            0.5 * (left_energy + right_energy) / static_cast<double>(kN);
+        assert(out.masker_residual_mean_square >
+               0.70 * average_masker_energy);
+    }
+
     // Invalid bounds and invalid samples fail closed.
     cfg.maximum_delay_samples = 129u;
     assert(!estimate_binaural_ec(input, cfg, out));

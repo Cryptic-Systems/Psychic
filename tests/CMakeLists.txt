@@ -862,3 +862,26 @@ else()
 endif()
 add_test(NAME psychoacoustic_temporal_masking_evaluator_tests
     COMMAND psychoacoustic_temporal_masking_evaluator_tests)
+
+
+# Fixed-capacity batch orchestration across forward/backward temporal paths.
+add_executable(psychoacoustic_temporal_masking_batch_tests
+    psychoacoustic_forward_masking.cpp
+    psychoacoustic_backward_masking.cpp
+    psychoacoustic_temporal_boundary_uncertainty.cpp
+    psychoacoustic_forward_masking_bounds.cpp
+    psychoacoustic_backward_masking_bounds.cpp
+    psychoacoustic_temporal_masking_evaluator.cpp
+    psychoacoustic_forward_masking_accumulation.cpp
+    psychoacoustic_backward_masking_accumulation.cpp
+    psychoacoustic_temporal_masking_batch.cpp
+    psychoacoustic_temporal_masking_batch_tests.cpp)
+target_include_directories(psychoacoustic_temporal_masking_batch_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(psychoacoustic_temporal_masking_batch_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(psychoacoustic_temporal_masking_batch_tests PRIVATE -fno-fast-math)
+endif()
+add_test(NAME psychoacoustic_temporal_masking_batch_tests
+    COMMAND psychoacoustic_temporal_masking_batch_tests)

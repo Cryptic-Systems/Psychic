@@ -227,3 +227,11 @@ The forward and backward accumulation components now accept fixed-capacity array
 For both candidate orders, the compression mapping is monotone for the validated exponent range. Therefore the lower aggregate is computed from all lower endpoints and the upper aggregate from all upper endpoints: compress the endpoint sums for sum-then-compress, or compress each endpoint and sum for compress-then-sum. This produces a conservative enclosure for every combination of values within the supplied intervals. It makes no independence assumption and assigns no probabilities; shared timing uncertainty may make the enclosure wider than the physically attainable set. The output is a numerical bound on the selected candidate accumulation formula, not a perceptual confidence interval or an endorsement of either accumulation law.
 
 Tests compare both endpoints against independent scalar oracles, enumerate endpoint combinations to verify containment, reject malformed/reversed intervals, and check overflow handling. Both directional paths remain offline/worker-side research code with fixed capacity eight; no callback or production integration is introduced.
+
+
+
+## Fixed-capacity multi-pair batch orchestration
+
+A batch evaluator now routes up to eight masker/probe pairs through the single-pair uncertainty-aware dispatcher and collects guaranteed-forward and guaranteed-backward contribution intervals into their respective typed accumulators. Outside-support pairs are counted as accounted zero temporal contributions. Ambiguous pairs are counted as unresolved and are never inserted as zeros. Guaranteed simultaneous pairs are counted as requiring the separate static masking model and are never inserted into either temporal accumulator. The result reports per-category counts, directional aggregate bounds, and an explicit temporal-coverage flag. If any ambiguous or simultaneous pairs exist, the result is marked partial or static-required rather than complete.
+
+This is orchestration only: it does not merge forward and backward totals, resolve simultaneous masking, or infer missing contributions. The batch capacity is fixed at eight and the code remains offline/worker-side research code. An aggregate with incomplete temporal coverage must not be treated as a complete masking estimate.

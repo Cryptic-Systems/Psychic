@@ -311,11 +311,10 @@ int main() {
     // is reported even when the bounded candidate remains numerically valid.
     {
         float bound_tl[kN]{}, bound_tr[kN]{}, bound_ml[kN]{}, bound_mr[kN]{};
-        unsigned state = 0xb01du;
         for (std::size_t i = 0; i < kN; ++i) {
-            state = state * 1664525u + 1013904223u;
-            const float sample = static_cast<float>((state >> 8) & 0xffffu) /
-                32768.0f - 1.0f;
+            const float sample = static_cast<float>(
+                0.7 * std::sin(0.071 * static_cast<double>(i)) +
+                0.3 * std::sin(0.113 * static_cast<double>(i)));
             bound_tl[i] = sample;
             bound_tr[i] = -sample;
             bound_ml[i] = sample;

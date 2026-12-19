@@ -121,7 +121,8 @@ public:
                 trace.state = State::rejected; trace.cause = Cause::held_out_regression;
                 trace.abstain = true; return trace;
             }
-            if (reference_error + kValidationMargin < accepted_error) {
+            if (reference_error + kValidationMargin < accepted_error ||
+                has_group_regression(accepted_[f], reference_[f], held_out, f)) {
                 accepted_[f] = reference_[f];
                 any_rollback = true;
                 continue;
@@ -135,7 +136,8 @@ public:
                 std::clamp(mean, -kMaximumUpdate, kMaximumUpdate);
             const double candidate_error = mse(candidate, held_out, f);
             if (!std::isfinite(candidate_error) ||
-                candidate_error + kValidationMargin >= reference_error) {
+                candidate_error + kValidationMargin >= reference_error ||
+                has_group_regression(candidate, reference_[f], held_out, f)) {
                 any_rejection = true;
                 continue;
             }
@@ -175,6 +177,32 @@ private:
             sum += error * error;
         }
         return sum / static_cast<double>(kWindow);
+    }
+
+    // Two predeclared strata prevent a pooled average from hiding harm in
+    // one held-out condition. This synthetic harness uses equal-sized halves.
+    static bool has_group_regression(double candidate, double reference,
+                                     const HeldOut& outcomes,
+                                     std::size_t feature) noexcept {
+        constexpr std::size_t group_size = kWindow / 2u;
+        for (std::size_t group = 0; group < 2u; ++group) {
+            double candidate_sum = 0.0;
+            double reference_sum = 0.0;
+            for (std::size_t i = group * group_size;
+                 i < (group + 1u) * group_size; ++i) {
+                const double target = outcomes[i][feature];
+                if (!std::isfinite(target)) return true;
+                const double candidate_error = candidate - target;
+                const double reference_error = reference - target;
+                candidate_sum += candidate_error * candidate_error;
+                reference_sum += reference_error * reference_error;
+            }
+            candidate_sum /= static_cast<double>(group_size);
+            reference_sum /= static_cast<double>(group_size);
+            if (candidate_sum > reference_sum + kValidationMargin)
+                return true;
+        }
+        return false;
     }
 
     const Features reference_;
@@ -258,6 +286,24 @@ void held_out_regression_rejects_without_promotion() {
     assert(model.accepted() == Features{});
 }
 
+void pooled_improvement_cannot_hide_condition_regression() {
+    MultiFeatureEvaluator model;
+    HeldOut mixed{};
+    for (std::size_t i = 0; i < mixed.size(); ++i)
+        mixed[i] = (i < 4u) ? Features{1.0, 0.0, 0.0}
+                            : Features{-0.1, 0.0, 0.0};
+    Trace result{};
+    for (int i = 0; i < 8; ++i)
+        result = model.observe(sample({0.4, 0.0, 0.0}), mixed);
+
+    // The candidate improves pooled MSE but harms the second held-out stratum.
+    const double reference_pooled = 0.5 * (1.0 * 1.0 + 0.1 * 0.1);
+    const double candidate_pooled = 0.5 * (0.75 * 0.75 + 0.35 * 0.35);
+    assert(candidate_pooled < reference_pooled);
+    assert(result.state == State::rejected && result.abstain);
+    assert(model.accepted() == Features{});
+}
+
 void reference_wins_and_rolls_back_feature_challenger() {
     MultiFeatureEvaluator model;
     Trace result{};
@@ -336,6 +382,7 @@ int main() {
     low_quality_invalid_and_out_of_support_abstain();
     route_and_calibration_changes_are_not_learned();
     held_out_regression_rejects_without_promotion();
+    pooled_improvement_cannot_hide_condition_regression();
     reference_wins_and_rolls_back_feature_challenger();
     trace_exposes_evidence_quality_and_model_disagreement();
     contradictory_directional_evidence_cannot_promote();

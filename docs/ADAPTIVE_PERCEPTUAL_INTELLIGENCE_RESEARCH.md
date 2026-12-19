@@ -95,7 +95,7 @@ Build deterministic tests before online adaptation:
 9. Recovery: after conditions return, candidate/reference state recovers without oscillation.
 10. Reproducibility: fixed seed and configuration produce deterministic update and decision traces.
 
-Report false-alarm rate, missed-change rate, detection delay, adaptation lag, held-out error before/after, rollback rate, and uncertainty calibration. Do not report accuracy without a declared target and test distribution.
+Report false-alarm rate, missed-change rate, detection delay, adaptation lag, pooled and per-condition held-out error before/after, rollback rate, and uncertainty calibration. Define condition strata before evaluation; do not create or tune strata after inspecting candidate results. Do not report accuracy without a declared target and test distribution.
 
 ## Runtime boundary
 

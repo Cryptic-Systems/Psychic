@@ -133,3 +133,24 @@ All initial binaural work remains offline/worker-side research code. No audio ca
 7. Comparative uncertainty and held-out synthetic evaluation.
 8. Research acceptance review; only then consider the next perceptual-engine milestone.
 
+
+## Temporal-correlation contrast descriptor (research-only)
+
+A target-versus-masker temporal comparison may be reported as a separate
+comparison axis alongside the better-ear baseline and EC candidate. It
+estimates the bounded interaural cross-correlation ITD primitive independently
+for the explicitly supplied target pair and masker pair, then reports:
+
+- each component's signed peak lag, peak correlation, and validity/ambiguity;
+- signed and absolute separation between the two estimated lags;
+- target-minus-masker difference in absolute peak-correlation magnitude.
+
+This is a **comparison descriptor**, not a new independent correlation
+algorithm: it reuses the same ITD primitive as the low-level cue estimator.
+It is not a masking-level difference, dB release, audibility probability, or
+source bearing. A valid result requires compatible frame windows, sample
+rates, and interaural timing metadata. If either component is low-energy,
+periodically ambiguous, invalid, or misaligned, the comparison abstains and
+retains the component-level status. Synthetic tests can verify sign, symmetry,
+common-gain behavior, and failure handling, but cannot establish perceptual
+validity.

@@ -48,8 +48,10 @@ def _complete_condition(rng: random.Random, count: int) -> dict:
     extra_pans = [rng.uniform(-0.9, 0.9) for _ in range(count - 2)]
     extra_freqs = [rng.choice((0.0, 35.0, 170.0, 260.0))
                    for _ in range(count - 2)]
-    extra_levels = [rng.choice((-18.0, -12.0, -6.0, 0.0, 6.0, 12.0))
-                    for _ in range(count - 2)]
+    # Symmetric gain randomization prevents the model from relying on a
+    # one-sided "quieter extra source" shortcut.
+    gain_levels = (-24.0, -18.0, -12.0, -6.0, 0.0, 6.0, 12.0, 18.0, 24.0)
+    extra_levels = [rng.choice(gain_levels) for _ in range(count - 2)]
     return {
         **base, "extra_pans": extra_pans,
         "extra_freqs": extra_freqs, "extra_levels": extra_levels,
@@ -136,10 +138,11 @@ def _make_four_source_test(work: Path, split: str, count: int,
             }
             name = "heldout_four_source_acoustic_corner"
         elif split == "levels":
-            levels = ((-24.0, -24.0, -24.0),
-                      (-24.0, 18.0, -18.0),
-                      (18.0, -24.0, 18.0),
-                      (24.0, 24.0, 24.0))
+            # Untouched extremes outside the symmetric training range.
+            levels = ((-36.0, -36.0, -36.0),
+                      (-36.0, 30.0, -30.0),
+                      (30.0, -36.0, 30.0),
+                      (36.0, 36.0, 36.0))
             a, b, c = levels[i % len(levels)]
             condition = {
                 "primary_pan": -0.15, "secondary_pan": 0.15,
@@ -226,9 +229,11 @@ def run_audit(output_dir: str | Path, train_scenarios: int = 80,
             "examples": len(train),
             "source_kinds": list(KINDS),
             "source_counts_seen_in_training": [1, 2, 3],
-            "domain_randomization": "pan, width, movement, frequency offsets, and relative levels",
+            "domain_randomization": "pan, width, movement, frequency offsets, and symmetric per-source relative gains",
+            "training_relative_gain_offsets_db": [-24.0, 24.0],
             "audio_features_only": True,
             "source_count_and_renderer_metadata_excluded_from_features": True,
+            "single_source_control_matches_primary_source_gain": True,
             "seed_offset": seed_offset,
         },
         "validation": {

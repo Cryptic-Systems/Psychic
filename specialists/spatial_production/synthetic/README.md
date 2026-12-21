@@ -117,3 +117,8 @@ This first tiered baseline predicts only the three existing renderer-setting tar
 The controlled movement-isolation workflow also runs `movement_calibration.py`. It fits a small predeclared set of one-feature affine calibrations using training rows only, selects the candidate with lowest validation MAE, then evaluates that selected candidate once on the untouched higher-movement test partition. The existing confidence-weighted tiered ridge is reported as a comparator on the same partitions.
 
 This tests whether a compact monotonic proxy-to-setting calibration extrapolates better than the multivariate ridge model when nuisance variables are fixed. Candidate features and selection policy are fixed in code; test labels are not used for fitting or selection. The result remains synthetic renderer-setting recovery only. It does not establish a human movement-perception model or justify deployment.
+
+
+### Frozen calibration transfer check
+
+After the controlled isolation calibration is selected, `movement_transfer_evaluation.py` loads its frozen feature and affine parameters and evaluates them unchanged on the separate mixed-condition movement-region holdout feature set. It reports each external split separately and performs no fitting, feature selection, or threshold tuning on that dataset. This is the next check for whether the near-perfect isolated relationship survives source, level, width, and other nuisance variation. A poor transfer score is evidence that the proxy is condition-dependent, not a reason to tune against the external test. Results remain synthetic construction truth, not perceptual validation.

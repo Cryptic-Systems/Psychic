@@ -24,12 +24,7 @@ All outputs are aggregate metadata. Generated WAVs and training feature files ar
 - A poor result is evidence of a single-source model's domain limitation, not a reason to increase model complexity or add hidden generator labels.
 - No production model, confidence threshold, or abstention policy changes from this audit alone.
 
-## Status
-
-Implementation and automated tests have been added to the Spatial multi-source ambiguity workflow. Results are pending CI execution. Do not treat this design note as a completed experiment or as a pass/fail result.
-
-
-## First completed run: run 3
+## Completed initial run
 
 Workflow run 3 completed successfully on commit `d44ac6a8fa6839f903113a50572f20e580820b45`. The estimator was fitted on 180 single-source training scenes, with 40 validation and 40 test scenes. It was then frozen and evaluated on 12 scenes per two-source case. No mixture scene was used for fitting or model selection.
 
@@ -44,10 +39,27 @@ The model produces substantial positive movement estimates on both static mixtur
 
 The earlier broadband ILD-only probe independently found that separated static sources had mean pan-position standard deviation 0.04088, p90-p10 range 0.10687, and total variation 1.28857, while the co-located static control was zero on these metrics. The static mixture can therefore generate movement-like aggregate stereo statistics even with full temporal measurement coverage.
 
+## Independent replication: workflow run 6
+
+Workflow run 6 completed successfully on commit `a6301b1b83875007c6d7d83597f0d597a56e7845`. It repeated the frozen-estimator evaluation on two additional independent procedural seed offsets (100000 and 200000), as well as the original seed set. Each case contains 12 mixture scenes. Mixture scenes were not used for fitting or model selection, and source-count/construction metadata were not features.
+
+| Two-source condition | Seed 0 mean prediction | Seed 100000 | Seed 200000 |
+|---|---:|---:|---:|
+| Co-located static | 0.15490 | 0.13407 | 0.01549 |
+| Separated static | 0.13149 | 0.13122 | 0.12436 |
+| Separated, one mover | 0.11747 | 0.11591 | 0.11208 |
+| Separated, equal movers (0.15 each) | 0.12961 | 0.12804 | 0.12678 |
+
+Construction-setting MAE for the two semantically unambiguous static conditions equals the positive mean prediction. For equal movers, MAE was 0.02039, 0.02196, and 0.02322 respectively. The one-mover case remains unscored because its sources have different movement extents and there is no defined scalar mixture target.
+
+The separated-static false positive is consistent across all three seed sets (mean prediction 0.12436–0.13149). The co-located-static prediction varies substantially, so the failure is condition-dependent rather than universal. Equal-moving scenes are consistently underestimated in this narrow synthetic setup. These are frozen-model construction-setting diagnostics only; they do not establish perceptual accuracy or real-recording behavior.
+
 ### Decision
 
-The frozen single-source estimator is not a valid multi-source movement estimator. Do not promote it for mixtures, do not reinterpret the scalar output as a source track, and do not patch this by adding source-count or generator metadata to the feature vector. The evidence supports preserving a distinct mixture-ambiguity state and requiring a separate, validated multi-source target definition before any mixture model is trained.
+The frozen single-source estimator is not a valid multi-source movement estimator. Do not promote it for mixtures, do not reinterpret the scalar output as a source track, and do not patch this by adding source-count or generator metadata to the feature vector. Preserve a distinct mixture-ambiguity state and require a separately defined, validated multi-source target before any mixture model is trained.
 
-### Independent replication
+The replication is evidence of a repeatable failure mode for separated stationary harmonic/noise mixtures, not a calibrated mixture detector or an abstention threshold. Next, test whether an audio-only ambiguity diagnostic can separate single-source from mixture conditions across broader source families, relative levels, overlap, and placement, while explicitly measuring false-abstention cost. Keep any candidate diagnostic report-only until independent validation supports thresholds.
 
-The audit now offsets both training-scene and mixture-scene seeds. Two independent seed-offset replications (100000 and 200000) have been added to the workflow. Their results are pending. The first run is a counterexample, not yet a calibrated mixture detector or an abstention threshold.
+## CI status
+
+The dedicated multi-source ambiguity workflow run 6 passed all steps, including tests, baseline evaluation, both independent seed replications, aggregate diagnostics, and metadata-only artifact retention. The broad CI run 1955 on the same commit was cancelled; no fresh full-CI pass is claimed.

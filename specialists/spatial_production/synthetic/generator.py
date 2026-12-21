@@ -39,6 +39,9 @@ class SceneConfig:
     source_frequency_offsets_hz: tuple[float, ...] = ()
     source_pan_low_offsets: tuple[float, ...] = ()
     source_pan_high_offsets: tuple[float, ...] = ()
+    source_envelope_modulation_depths: tuple[float, ...] = ()
+    source_envelope_modulation_rates_hz: tuple[float, ...] = ()
+    source_envelope_modulation_phases_rad: tuple[float, ...] = ()
     frequency_pan_crossover_hz: float = 700.0
     source_seed: int | None = None
 
@@ -60,11 +63,20 @@ def _validate(c: SceneConfig) -> None:
         ("source_frequency_offsets_hz", c.source_frequency_offsets_hz),
         ("source_pan_low_offsets", c.source_pan_low_offsets),
         ("source_pan_high_offsets", c.source_pan_high_offsets),
+        ("source_envelope_modulation_depths", c.source_envelope_modulation_depths),
+        ("source_envelope_modulation_rates_hz", c.source_envelope_modulation_rates_hz),
+        ("source_envelope_modulation_phases_rad", c.source_envelope_modulation_phases_rad),
     ):
         if values and len(values) != c.source_count:
             raise ValueError(f"{name} must be empty or match source_count")
     if bool(c.source_pan_low_offsets) != bool(c.source_pan_high_offsets):
         raise ValueError("source_pan_low_offsets and source_pan_high_offsets must be set together")
+    if any(not 0.0 <= x <= 0.95 for x in c.source_envelope_modulation_depths):
+        raise ValueError("source envelope modulation depths must be in [0, 0.95]")
+    if any(not 0.0 <= x <= 20.0 for x in c.source_envelope_modulation_rates_hz):
+        raise ValueError("source envelope modulation rates must be in [0, 20] Hz")
+    if any(not -2.0 * math.pi <= x <= 2.0 * math.pi for x in c.source_envelope_modulation_phases_rad):
+        raise ValueError("source envelope modulation phases must be in [-2pi, 2pi]")
     if any(not -1 <= x <= 1 for x in c.source_pan_low_offsets + c.source_pan_high_offsets):
         raise ValueError("frequency-dependent source pan offsets must be in [-1, 1]")
     if not 40.0 <= c.frequency_pan_crossover_hz <= min(8000.0, c.sample_rate * 0.45):
@@ -173,6 +185,14 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         alpha = 1.0 - math.exp(-2.0 * math.pi * config.frequency_pan_crossover_hz / config.sample_rate)
         for i, sample in enumerate(src):
             t = i / config.sample_rate
+            modulation_depth = (config.source_envelope_modulation_depths[sid]
+                                if config.source_envelope_modulation_depths else 0.0)
+            modulation_rate = (config.source_envelope_modulation_rates_hz[sid]
+                               if config.source_envelope_modulation_rates_hz else 0.0)
+            modulation_phase = (config.source_envelope_modulation_phases_rad[sid]
+                                if config.source_envelope_modulation_phases_rad else 0.0)
+            sample *= 1.0 + modulation_depth * math.sin(
+                2.0 * math.pi * modulation_rate * t + modulation_phase)
             base_pan = config.placement_pan + (config.source_pan_offsets[sid] if config.source_pan_offsets else 0.0)
             movement = config.source_movement_extents[sid] if config.source_movement_extents else config.movement_extent
             pan = base_pan + movement * math.sin(
@@ -225,7 +245,8 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
     construction_truth = asdict(config)
     for key in ("source_level_offsets_db", "source_pan_offsets", "source_movement_extents", "source_kinds",
                 "source_frequency_offsets_hz", "source_pan_low_offsets",
-                "source_pan_high_offsets"):
+                "source_pan_high_offsets", "source_envelope_modulation_depths",
+                "source_envelope_modulation_rates_hz", "source_envelope_modulation_phases_rad"):
         construction_truth[key] = list(construction_truth[key])
     manifest = {
         "schema_version": 1,

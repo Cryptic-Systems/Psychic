@@ -354,3 +354,42 @@ Do not fit or deploy a reliability predictor yet. Next, run a within-source enve
 - This is a measurement-feature robustness correction only. It does not introduce clipping of model predictions, source labels, confidence thresholds, or production behavior.
 
 The graded dose-response experiment must be rerun on schema 0.6.0 before interpreting decay-strength trends. The prior extreme result is retained as the bug-discovery evidence, not as a valid estimator-performance score.
+
+
+## Graded envelope dose response after transient-feature correction
+
+- Workflow: Spatial Envelope Counterfactual run 13 (`50804160559`), commit `44a919fa751f6e5466c148d7db73b2afa7674da2`.
+- Two independent seeds (61027, 161027), 60 scenes per source kind per seed; 36 paired held-out base scenes per seed (12 per source family).
+- Feature schema 0.6.0 with bounded/log-compressed transient ratio. Counterfactual tests, paired-estimator tests, both seed audits, and metadata-only artifact retention all passed.
+- The existing Gold/Silver synthetic training workflow run 105 (`50804160596`) also passed all steps, including the original full-range benchmark and stress diagnostics. Broad CI run 1943 was cancelled before jobs executed; it is not counted as a pass and must be rerun on the latest commit.
+
+### Held-out movement-setting metrics
+
+| Envelope | Seed 61027 MAE | Seed 161027 MAE | Seed 61027 R² | Seed 161027 R² |
+|---|---:|---:|---:|---:|
+| Flat | 0.01138 | 0.01180 | 0.918 | 0.892 |
+| Mild decay (1.5) | 0.01118 | 0.00915 | 0.918 | 0.923 |
+| Moderate decay (3) | 0.01353 | 0.01040 | 0.902 | 0.913 |
+| Front decay (6) | 0.01385 | 0.01138 | 0.903 | 0.907 |
+| Strong decay (9) | 0.01574 | 0.01659 | 0.870 | 0.775 |
+| Late ramp | 0.01152 | 0.01384 | 0.922 | 0.867 |
+
+Median valid-window coverage by dose was consistent across seeds: flat 1.00, mild 0.95, moderate 0.90 (0.875 in seed 161027), front 0.65, strong 0.45. Strong decay increased pooled MAE versus flat in both seeds (+0.00436 and +0.00479), and errors rose in 28/36 and 25/36 paired scenes. The strongest dose is therefore a repeatable synthetic stress condition. Moderate/front dose effects are not consistent enough to support a monotonic error model; mild decay can even improve aggregate metrics.
+
+Source-specific results remain heterogeneous. In the strongest decay condition, seed 61027 MAE by source kind was harmonic 0.01394, noise 0.01738, percussive 0.01588; seed 161027 was harmonic 0.02097, noise 0.01806, percussive 0.01075. The hardest source family is not stable across seeds.
+
+### Reliability interpretation
+
+- Coverage tracks the envelope dose by construction, but the association between coverage and individual absolute error is not stable across source kinds or seeds.
+- In the strong-decay pooled groups, coverage/error Pearson associations were moderately negative (approximately -0.48 in seed 61027 and -0.22 in seed 161027); within-source associations were weak, unstable, or undefined due to constant coverage within some groups.
+- No scenes abstained under the current minimum-window rule, even at strong decay. This shows the current gate is insufficient for this synthetic stress case, but does not identify a safe replacement threshold.
+- The feature-numerics fix eliminated the prior catastrophic prediction magnitudes; the corrected model remains within a plausible renderer-setting range. This is a software robustness result, not proof of calibrated uncertainty.
+
+Decision:
+1. Keep the feature schema 0.6.0 correction.
+2. Do not add a coverage threshold, learned confidence score, or source-specific policy from these results.
+3. A future reliability challenger must be evaluated on larger, independently generated held-out scenes, with selective-risk/coverage curves and explicit false-abstention cost. Its inputs must remain audio-only and source-label-free.
+4. Retain the reference estimator unchanged until a challenger beats it on predeclared held-out risk/coverage gates.
+5. Next prioritize broader condition generalization and validation of the movement target itself. Current labels remain renderer movement settings; there is no human perceptual Gold and no real-recording evidence.
+
+These results are synthetic renderer-setting recovery only.

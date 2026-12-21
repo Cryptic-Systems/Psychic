@@ -12,6 +12,7 @@ python benchmark.py --manifest-only --output-dir /tmp/psychic-spatial-manifest
 python benchmark.py --output-dir /tmp/psychic-spatial
 python parameter_sweep.py --output-dir /tmp/psychic-spatial-sweep
 python parameter_sweep.py --output-dir /tmp/psychic-spatial-sweep-rendered --render
+python parameter_sweep.py --output-dir /tmp/psychic-spatial-isolation --movement-region-holdout --movement-isolation
 python -m unittest -v
 ```
 
@@ -21,7 +22,13 @@ The parameter sweep defaults to 300 train, 100 validation, and 100 test scenes. 
 
 `parameter_sweep.py` creates deterministic, independently sampled **single-source** scenes for recovering three supervised renderer settings: base pan, movement extent, and the synthetic stereo-width transform. Movement cycles vary as a nuisance setting, not a target, because the current scalar summary features do not yet establish reliable movement-rate recovery. It records the complete generator configuration, explicit target units/semantics, a configuration signature, deterministic scene ID, and split assignment.
 
-The audit checks unique render seeds and exact configuration signatures across partitions. This is an initial reproducibility and exact-duplicate check, **not yet a strong near-duplicate or out-of-distribution split guarantee**. Train/validation/test draws share the same parameter ranges. Do not interpret held-out scores as broad generalization. The generated targets are construction settings, not perceived placement, movement, or width.
+The audit checks unique render seeds and exact configuration signatures across partitions. This is an initial reproducibility and exact-duplicate check, **not yet a strong near-duplicate or out-of-distribution split guarantee**. Train/validation/test draws share the same parameter ranges unless `--movement-region-holdout` is selected. Do not interpret held-out scores as broad generalization. The generated targets are construction settings, not perceived placement, movement, or width.
+
+### Controlled movement isolation
+
+Use `--movement-region-holdout --movement-isolation` together to test movement extent while keeping all other scene variables fixed: one harmonic source, 2.0 seconds, centered start pan, one movement cycle, zero stereo-width transform, dry signal, and -6 dB source level. Only movement extent varies. The train, validation, and test ranges remain [0.0, 0.12], [0.12, 0.17], and [0.17, 0.22], respectively. Render seeds remain unique, and configuration signatures are audited across splits.
+
+This is a controlled **synthetic renderer-setting** ablation. It can help distinguish movement-feature failure from nuisance-variable interference in this generator; it cannot establish human movement perception, real-world generalization, or calibrated perceptual accuracy. The normal mixed-nuisance sweep remains unchanged and should be compared with this isolation condition.
 
 The metadata-only mode is safe to run in CI. Rendered WAVs must remain local/transient. No training dataset is checked into Git or Hugging Face.
 

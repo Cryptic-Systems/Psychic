@@ -40,6 +40,24 @@ class SourceReferenceTests(unittest.TestCase):
                 SceneConfig(duration_s=0.1, source_count=1), tmp)
             self.assertEqual(len(manifest["sources"]), 1)
 
+    def test_relative_level_offsets_change_reference_energy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = SceneConfig(seed=77, source_seed=90210, duration_s=0.5,
+                sample_rate=12000, source_count=2,
+                source_kinds=("harmonic", "harmonic"),
+                source_pan_offsets=(0.0, 0.0),
+                source_frequency_offsets_hz=(0.0, 0.0),
+                source_level_offsets_db=(0.0, -20.0))
+            manifest = render_source_references(config, tmp)
+            rms_values = []
+            for row in manifest["sources"]:
+                with wave.open(str(Path(tmp) / row["file"]), "rb") as wf:
+                    samples = struct.unpack("<" + "h" * (wf.getnframes() * 2),
+                                             wf.readframes(wf.getnframes()))
+                rms_values.append((sum(value * value for value in samples) /
+                                   len(samples)) ** 0.5)
+            self.assertAlmostEqual(rms_values[1] / rms_values[0], 0.1, delta=0.015)
+
     def test_reference_sum_reconstructs_dry_spatial_mix(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = SceneConfig(seed=22, duration_s=0.3, source_count=3,

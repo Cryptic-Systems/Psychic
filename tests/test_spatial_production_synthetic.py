@@ -8,6 +8,7 @@ from specialists.spatial_production.synthetic.test_temporal_diagnostics import T
 from specialists.spatial_production.synthetic.test_frequency_dependent_pan import FrequencyDependentPanTests
 from specialists.spatial_production.synthetic.test_parameter_sweep import ParameterSweepTests
 from specialists.spatial_production.synthetic.test_feature_extraction import FeatureExtractionTests
+from specialists.spatial_production.synthetic.test_measurement_quality import MeasurementQualityTests
 from specialists.spatial_production.synthetic.test_baseline_training import BaselineTrainingTests
 from specialists.spatial_production.synthetic.test_tiered_training import SpatialTieredTrainingTests
 from specialists.spatial_production.synthetic.test_movement_evidence import MovementEvidenceTests
@@ -20,7 +21,8 @@ __all__ = ["SyntheticGeneratorTests", "BenchmarkCatalogTests",
            "StereoMeasurementTests", "SourceReferenceTests",
            "SourceDiagnosticsTests", "TemporalDiagnosticsTests",
            "FrequencyDependentPanTests", "ParameterSweepTests",
-           "FeatureExtractionTests", "BaselineTrainingTests",
-           "SpatialHumanDatasetContractTests", "SpatialTieredTrainingTests",
-           "MovementEvidenceTests", "MovementCalibrationTests",
-           "MovementTransferEvaluationTests", "ConditionAwareMovementTests"]
+           "FeatureExtractionTests", "MeasurementQualityTests",
+           "BaselineTrainingTests", "SpatialHumanDatasetContractTests",
+           "SpatialTieredTrainingTests", "MovementEvidenceTests",
+           "MovementCalibrationTests", "MovementTransferEvaluationTests",
+           "ConditionAwareMovementTests"]

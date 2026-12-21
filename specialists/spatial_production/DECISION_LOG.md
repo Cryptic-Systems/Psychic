@@ -72,3 +72,5 @@ Each experiment varied one nuisance dimension while retaining the movement-regio
 - Updated the feature schema identifier to 0.5.0 and added finite/range/schema tests. The Spatial synthetic test-suite step passed in workflow run 67.
 - Interpretation boundary: these are coarse source-character engineering proxies, not source identities, perceptual labels, or a validated source classifier. The spectral summary is deliberately coarse and should not be mistaken for a full-band spectrum or psychoacoustic masking model.
 - Decision: do not train or promote a new movement estimator merely because the feature schema expanded. First complete the 0.5.0 benchmark, inspect feature stability and subgroup behaviour, and compare against the frozen 0.4.0 baseline on identical splits. Keep all new results metadata-only.
+
+- Follow-up test coverage added after that run: a controlled harmonic-versus-noise comparison checks that zero-crossing rate and coarse spectral flatness respond in the expected direction, and a repeat-render test checks deterministic feature output. These latest test edits have not yet been executed in a fresh CI run; they are not marked verified.

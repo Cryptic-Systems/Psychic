@@ -305,8 +305,7 @@ def main(argv=None) -> int:
                        args.seed_offset)
     output = Path(args.report)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, indent=2, sort_keys=True) + "
-",
+    output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n",
                       encoding="utf-8")
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0

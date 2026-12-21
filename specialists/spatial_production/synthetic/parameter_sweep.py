@@ -30,6 +30,7 @@ MOVEMENT_ISOLATION_SETTINGS = {
     "reverb_decay_s": 0.0,
     "source_level_db": -6.0,
     "source_kind": "harmonic",
+    "source_seed": 90210,
 }
  
  
@@ -57,6 +58,7 @@ def _sample_config(
             reverb_decay_s=MOVEMENT_ISOLATION_SETTINGS["reverb_decay_s"],
             source_level_db=MOVEMENT_ISOLATION_SETTINGS["source_level_db"],
             source_kinds=(MOVEMENT_ISOLATION_SETTINGS["source_kind"],),
+            source_seed=MOVEMENT_ISOLATION_SETTINGS["source_seed"],
         )
     kind = rng.choice(("harmonic", "percussive", "noise"))
     return SceneConfig(

@@ -40,7 +40,7 @@ class MovementCalibrationTests(unittest.TestCase):
             rows += [make_row(i + 12, "test") for i in range(4)]
             source = root / "features.jsonl"
             source.write_text("".join(json.dumps(row) + "\n" for row in rows))
-            result = run_movement_calibration(source, root / "metrics.json")
+            result = run_movement_calibration(\n                source, root / "metrics.json", "mixed_condition_movement_holdout"\n            )
             self.assertEqual(result["candidate_features"], list(CANDIDATE_FEATURES))
             expected = min(
                 result["candidate_validation_metrics"],
@@ -52,7 +52,7 @@ class MovementCalibrationTests(unittest.TestCase):
             self.assertEqual(result["selected_candidate"]["test"]["n"], 4)
             self.assertLess(result["selected_candidate"]["test"]["mae"], 1e-10)
             self.assertEqual(result["tiered_ridge_comparator"]["test"]["n"], 4)
-            self.assertFalse(result["human_gold_present"])
+            self.assertFalse(result["human_gold_present"])\n            self.assertEqual(result["dataset_condition"],\n                             "mixed_condition_movement_holdout")
             self.assertEqual(json.loads((root / "metrics.json").read_text()), result)
 
     def test_rejects_insufficient_partition(self):

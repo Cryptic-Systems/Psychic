@@ -2,9 +2,9 @@ import tempfile
 import unittest
 
 try:
-    from .mixture_ambiguity_four_source import run_audit
+    from .mixture_ambiguity_four_source import run_audit, _make_four_source_test
 except ImportError:
-    from mixture_ambiguity_four_source import run_audit
+    from mixture_ambiguity_four_source import run_audit, _make_four_source_test
 
 
 class MixtureAmbiguityFourSourceTests(unittest.TestCase):
@@ -38,6 +38,18 @@ class MixtureAmbiguityFourSourceTests(unittest.TestCase):
             self.assertEqual([row["coverage"] for row in
                               report["reports"][name]["selective_risk_curve"]],
                              [0.25, 0.5, 0.75, 1.0])
+
+
+    def test_extreme_gain_test_respects_renderer_bounds(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = _make_four_source_test(Path(tmp), "levels", 4, 0)
+        mixture_rows = [row for row in rows if row["label"] == 1]
+        offsets = [value for row in mixture_rows
+                   for value in row["secondary_level_offsets_db"]]
+        self.assertLessEqual(max(offsets), 24.0)
+        self.assertGreaterEqual(min(offsets), -60.0)
+        self.assertLessEqual(min(offsets), -48.0)
 
     def test_rejects_too_small_splits(self):
         with tempfile.TemporaryDirectory() as tmp:

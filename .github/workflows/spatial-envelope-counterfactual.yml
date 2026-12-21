@@ -1,0 +1,48 @@
+name: Spatial Envelope Counterfactual
+
+on:
+  push:
+    branches:
+      - research/psychoacoustic-foundation
+    paths:
+      - specialists/spatial_production/synthetic/envelope_counterfactual.py
+      - specialists/spatial_production/synthetic/test_envelope_counterfactual.py
+      - specialists/spatial_production/synthetic/generator.py
+      - specialists/spatial_production/synthetic/dsp_measurements.py
+      - specialists/spatial_production/synthetic/measurement_quality.py
+      - specialists/spatial_production/synthetic/feature_extraction.py
+      - .github/workflows/spatial-envelope-counterfactual.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  paired-envelope-audit:
+    name: Run paired envelope support counterfactuals
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/psychoacoustic-foundation
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run counterfactual unit tests
+        run: |
+          python -m unittest specialists.spatial_production.synthetic.test_envelope_counterfactual -v
+      - name: Render and measure paired counterfactuals locally
+        run: |
+          python specialists/spatial_production/synthetic/envelope_counterfactual.py \
+            --output-dir /tmp/psychic-spatial-envelope-counterfactual \
+            --scenes-per-kind 24 --seed 41021 \
+            --report /tmp/psychic-spatial-envelope-counterfactual/report.json
+      - name: Retain aggregate report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-envelope-counterfactual-${{ github.run_number }}
+          path: /tmp/psychic-spatial-envelope-counterfactual/report.json
+          if-no-files-found: error
+          retention-days: 30

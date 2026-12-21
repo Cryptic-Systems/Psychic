@@ -106,3 +106,51 @@ Treat valid-window coverage and trajectory span as repeatable *risk indicators* 
 ### Cross-platform verification on this commit
 
 Broad CI run `50793782200` completed: Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation/tests, and model dataset contract validation all passed. macOS was skipped by workflow configuration and is not counted as a pass.
+
+## Within-source quality–error replication
+
+- Workflow: Spatial Quality Error Association Audit run 6 (`50794545871`).
+- Commit tested: `2e38984e097e15277ee16edfb5ef9234a1655246`.
+- Two independent full-range seed offsets (100000 and 200000); each audit used 300 train / 100 validation / 100 untouched test scenes.
+- The existing confidence-weighted ridge movement estimator was fitted on training data only. Quality indicators remained post-fit diagnostics, not model inputs. Source-kind strata were used only for reporting.
+- Both matrix jobs, audit tests, rendering, feature extraction, and metadata-only report retention completed successfully. No per-scene records or audio/features were retained in artifacts.
+
+### Pooled results
+
+| Seed offset | Test MAE | Test R² | Coverage/error Pearson | Coverage/error Spearman | Trajectory-span/error Pearson | RMS-range/error Pearson |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100000 | 0.02795 | 0.73627 | -0.21931 | -0.23646 | -0.22069 | +0.18903 |
+| 200000 | 0.02606 | 0.72406 | -0.32098 | -0.27536 | -0.31972 | +0.31266 |
+
+The pooled association repeats in both independent seed sets: lower valid-window coverage and shorter valid trajectory span tend to accompany larger synthetic movement-setting errors. Greater within-scene RMS range also tends to accompany larger error.
+
+### Within-source results
+
+| Seed | Source kind | Scenes | Coverage/error Pearson | Coverage/error Spearman | Trajectory-span/error Pearson |
+|---:|---|---:|---:|---:|---:|
+| 100000 | Harmonic | 29 | -0.07485 | +0.03338 | +0.02331 |
+| 100000 | Noise | 33 | -0.04343 | -0.06768 | -0.19077 |
+| 100000 | Percussive | 38 | +0.01006 | +0.02715 | -0.00395 |
+| 200000 | Harmonic | 29 | -0.26596 | -0.25806 | -0.25243 |
+| 200000 | Noise | 39 | +0.02844 | +0.09334 | +0.08199 |
+| 200000 | Percussive | 32 | -0.21681 | -0.22486 | -0.22505 |
+
+Within-source RMS-range associations were also inconsistent in direction across source families and seeds. Subgroup sample sizes are only 29–39, so these estimates are exploratory and imprecise.
+
+### Interpretation and decision
+
+The pooled relationship is reproducible, but the within-source associations are not. Harmonic coverage associations are weak in the first seed and moderately negative in the second; noise associations are weak and change direction; percussive associations are near zero in the first seed and moderately negative in the second. Therefore the pooled association cannot yet be treated as a source-independent signal-quality law. Source recipe and signal support are entangled in the current synthetic generator.
+
+1. Do not implement a universal coverage threshold, calibrated confidence score, or automatic rejection rule.
+2. Keep coverage, trajectory span, and within-scene level variation as report-only diagnostics.
+3. Do not add these quality indicators or source-kind labels as model inputs.
+4. Next experiment should use controlled within-source envelope/content counterfactuals, changing temporal support while holding source recipe and movement construction constant, plus reciprocal controls that change source character while matching support. Predeclare the analysis and preserve untouched test scenes.
+5. Continue to abstain on ambiguous movement estimates; do not increase regression complexity to compensate for measurement confounds.
+
+These are synthetic construction-setting results only. They do not establish perceptual validity, calibrated confidence, or real-recording performance.
+
+### Verification on this commit
+
+- Spatial Quality Error Association Audit run `50794545871`: both seed jobs successful.
+- Spatial Synthetic Gold/Silver Learning run `50794545949`: full benchmark successful, including full-range replications, movement-region holdout, controlled isolation, calibration transfer, nuisance ablations, and condition-aware interaction comparison.
+- Broad CI run `50794545939`: Linux, Windows, Android NDK, Flutter FFI, and model dataset contract all passed. macOS was skipped by workflow configuration and is not counted as a pass.

@@ -104,5 +104,40 @@ class FeatureExtractionTests(unittest.TestCase):
                 extract_feature_dataset(manifest, root, root / "features.jsonl")
 
 
+    def test_content_descriptors_distinguish_controlled_harmonic_and_noise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            common = dict(seed=73, sample_rate=12000, duration_s=2.0,
+                          source_count=1, placement_pan=0.0,
+                          movement_extent=0.0, stereo_width=0.0,
+                          reverb_decay_s=0.0, source_level_db=-6.0)
+            harmonic_wav = root / "harmonic.wav"
+            noise_wav = root / "noise.wav"
+            render_scene(SceneConfig(**common, source_kinds=("harmonic",)), harmonic_wav)
+            render_scene(SceneConfig(**common, source_kinds=("noise",)), noise_wav)
+            harmonic = extract_audio_features(harmonic_wav)["features"]
+            noise = extract_audio_features(noise_wav)["features"]
+
+            # These are controlled synthetic separability checks, not a source classifier.
+            self.assertGreater(noise["content_zero_crossing_rate"],
+                               harmonic["content_zero_crossing_rate"])
+            self.assertGreater(noise["content_spectral_flatness"],
+                               harmonic["content_spectral_flatness"])
+
+    def test_content_descriptors_are_deterministic_for_identical_audio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "first.wav"
+            second = root / "second.wav"
+            config = SceneConfig(seed=91, duration_s=1.0, source_count=1,
+                                 movement_extent=0.0, source_kinds=("harmonic",))
+            render_scene(config, first)
+            render_scene(config, second)
+            self.assertEqual(
+                extract_audio_features(first)["features"],
+                extract_audio_features(second)["features"],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

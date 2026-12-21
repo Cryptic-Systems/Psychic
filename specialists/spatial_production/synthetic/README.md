@@ -152,3 +152,7 @@ The ordinary mixed-nuisance sweep samples movement extent across [0.0, 0.22] ind
 
 The workflow evaluates both the confidence-weighted tiered ridge baseline and the predeclared one-feature affine movement calibration on this full-range dataset. The affine candidate is fitted on training rows, selected by validation MAE, and evaluated once on the untouched test partition. Neither model receives generator settings or nuisance labels as inputs. These scores measure synthetic renderer-setting recovery only, not human movement perception or real-recording generalization.
 
+### Independent full-range replications
+
+The full-range movement benchmark can be repeated with `--seed-offset`, which offsets all three deterministic split seeds while preserving the same sampling policy and target range. This creates a genuinely separate set of scene configurations rather than rerunning the same manifest. The research workflow now runs two additional 300/100/100 replications (offsets 100000 and 200000) and compares the tiered ridge with the train/validation-selected affine calibration on each untouched test set. Aggregate reports only are retained; per-scene manifests, sidecars, feature matrices, and WAVs remain ephemeral in the runner.
+

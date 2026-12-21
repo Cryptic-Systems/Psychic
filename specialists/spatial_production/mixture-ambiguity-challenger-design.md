@@ -215,3 +215,14 @@ The ROC AUC in the joint acoustic corner is high, but the validation-selected th
 The detector demonstrates useful synthetic generalization to four sources in the general condition, but it is not robust to extreme relative source levels. Do not enable automatic mixture classification, confidence-based abstention, or movement-estimator gating.
 
 The next experiment should specifically address relative-level robustness: expand training to symmetric per-source gain offsets covering the observed stress range, while reserving more extreme gain combinations for untouched tests. Include matched single-source gain controls so the model cannot simply equate loudness or dynamic range with source count. Report calibration, false alarms, misses, and selective-risk by gain configuration. No threshold promotion without stable independent-seed results. Results remain synthetic source-count discrimination, not human-perceived source count or source separation.
+
+
+## Relative-gain robustness challenger
+
+The four-source relative-level failures motivated a targeted revision to the four-source challenger:
+- Training now samples symmetric per-source relative gain offsets from -24 dB through +24 dB, rather than the earlier one-sided offset distribution.
+- The single-source control retains the same primary-source gain as its paired mixture, so absolute loudness alone should not distinguish the classes.
+- The held-out level stress cases extend negative relative attenuation to -48 dB, while respecting the renderer's documented source-offset bounds of [-60, +24] dB.
+- The regression test explicitly renders these extreme cases and verifies the generator bounds.
+
+The first run of the revised stress test used +30/+36 dB offsets and correctly failed the renderer's declared +24 dB upper bound. The experiment was corrected to use legal, more strongly attenuated sources instead; the renderer's safety limits were not weakened. After rerunning the affected jobs against the current branch, the four-source unit tests passed and the tiered synthetic suite passed its test stage. The revised full experiments and the broader tiered benchmark remain in progress. No revised performance result is claimed yet.

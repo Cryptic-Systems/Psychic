@@ -1,22 +1,22 @@
-""""Deterministic parameter-sweep dataset for controlled spatial-setting recovery.
+"""Deterministic parameter-sweep dataset for controlled spatial-setting recovery.
 
 This creates synthetic single-source scenes with construction targets only.
 It is not a perceptual-label dataset. Audio is optional and runtime-only.
-"""
+""" 
 from __future__ import annotations
-
+ 
 import argparse
 import hashlib
 import json
 import random
 from dataclasses import asdict
 from pathlib import Path
-
+ 
 try:
     from .generator import SceneConfig, render_scene
 except ImportError:
     from generator import SceneConfig, render_scene
-
+ 
 DATASET_VERSION = "0.2.0"
 SPLIT_SEEDS = {"train": 17011, "validation": 27011, "test": 37011}
 MOVEMENT_ISOLATION_SETTINGS = {
@@ -31,8 +31,8 @@ MOVEMENT_ISOLATION_SETTINGS = {
     "source_level_db": -6.0,
     "source_kind": "harmonic",
 }
-
-
+ 
+ 
 def _sample_config(
     rng: random.Random,
     used_render_seeds: set[int],
@@ -73,15 +73,15 @@ def _sample_config(
         source_level_db=round(rng.uniform(-12.0, -3.0), 4),
         source_kinds=(kind,),
     )
-
-
+ 
+ 
 def _signature(config: SceneConfig) -> str:
     values = asdict(config)
     values.pop("seed", None)
     payload = json.dumps(values, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
+ 
+ 
 def build_parameter_sweep(
     output_dir: str | Path,
     counts: dict[str, int] | None = None,
@@ -90,7 +90,7 @@ def build_parameter_sweep(
     movement_isolation: bool = False,
 ) -> tuple[list[dict], dict]:
     """Write a split-audited JSONL manifest; render WAVs only when requested.
-
+ 
     movement_region_holdout isolates higher movement extents in validation and test.
     movement_isolation fixes all non-movement scene variables to isolate excursion.
     """
@@ -99,13 +99,13 @@ def build_parameter_sweep(
         raise ValueError("counts must define train, validation, and test")
     if any(not isinstance(v, int) or v < 1 for v in counts.values()):
         raise ValueError("each split count must be a positive integer")
-
+ 
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     used_render_seeds: set[int] = set()
     seen_signatures: dict[str, str] = {}
     records: list[dict] = []
-
+ 
     for split, count in counts.items():
         rng = random.Random(SPLIT_SEEDS[split])
         for index in range(count):
@@ -171,7 +171,7 @@ def build_parameter_sweep(
                 render_scene(config, root / wav_name)
                 row["audio_file"] = wav_name
             records.append(row)
-
+ 
     manifest_path = root / "manifest.jsonl"
     manifest_path.write_text(
         "".join(json.dumps(row, sort_keys=True) + "\n" for row in records),
@@ -203,8 +203,8 @@ def build_parameter_sweep(
         json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     return records, audit
-
-
+ 
+ 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", default="/tmp/psychic-spatial-sweep")
@@ -227,7 +227,7 @@ def main(argv=None) -> int:
     )
     print(json.dumps(audit, indent=2, sort_keys=True))
     return 0
-
-
+ 
+ 
 if __name__ == "__main__":
     raise SystemExit(main())

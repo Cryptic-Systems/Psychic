@@ -9,6 +9,8 @@ on:
       - specialists/spatial_production/synthetic/test_time_frequency_counterfactual_audit.py
       - specialists/spatial_production/synthetic/time_frequency_spatial_cues.py
       - specialists/spatial_production/synthetic/source_dominance_counterfactual_audit.py
+      - specialists/spatial_production/synthetic/frame_local_trajectory_audit.py
+      - specialists/spatial_production/synthetic/test_frame_local_trajectory_audit.py
       - specialists/spatial_production/synthetic/test_source_dominance_counterfactual_audit.py
       - specialists/spatial_production/synthetic/test_time_frequency_spatial_cues.py
       - tests/test_spatial_production_synthetic.py
@@ -46,6 +48,9 @@ jobs:
       - name: Run source-dominance counterfactual audit tests
         run: |
           python -m unittest specialists.spatial_production.synthetic.test_source_dominance_counterfactual_audit -v
+      - name: Run frame-local trajectory audit tests
+        run: |
+          python -m unittest specialists.spatial_production.synthetic.test_frame_local_trajectory_audit -v
       - name: Run time-frequency spatial cue tests
         run: |
           python -m unittest specialists.spatial_production.synthetic.test_time_frequency_spatial_cues -v
@@ -69,6 +74,10 @@ jobs:
         run: |
           python specialists/spatial_production/synthetic/source_dominance_counterfactual_audit.py --output-dir /tmp/psychic-spatial-dominance --report /tmp/psychic-spatial-dominance-report.json --seeds 16
           python specialists/spatial_production/synthetic/source_dominance_counterfactual_audit.py --output-dir /tmp/psychic-spatial-dominance-100000 --report /tmp/psychic-spatial-dominance-report-100000.json --seeds 16 --seed-offset 100000
+      - name: Run frame-local cross-band trajectory counterfactuals on independent seed sets
+        run: |
+          python specialists/spatial_production/synthetic/frame_local_trajectory_audit.py --output-dir /tmp/psychic-spatial-frame-local --report /tmp/psychic-spatial-frame-local-report.json --seeds 12
+          python specialists/spatial_production/synthetic/frame_local_trajectory_audit.py --output-dir /tmp/psychic-spatial-frame-local-100000 --report /tmp/psychic-spatial-frame-local-report-100000.json --seeds 12 --seed-offset 100000
       - name: Render controlled multi-source counterfactuals locally
         run: |
           python specialists/spatial_production/synthetic/mixture_ambiguity.py \
@@ -106,6 +115,8 @@ jobs:
             /tmp/psychic-spatial-time-frequency-report-100000.json
             /tmp/psychic-spatial-dominance-report.json
             /tmp/psychic-spatial-dominance-report-100000.json
+            /tmp/psychic-spatial-frame-local-report.json
+            /tmp/psychic-spatial-frame-local-report-100000.json
             /tmp/psychic-spatial-mixture-ambiguity-report.json
             /tmp/psychic-spatial-multisource-movement-report.json
             /tmp/psychic-spatial-multisource-movement-report-100000.json

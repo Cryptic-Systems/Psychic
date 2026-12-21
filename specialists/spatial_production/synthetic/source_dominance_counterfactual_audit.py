@@ -174,7 +174,7 @@ def main(argv=None):
     report = run_audit(args.output_dir, args.seeds, args.seed_offset)
     destination = Path(args.report)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n",
+    destination.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
                            encoding="utf-8")
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0

@@ -27,3 +27,27 @@ All outputs are aggregate metadata. Generated WAVs and training feature files ar
 ## Status
 
 Implementation and automated tests have been added to the Spatial multi-source ambiguity workflow. Results are pending CI execution. Do not treat this design note as a completed experiment or as a pass/fail result.
+
+
+## First completed run: run 3
+
+Workflow run 3 completed successfully on commit `d44ac6a8fa6839f903113a50572f20e580820b45`. The estimator was fitted on 180 single-source training scenes, with 40 validation and 40 test scenes. It was then frozen and evaluated on 12 scenes per two-source case. No mixture scene was used for fitting or model selection.
+
+| Two-source condition | Source movement extents | Mean frozen prediction | Construction-setting MAE |
+|---|---:|---:|---:|
+| Co-located static | [0, 0] | 0.15490 | 0.15490 |
+| Separated static | [0, 0] | 0.13149 | 0.13149 |
+| Separated, one mover | [0.15, 0] | 0.11747 | Not scored: no scalar target |
+| Separated, equal movers | [0.15, 0.15] | 0.12961 | 0.02039 |
+
+The model produces substantial positive movement estimates on both static mixture cases. It also underestimates the equal-movement mixture. In the one-mover mixture the output is reported only as a diagnostic, not as an error against an invented scalar target.
+
+The earlier broadband ILD-only probe independently found that separated static sources had mean pan-position standard deviation 0.04088, p90-p10 range 0.10687, and total variation 1.28857, while the co-located static control was zero on these metrics. The static mixture can therefore generate movement-like aggregate stereo statistics even with full temporal measurement coverage.
+
+### Decision
+
+The frozen single-source estimator is not a valid multi-source movement estimator. Do not promote it for mixtures, do not reinterpret the scalar output as a source track, and do not patch this by adding source-count or generator metadata to the feature vector. The evidence supports preserving a distinct mixture-ambiguity state and requiring a separate, validated multi-source target definition before any mixture model is trained.
+
+### Independent replication
+
+The audit now offsets both training-scene and mixture-scene seeds. Two independent seed-offset replications (100000 and 200000) have been added to the workflow. Their results are pending. The first run is a counterexample, not yet a calibrated mixture detector or an abstention threshold.

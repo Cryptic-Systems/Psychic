@@ -65,6 +65,26 @@ class SyntheticGeneratorTests(unittest.TestCase):
             self.assertEqual(manifest["construction_truth"]["source_frequency_offsets_hz"],
                              [0.0, 0.0])
 
+    def test_source_envelope_modulation_is_deterministic_and_manifested(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = SceneConfig(
+                seed=23, source_count=2, duration_s=0.5,
+                source_pan_offsets=(-0.5, 0.5),
+                source_envelope_modulation_depths=(0.8, 0.8),
+                source_envelope_modulation_rates_hz=(1.2, 1.2),
+                source_envelope_modulation_phases_rad=(0.0, 3.141592653589793),
+            )
+            a, b = root / "a.wav", root / "b.wav"
+            manifest = render_scene(config, a)
+            render_scene(config, b)
+            self.assertEqual(a.read_bytes(), b.read_bytes())
+            truth = manifest["construction_truth"]
+            self.assertEqual(truth["source_envelope_modulation_depths"], [0.8, 0.8])
+            self.assertEqual(truth["source_envelope_modulation_rates_hz"], [1.2, 1.2])
+            self.assertEqual(truth["source_envelope_modulation_phases_rad"],
+                             [0.0, 3.141592653589793])
+
     def test_invalid_controls_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):

@@ -96,9 +96,13 @@ def _make_training_split(work: Path, split: str, count: int,
         rng = random.Random(1010000 + seed_offset + i * 59)
         primary, secondary = ALL_TRAIN_PAIRS[rng.randrange(len(ALL_TRAIN_PAIRS))]
         condition = _random_condition(rng)
-        rows.extend(_render_pair(work, len(rows), seed, source_seed,
-                                 primary, secondary,
-                                 "domain_randomized_two_source_training", condition))
+        paired_rows = _render_pair(work, len(rows), seed, source_seed,
+                                   primary, secondary,
+                                   "domain_randomized_two_source_training", condition)
+        for row in paired_rows:
+            row["source_triplet"] = [primary, secondary, "none"]
+            row["secondary_level_offsets_db"] = [row["secondary_level_offset_db"], 0.0]
+        rows.extend(paired_rows)
     return rows
 
 

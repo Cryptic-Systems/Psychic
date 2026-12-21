@@ -67,8 +67,8 @@ jobs:
             --seeds 12 --seed-offset 100000
       - name: Run matched movement versus source-dominance counterfactuals on independent seed sets
         run: |
-          python specialists/spatial_production/synthetic/source_dominance_counterfactual_audit.py \\\n            --output-dir /tmp/psychic-spatial-dominance --report /tmp/psychic-spatial-dominance-report.json --seeds 16
-          python specialists/spatial_production/synthetic/source_dominance_counterfactual_audit.py \\\n            --output-dir /tmp/psychic-spatial-dominance-100000 --report /tmp/psychic-spatial-dominance-report-100000.json --seeds 16 --seed-offset 100000
+          python specialists/spatial_production/synthetic/source_dominance_counterfactual_audit.py --output-dir /tmp/psychic-spatial-dominance --report /tmp/psychic-spatial-dominance-report.json --seeds 16
+          python specialists/spatial_production/synthetic/source_dominance_counterfactual_audit.py --output-dir /tmp/psychic-spatial-dominance-100000 --report /tmp/psychic-spatial-dominance-report-100000.json --seeds 16 --seed-offset 100000
       - name: Render controlled multi-source counterfactuals locally
         run: |
           python specialists/spatial_production/synthetic/mixture_ambiguity.py \

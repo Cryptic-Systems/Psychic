@@ -36,7 +36,7 @@ class FrequencyResolvedSpatialIldTests(unittest.TestCase):
     def test_probe_reports_all_counterfactual_cases_without_fitting(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = run_probe(tmp, scenes_per_case=4)
-        self.assertEqual(report["record_count"], 20)
+        self.assertEqual(report["record_count"], 40)
         self.assertFalse(report["estimator_fitted"])
         self.assertFalse(report["thresholds_calibrated"])
         self.assertFalse(report["human_gold_present"])
@@ -44,6 +44,9 @@ class FrequencyResolvedSpatialIldTests(unittest.TestCase):
             "colocated_static_pair", "separated_static_pair",
             "separated_equal_movers", "single_moving_source",
             "single_frequency_panned_source",
+            "single_frequency_panned_matched_control",
+            "mixture_exact_frequency_overlap", "mixture_near_frequency_overlap",
+            "mixture_partial_harmonic_overlap", "mixture_spectrally_separated",
         })
 
 

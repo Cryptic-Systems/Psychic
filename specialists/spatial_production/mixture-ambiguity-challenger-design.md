@@ -184,3 +184,10 @@ However, the joint acoustic corner and relative-level extremes remain seed-sensi
 This is the strongest evidence so far that broader source-pair training helps the detector generalize to higher source counts. It is still not a reliable all-condition ambiguity detector. Do not enable automatic mixture classification or abstention, and do not feed the score into movement estimation.
 
 The next experiment should train across source counts one through three, with broad relative-level and acoustic randomization, then test four-source mixtures and held-out acoustic/level combinations. The purpose is to distinguish robust mixture recognition from a two-source-specific cue. Continue measuring both false alarms and misses, plus selective-risk transfer. These remain synthetic construction results, not perceptual source-count validation.
+
+
+## Next gate: generalize from one-to-three sources to four
+
+The three-source result supports the hypothesis that training across multiple source counts may improve mixture recognition. The next challenger trains on single-, two-, and three-source scenes with randomized pan, width, movement, frequency offsets, and relative levels. It then evaluates four-source mixtures that are absent from training, including general, joint-acoustic-corner, and extreme-relative-level conditions.
+
+The implementation is `synthetic/mixture_ambiguity_four_source.py`, with a dedicated test and workflow. Threshold selection remains validation-only; test reports include source-quad and level-stratified error rates plus report-only selective-risk curves. No automatic classification or abstention is enabled. Tests and independent full runs are pending.

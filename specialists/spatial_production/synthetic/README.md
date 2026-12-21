@@ -1,6 +1,6 @@
 # Synthetic generator, source references, DSP probes, and parameter sweeps
 
-A standard-library-only procedural stereo-scene generator. It creates original harmonic, percussive, and noise textures, supports per-source placement/movement and explicit frequency offsets, writes stereo PCM16 WAV, and records exact construction parameters in a JSON sidecar. Companion exporters provide dry per-source stereo references for selected benchmark cases.
+A standard-library-only procedural stereo-scene generator. It creates original harmonic, percussive, and noise textures, supports per-source placement/movement/relative levels and explicit frequency offsets, writes stereo PCM16 WAV, and records exact construction parameters in a JSON sidecar. Companion exporters provide dry per-source stereo references for selected benchmark cases.
 
 ## Run
 
@@ -37,6 +37,7 @@ The metadata-only mode is safe to run in CI. Rendered WAVs must remain local/tra
 - `movement_extent`: shared sinusoidal pan excursion.
 - `source_movement_extents`: optional independent per-source movement amounts.
 - `source_kinds`: optional per-source `harmonic`, `percussive`, or `noise` recipe.
+- `source_level_offsets_db`: optional per-source gain offsets relative to `source_level_db`, in dB and bounded to [-60, 24]. These preserve relative source balance while the final scene limiter applies one shared peak scale.
 - `source_frequency_offsets_hz`: optional per-source offsets from the seeded base frequency.
 - `stereo_width`: amount of delayed polarity-opposed side component.
 - `reverb_decay_s`: deterministic feedback-delay ambience field; zero is dry.
@@ -47,7 +48,7 @@ These parameters are construction truth, not perceptual labels. The generator is
 
 ## Source references
 
-`source_references.py` exports one stereo reference per source for selected benchmark cases. References preserve configured source pan/movement and use a shared gain, but are pre-width and pre-reverb; they sum to the dry spatialized mixture within PCM quantization, not the final effected mix. Keep references outside the repository.
+`source_references.py` exports one stereo reference per source for selected benchmark cases. References preserve configured source pan/movement/relative level and use one shared final peak scale, but are pre-width and pre-reverb; they sum to the dry spatialized mixture within PCM quantization, not the final effected mix. The reference renderer uses the same `source_seed` as the scene renderer so paired source references reconstruct the intended mix even when an explicit source seed is supplied. Keep references outside the repository.
 
 ## Frequency-dependent panning
 
@@ -182,3 +183,8 @@ The workflow now runs two independent seeds with 60 scenes per source kind per s
 ### Graded envelope dose response
 
 The paired envelope suite includes four exponential decay doses, with shared-channel gain profiles exp(-a·t) for a = 1.5, 3, 6, and 9, plus flat and late-ramp controls. The frozen estimator is trained only on flat scenes and tested on paired variants of unseen base scenes. Support/error associations are post-fit report-only diagnostics, pooled and within source family. The workflow uses two independent seeds and 60 scenes per source kind per seed. No source labels or renderer settings enter the estimator or support diagnostics.
+
+
+### Relative source-level controls (generator v0.5.0)
+
+The scene renderer now supports optional `source_level_offsets_db`, one gain offset per source, bounded to [-60, 24] dB. Each source is scaled before summation; the scene still receives one shared peak-normalization scale, so the relative balance is retained. The source-reference exporter applies the same per-source gains and shared scale, and now honors an explicit `source_seed` exactly as the scene renderer does. These controls make it possible to stress-test mixtures where one source is dominant or nearly masked by another. They are construction parameters only, not perceptual masking or audibility labels.

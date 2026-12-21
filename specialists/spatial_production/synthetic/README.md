@@ -122,3 +122,8 @@ This tests whether a compact monotonic proxy-to-setting calibration extrapolates
 ### Frozen calibration transfer check
 
 After the controlled isolation calibration is selected, `movement_transfer_evaluation.py` loads its frozen feature and affine parameters and evaluates them unchanged on the separate mixed-condition movement-region holdout feature set. It reports each external split separately and performs no fitting, feature selection, or threshold tuning on that dataset. This is the next check for whether the near-perfect isolated relationship survives source, level, width, and other nuisance variation. A poor transfer score is evidence that the proxy is condition-dependent, not a reason to tune against the external test. Results remain synthetic construction truth, not perceptual validation.
+
+
+### Mixed-condition movement calibration
+
+The workflow now runs a second, independent calibration on the mixed-condition movement-region dataset. It fits candidate one-feature affine proxies on that dataset's training partition, selects only by its validation partition, and evaluates once on its untouched higher-movement test partition. This is distinct from the frozen-transfer check: frozen transfer measures portability of the isolation calibration, while mixed-condition recalibration measures whether the current feature candidates can learn a condition-aware mapping from mixed-condition training evidence. Both are synthetic renderer-setting experiments; neither establishes human perceptual accuracy. The report records its dataset condition explicitly.

@@ -26,6 +26,48 @@ def _ild_to_equal_power_pan(ild_db: float) -> float:
     return 2.0 * theta / math.pi - 1.0
 
 
+def _trajectory_shape(pan: list[float]) -> dict:
+    """Describe path geometry; lag is in windows, not calibrated Hz."""
+    if len(pan) < 3:
+        return {
+            "total_variation": None,
+            "net_displacement": None,
+            "directional_consistency": None,
+            "direction_reversals": None,
+            "strongest_autocorrelation": None,
+            "strongest_autocorrelation_lag_windows": None,
+        }
+    steps = [b - a for a, b in zip(pan, pan[1:])]
+    total = sum(abs(step) for step in steps)
+    net = pan[-1] - pan[0]
+    signs = [1 if step > 1e-4 else -1 if step < -1e-4 else 0 for step in steps]
+    nonzero = [sign for sign in signs if sign]
+    reversals = sum(a != b for a, b in zip(nonzero, nonzero[1:]))
+    mean = sum(pan) / len(pan)
+    centered = [value - mean for value in pan]
+    energy = sum(value * value for value in centered)
+    best_corr = None
+    best_lag = None
+    if energy > 1e-12:
+        for lag in range(2, len(centered) // 2 + 1):
+            numerator = sum(a * b for a, b in zip(centered, centered[lag:]))
+            denominator = math.sqrt(
+                sum(value * value for value in centered[:-lag]) *
+                sum(value * value for value in centered[lag:])
+            )
+            corr = numerator / denominator if denominator > 1e-12 else None
+            if corr is not None and (best_corr is None or corr > best_corr):
+                best_corr, best_lag = corr, lag
+    return {
+        "total_variation": total,
+        "net_displacement": net,
+        "directional_consistency": abs(net) / total if total > 1e-12 else 0.0,
+        "direction_reversals": reversals,
+        "strongest_autocorrelation": best_corr,
+        "strongest_autocorrelation_lag_windows": best_lag,
+    }
+
+
 def summarize_movement_evidence(track: dict) -> dict:
     """Summarize spatial excursion and content stability without classifying.
 
@@ -48,6 +90,7 @@ def summarize_movement_evidence(track: dict) -> dict:
     ]
     pan = [_ild_to_equal_power_pan(value) for value in valid_ild]
     pan_steps = [abs(b - a) for a, b in zip(pan, pan[1:])]
+    trajectory = _trajectory_shape(pan)
     rms_mean = sum(rms) / len(rms) if rms else 0.0
     rms_std = math.sqrt(sum((value-rms_mean)**2 for value in rms) / len(rms)) if rms else 0.0
     rms_cv = rms_std / rms_mean if rms_mean > 1e-12 else None
@@ -66,7 +109,11 @@ def summarize_movement_evidence(track: dict) -> dict:
             "mean_absolute_pan_step": (
                 sum(pan_steps) / len(pan_steps) if pan_steps else None
             ),
-            "semantics": "equal-power pan-law inversion of broadband ILD; single-source engineering proxy",
+            "trajectory_shape": trajectory,
+            "semantics": (
+                "equal-power pan-law inversion of broadband ILD; single-source "
+                "engineering proxy; autocorrelation lag is measured in windows"
+            ),
         },
         "content_change_evidence": {
             "valid_adjacent_spectral_pairs": len(similarities),
@@ -81,7 +128,7 @@ def summarize_movement_evidence(track: dict) -> dict:
         "abstention_reason": abstention_reason,
         "movement_label": None,
         "interpretation": (
-            "spatial excursion and content change are reported independently; "
-            "no movement label is emitted"
+            "spatial excursion, trajectory shape, and content change are reported "
+            "independently; no movement label is emitted"
         ),
     }

@@ -44,6 +44,27 @@ class MovementEvidenceTests(unittest.TestCase):
             changing_content["content_change_evidence"]["mean_adjacent_spectral_similarity"],
         )
 
+    def test_periodic_trajectory_has_reversals_and_repeated_shape_evidence(self):
+        import math
+        ild = [4.0 * math.sin(2.0 * math.pi * i / 16.0) for i in range(64)]
+        result = summarize_movement_evidence(self.make_track(ild))
+        shape = result["spatial_change_evidence"]["trajectory_shape"]
+        self.assertGreater(shape["total_variation"], 0.1)
+        self.assertGreaterEqual(shape["direction_reversals"], 4)
+        self.assertIsNotNone(shape["strongest_autocorrelation"])
+        self.assertGreater(shape["strongest_autocorrelation"], 0.5)
+        self.assertIsNotNone(shape["strongest_autocorrelation_lag_windows"])
+        self.assertEqual(result["diagnostic_state"], "abstain")
+        self.assertIsNone(result["movement_label"])
+
+    def test_static_trajectory_has_zero_path_length_and_no_periodicity(self):
+        result = summarize_movement_evidence(self.make_track([0.0] * 16))
+        shape = result["spatial_change_evidence"]["trajectory_shape"]
+        self.assertEqual(shape["total_variation"], 0.0)
+        self.assertEqual(shape["directional_consistency"], 0.0)
+        self.assertIsNone(shape["strongest_autocorrelation"])
+        self.assertIsNone(shape["strongest_autocorrelation_lag_windows"])
+
     def test_diagnostic_always_abstains_until_thresholds_are_validated(self):
         result = summarize_movement_evidence(
             self.make_track([0.0, -2.0, -4.0, -2.0, 0.0])

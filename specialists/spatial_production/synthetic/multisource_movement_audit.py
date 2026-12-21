@@ -72,8 +72,8 @@ def run_audit(output_dir: str | Path, seeds: int = 8,
             for name, (pans, extents, width, scalar_truth_valid) in CASES.items():
                 wav = work / f"{name}-{seed:03d}.wav"
                 config = SceneConfig(
-                    seed=81000 + seed,
-                    source_seed=91000 + seed,
+                    seed=81000 + seed_offset + seed,
+                    source_seed=91000 + seed_offset + seed,
                     sample_rate=12000,
                     duration_s=2.0,
                     source_count=2,

@@ -140,11 +140,12 @@ def _make_four_source_test(work: Path, split: str, count: int,
             }
             name = "heldout_four_source_acoustic_corner"
         elif split == "levels":
-            # Untouched extremes outside the symmetric training range.
-            levels = ((-36.0, -36.0, -36.0),
-                      (-36.0, 30.0, -30.0),
-                      (30.0, -36.0, 30.0),
-                      (36.0, 36.0, 36.0))
+            # Untouched negative-gain extremes outside the symmetric training range;
+            # positive offsets respect the renderer's +24 dB safety bound.
+            levels = ((-48.0, -48.0, -48.0),
+                      (-48.0, 24.0, -36.0),
+                      (24.0, -48.0, 24.0),
+                      (24.0, 24.0, 24.0))
             a, b, c = levels[i % len(levels)]
             condition = {
                 "primary_pan": -0.15, "secondary_pan": 0.15,

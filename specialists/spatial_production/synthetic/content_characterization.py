@@ -1,8 +1,8 @@
 """Bounded, audio-derived source-content descriptors for offline Spatial research.
 
 These are engineering proxies, not source identity or perceptual labels. The
-implementation uses fixed 256-sample frames, 128-sample hops, and 32 fixed
-spectral bins; it does not inspect generator metadata.
+implementation uses fixed 256-sample non-overlapping frames and 12 Goertzel
+frequency probes; it does not inspect generator metadata.
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ except ImportError:
     from dsp_measurements import _read_stereo_pcm16
 
 FRAME_SIZE = 256
-HOP_SIZE = 128
-SPECTRAL_BINS = tuple(range(2, 65, 2))
+HOP_SIZE = 256
+SPECTRAL_BINS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64)
 
 
 def _percentile(values: list[float], fraction: float) -> float:
@@ -28,6 +28,16 @@ def _percentile(values: list[float], fraction: float) -> float:
     upper = min(len(ordered) - 1, lower + 1)
     weight = position - lower
     return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
+
+
+def _goertzel_power(samples: list[float], coefficient: float) -> float:
+    previous = 0.0
+    previous2 = 0.0
+    for sample in samples:
+        current = sample + coefficient * previous - previous2
+        previous2, previous = previous, current
+    return max(0.0, previous2 * previous2 + previous * previous
+               - coefficient * previous * previous2)
 
 
 def extract_content_features(audio_path: str | Path) -> dict[str, float]:
@@ -49,14 +59,8 @@ def extract_content_features(audio_path: str | Path) -> dict[str, float]:
 
     window = [0.5 - 0.5 * math.cos(2.0 * math.pi * i / (FRAME_SIZE - 1))
               for i in range(FRAME_SIZE)]
-    cos_table = {
-        k: [math.cos(2.0 * math.pi * k * i / FRAME_SIZE) for i in range(FRAME_SIZE)]
-        for k in SPECTRAL_BINS
-    }
-    sin_table = {
-        k: [math.sin(2.0 * math.pi * k * i / FRAME_SIZE) for i in range(FRAME_SIZE)]
-        for k in SPECTRAL_BINS
-    }
+    coefficients = {k: 2.0 * math.cos(2.0 * math.pi * k / FRAME_SIZE)
+                    for k in SPECTRAL_BINS}
     rms_frames: list[float] = []
     spectrum = [0.0 for _ in SPECTRAL_BINS]
     frame_count = 0
@@ -68,9 +72,7 @@ def extract_content_features(audio_path: str | Path) -> dict[str, float]:
         for channel in (l_frame, r_frame):
             tapered = [sample * window[i] for i, sample in enumerate(channel)]
             for bin_index, k in enumerate(SPECTRAL_BINS):
-                real = sum(tapered[i] * cos_table[k][i] for i in range(FRAME_SIZE))
-                imag = sum(tapered[i] * sin_table[k][i] for i in range(FRAME_SIZE))
-                spectrum[bin_index] += (real * real + imag * imag) / 2.0
+                spectrum[bin_index] += _goertzel_power(tapered, coefficients[k]) / 2.0
         frame_count += 1
 
     if frame_count == 0:

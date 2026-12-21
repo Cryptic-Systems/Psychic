@@ -1,0 +1,63 @@
+name: Spatial Three-source Mixture Generalization
+
+on:
+  push:
+    branches:
+      - research/psychoacoustic-foundation
+    paths:
+      - specialists/spatial_production/synthetic/mixture_ambiguity_three_source.py
+      - specialists/spatial_production/synthetic/test_mixture_ambiguity_three_source.py
+      - specialists/spatial_production/synthetic/mixture_ambiguity_domain_randomization.py
+      - specialists/spatial_production/synthetic/mixture_ambiguity_detector.py
+      - specialists/spatial_production/synthetic/generator.py
+      - specialists/spatial_production/synthetic/feature_extraction.py
+      - specialists/spatial_production/synthetic/content_characterization.py
+      - specialists/spatial_production/synthetic/dsp_measurements.py
+      - specialists/spatial_production/synthetic/baseline_training.py
+      - tests/test_spatial_production_synthetic.py
+      - .github/workflows/spatial-mixture-three-source.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  three-source-generalization:
+    name: Evaluate three-source generalization
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/psychoacoustic-foundation
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run three-source challenger tests
+        run: |
+          python -m unittest specialists.spatial_production.synthetic.test_mixture_ambiguity_three_source -v
+      - name: Run primary three-source generalization experiment
+        run: |
+          python specialists/spatial_production/synthetic/mixture_ambiguity_three_source.py \
+            --output-dir /tmp/psychic-spatial-mixture-three-source \
+            --report /tmp/psychic-spatial-mixture-three-source-report.json
+      - name: Repeat on independent procedural seeds
+        run: |
+          python specialists/spatial_production/synthetic/mixture_ambiguity_three_source.py \
+            --output-dir /tmp/psychic-spatial-mixture-three-source-100000 \
+            --report /tmp/psychic-spatial-mixture-three-source-report-100000.json \
+            --seed-offset 100000
+      - name: Print aggregate diagnostics only
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-mixture-three-source-report.json')), indent=2, sort_keys=True))"
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-mixture-three-source-report-100000.json')), indent=2, sort_keys=True))"
+      - name: Retain metadata-only reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-mixture-three-source-${{ github.run_number }}
+          path: |
+            /tmp/psychic-spatial-mixture-three-source-report.json
+            /tmp/psychic-spatial-mixture-three-source-report-100000.json
+          if-no-files-found: error
+          retention-days: 30

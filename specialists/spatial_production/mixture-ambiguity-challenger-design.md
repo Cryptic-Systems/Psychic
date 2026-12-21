@@ -83,4 +83,27 @@ The detector challenger now:
 - also includes relative-level variation in the unseen-source-family and held-out acoustic-condition tests;
 - reports false alarms and missed mixtures by secondary-source level, in addition to aggregate and condition-level results.
 
-This follow-up remains synthetic construction discrimination. The new run is pending; no production threshold or abstention policy is enabled.
+## Relative-level follow-up results
+
+Dedicated workflow run 9 completed successfully with primary and independent seed-offset reports. Both validation sets were perfect (AUC and balanced accuracy 1.0; selected research threshold 0.5). The held-out results were mixed:
+
+| Held-out condition | Seed set | ROC AUC | Balanced accuracy | Single-source false-alarm rate | Mixture miss rate |
+|---|---|---:|---:|---:|---:|
+| Relative-level extremes | Primary | 1.000 | 1.000 | 0.000 | 0.000 |
+| Relative-level extremes | Independent 100k | 1.000 | 1.000 | 0.000 | 0.000 |
+| Unseen percussive source family | Primary | 1.000 | 0.500 | 1.000 | 0.000 |
+| Unseen percussive source family | Independent 100k | 1.000 | 0.9167 | 0.000 | 0.1667 |
+| Held-out overlap/width/pan | Primary | 0.099 | 0.500 | 1.000 | 0.000 |
+| Held-out overlap/width/pan | Independent 100k | 0.204 | 0.500 | 0.000 | 1.000 |
+
+The level-stratified reports show that the relative-level extreme condition was correctly separated at the validation threshold across all four held-out offsets in both runs. That is a useful narrow result: relative-level variation alone did not defeat this synthetic paired detector under the tested fixed spatial/frequency condition.
+
+However, the detector failed catastrophically in the held-out overlap/width/pan condition: one seed set marked every single-source control as a mixture, while the independent set missed every mixture. The percussive source-family test had perfect ranking AUC in both sets, but threshold transfer still ranged from a 100% false-alarm rate to a 16.7% mixture miss rate. Thus even high ROC AUC is insufficient when the operating threshold shifts across acoustic conditions.
+
+### Decision
+
+The relative-level control improved the experiment and established a narrow level-robustness result, but it did not produce a reliable ambiguity detector. Do not enable automatic mixture classification, confidence gating, or abstention. Keep the score report-only and do not feed it into the movement estimator.
+
+The next useful improvement is broader domain randomization during training—include all three procedural source families and varied spatial/frequency conditions, then test held-out combinations of those known factors on independent seeds. Keep the model and threshold selection separated from test data, and continue reporting both false alarms and missed mixtures. This is still synthetic construction discrimination, not perceptual source separation or real-recording validation.
+
+The newer validation run also includes the source-seed validation correction and refreshed source-reference schema assertion; its full report is pending. No production threshold or abstention policy is enabled.

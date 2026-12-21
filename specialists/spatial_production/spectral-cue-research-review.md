@@ -131,3 +131,27 @@ Do not add IPD/coherence features to the production feature schema until the gen
 - Current stereo generator is not HRTF/binaural ground truth.
 - DSP and time-frequency measurements are engineering diagnostics, not perceptual labels.
 - The research direction is to improve evidence and abstention, not to make the system more confident from ambiguous cues.
+
+
+## Implemented measurement probe (research-only)
+
+The first bounded probe is implemented in
+`specialists/spatial_production/synthetic/time_frequency_spatial_cues.py`,
+with tests in `test_time_frequency_spatial_cues.py`.
+
+- Standard-library-only, deterministic Hann-windowed direct-DFT probes at six fixed frequencies (250, 500, 1000, 2000, 4000, 6000 Hz).
+- 512-sample frames and 256-sample hop by default; frame size is bounded to powers of two from 128 to 4096.
+- Per-frame/per-frequency ILD in dB and IPD in circular radians.
+- Per-frequency inter-frame cross-spectral coherence, calculated as the magnitude of the sum of complex cross spectra divided by the square root of accumulated channel energies.
+- Frames below a PCM16-LSB RMS support floor are marked invalid; invalid frames have no cue rows. Silence therefore remains unsupported, not zero-valued evidence.
+- The report preserves per-frame cue observations and valid-frame coverage; it does not emit source-count predictions, confidence, or source identities.
+- Tests cover identical channels (zero ILD/IPD and near-unit coherence), phase wrapping range, silence/unsupported behavior, and invalid analysis geometry/Nyquist probes.
+
+Important limitations:
+- Fixed-frequency probes are a compact diagnostic, not a full-resolution STFT or perceptual filterbank.
+- The coherence measure aggregates over time and can be dominated by high-energy frames; it is not a calibrated binaural coherence estimator.
+- The support gate is a numerical guard only, not a calibrated reliability threshold.
+- The current stereo renderer does not provide HRTF-grounded IPD/ITD semantics.
+- No mixture-classification experiment or model fitting has yet been run with these measurements.
+
+The probe is registered in the Spatial synthetic test suite and the multi-source ambiguity workflow. CI and the workflow are pending at the time of this note. No production feature schema or model has changed.

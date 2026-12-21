@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 
 try:
-    from .parameter_sweep import build_parameter_sweep
+    from .parameter_sweep import build_parameter_sweep, MOVEMENT_ABLATIONS
 except ImportError:
-    from parameter_sweep import build_parameter_sweep
+    from parameter_sweep import build_parameter_sweep, MOVEMENT_ABLATIONS
 
 
 class ParameterSweepTests(unittest.TestCase):
@@ -97,6 +97,41 @@ class ParameterSweepTests(unittest.TestCase):
             self.assertLessEqual(max(values["validation"]), 0.17)
             self.assertGreaterEqual(min(values["test"]), 0.17)
             self.assertEqual(list(Path(tmp).glob("*.wav")), [])
+
+    def test_each_movement_ablation_varies_only_its_named_nuisance(self):
+        baseline = {
+            "sample_rate": 12000, "duration_s": 2.0, "source_count": 1,
+            "placement_pan": 0.0, "movement_cycles": 1.0, "stereo_width": 0.0,
+            "direct_to_reverb_db": 18.0, "reverb_decay_s": 0.0,
+            "source_level_db": -6.0, "source_seed": 90210,
+        }
+        for nuisance in MOVEMENT_ABLATIONS:
+            with self.subTest(nuisance=nuisance), tempfile.TemporaryDirectory() as tmp:
+                rows, audit = build_parameter_sweep(
+                    tmp, {"train": 30, "validation": 12, "test": 12},
+                    movement_region_holdout=True, movement_ablation=nuisance)
+                self.assertEqual(audit["movement_ablation"], nuisance)
+                self.assertEqual(audit["unique_configuration_signatures"], len(rows))
+                self.assertEqual(audit["unique_render_seeds"], len(rows))
+                self.assertEqual({row["ablation_variable"] for row in rows}, {nuisance})
+                for row in rows:
+                    config = row["config"]
+                    for key, value in baseline.items():
+                        if key != nuisance:
+                            self.assertEqual(config[key], value)
+                    if nuisance != "source_kind":
+                        self.assertEqual(config["source_kinds"], ("harmonic",))
+                    else:
+                        self.assertIn(config["source_kinds"][0], ("harmonic", "percussive", "noise"))
+                    self.assertEqual(row["experiment_condition"], f"movement_ablation_{nuisance}")
+                movement = {
+                    split: [row["config"]["movement_extent"] for row in rows if row["split"] == split]
+                    for split in ("train", "validation", "test")
+                }
+                self.assertLessEqual(max(movement["train"]), 0.12)
+                self.assertGreaterEqual(min(movement["validation"]), 0.12)
+                self.assertLessEqual(max(movement["validation"]), 0.17)
+                self.assertGreaterEqual(min(movement["test"]), 0.17)
 
     def test_parameter_sweep_is_reproducible(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:

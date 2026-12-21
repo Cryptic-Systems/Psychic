@@ -61,6 +61,10 @@ The temporal probe also reports per-source windowed ILD trajectories, adjacent-w
 
 The DSP measurement stage marks ILD windows invalid when combined stereo RMS falls below 3% of the peak window RMS in that scene. Feature extraction excludes those windows before computing pan-trajectory summaries and requires at least three valid windows. This reduces tail/noise-floor domination in the broadband ILD proxy; it does not solve source-content confounding or create perceptual movement labels. The feature schema is versioned `0.4.0` because this changes measurement semantics. It also records pan-path total variation, directional consistency, direction reversals, and bounded autocorrelation evidence (maximum lag 256 windows). These remain broadband single-source proxies, not calibrated movement or perceptual labels.
 
+### Holdout confound reporting
+
+Tiered reports include per-split feature/target correlations and target ranges, plus gold-only error metrics grouped by source recipe, stereo-width band, movement-cycle band, and source level. These are diagnostic summaries only: nuisance strata are not model inputs, and validation/test labels remain excluded from fitting. They help reveal where synthetic-setting recovery breaks down without changing the held-out split.
+
 ## DSP measurements
 
 `dsp_measurements.py` reports M/S side-to-mid energy ratio (width proxy), inter-channel correlation and channel balance, and windowed ILD trajectory (placement/movement proxy). It explicitly marks depth, ambience, and source separation as not observable from this limited measurement set.

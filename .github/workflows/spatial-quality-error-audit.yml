@@ -43,20 +43,20 @@ jobs:
       - name: Extract audio-only features
         run: |
           python specialists/spatial_production/synthetic/feature_extraction.py \
-            --manifest /tmp/psychic-spatial-quality-error/manifest.jsonl \
+            --manifest /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/manifest.jsonl \
             --audio-root /tmp/psychic-spatial-quality-error \
-            --output /tmp/psychic-spatial-quality-error/features.jsonl
+            --output /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/features.jsonl
       - name: Audit untouched test errors against signal support
         run: |
           python specialists/spatial_production/synthetic/quality_error_audit.py \
-            --features /tmp/psychic-spatial-quality-error/features.jsonl \
-            --manifest /tmp/psychic-spatial-quality-error/manifest.jsonl \
+            --features /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/features.jsonl \
+            --manifest /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/manifest.jsonl \
             --audio-root /tmp/psychic-spatial-quality-error \
-            --output /tmp/psychic-spatial-quality-error/report.json
+            --output /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/report.json
       - name: Retain aggregate metadata only
         uses: actions/upload-artifact@v4
         with:
           name: psychic-spatial-quality-error-audit-${{ github.run_number }}-${{ matrix.seed_offset }}
-          path: /tmp/psychic-spatial-quality-error/report.json
+          path: /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/report.json
           if-no-files-found: error
           retention-days: 30

@@ -1,0 +1,47 @@
+name: Spatial Multi-source Ambiguity Probe
+
+on:
+  push:
+    branches:
+      - research/psychoacoustic-foundation
+    paths:
+      - specialists/spatial_production/synthetic/mixture_ambiguity.py
+      - specialists/spatial_production/synthetic/test_mixture_ambiguity.py
+      - .github/workflows/spatial-mixture-ambiguity.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  multisource-ambiguity:
+    name: Render controlled multi-source counterfactuals
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/psychoacoustic-foundation
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run multi-source ambiguity tests
+        run: |
+          python -m unittest specialists.spatial_production.synthetic.test_mixture_ambiguity -v
+      - name: Render controlled multi-source counterfactuals locally
+        run: |
+          python specialists/spatial_production/synthetic/mixture_ambiguity.py \
+            --output-dir /tmp/psychic-spatial-mixture-ambiguity \
+            --report /tmp/psychic-spatial-mixture-ambiguity-report.json \
+            --seeds 12
+      - name: Print aggregate diagnostics only
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-mixture-ambiguity-report.json')), indent=2, sort_keys=True))"
+      - name: Retain metadata-only report
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-mixture-ambiguity-${{ github.run_number }}
+          path: /tmp/psychic-spatial-mixture-ambiguity-report.json
+          if-no-files-found: error
+          retention-days: 30

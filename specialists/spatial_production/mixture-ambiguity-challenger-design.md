@@ -124,4 +124,27 @@ The first detector learned across relative source levels but remained unstable u
 - Test conditions are evaluated using a threshold selected on validation only, with false-alarm and missed-mixture rates reported by source pair and relative level.
 - A report-only selective-risk curve checks whether examples farther from the validation threshold are actually more reliable. The score margin is not called a probability and does not activate automatic abstention.
 
-The new implementation is `synthetic/mixture_ambiguity_domain_randomization.py`, with a dedicated test and workflow. Its tests and two independent full experiments are pending. This is still synthetic source-count discrimination, not perceptual source separation or real-recording validation.
+The implementation is `synthetic/mixture_ambiguity_domain_randomization.py`. Dedicated workflow run 3 passed unit tests and both independent full experiments.
+
+### Domain-randomized results
+
+| Held-out condition | Seed set | ROC AUC | Balanced accuracy | Single-source false-alarm rate | Mixture miss rate |
+|---|---|---:|---:|---:|---:|
+| Unseen source-pair composition | Primary | 0.600 | 0.575 | 0.075 | 0.775 |
+| Unseen source-pair composition | Independent 100k | 0.596 | 0.625 | 0.100 | 0.650 |
+| Held-out joint acoustic corner | Primary | 0.927 | 0.850 | 0.000 | 0.300 |
+| Held-out joint acoustic corner | Independent 100k | 0.816 | 0.600 | 0.750 | 0.050 |
+| Extreme relative levels | Primary | 0.650 | 0.575 | 0.500 | 0.350 |
+| Extreme relative levels | Independent 100k | 0.914 | 0.750 | 0.450 | 0.050 |
+
+Validation balanced accuracy was 0.8125 and 0.8594 respectively, with false-alarm rates 0.0625 in both runs. Held-out source-pair composition is the clearest failure: the detector misses 65–77.5% of mixtures, despite a low false-alarm rate. The joint acoustic condition varies substantially across seeds. Extreme-level performance also varies and retains high false-alarm rates.
+
+### Selective-risk interpretation
+
+The score-margin selective-risk curve is not a dependable universal abstention signal. At 25% coverage, balanced accuracy on held-out source-pair compositions was only 0.571 and 0.650, while mixture miss rates remained 0.857 and 0.700. The highest-margin subset therefore still missed most unseen-pair mixtures. Some other conditions improved at low coverage, but the behavior did not transfer consistently across conditions or seeds.
+
+### Decision and next gate
+
+Domain randomization improves training diversity but does not solve composition generalization. Do not enable automatic mixture classification, confidence gating, or abstention. Do not feed the score into the movement estimator. Keep the challenger report-only.
+
+The next experiment should include all two-source family combinations in training, then test genuinely new mixture complexity (three-source mixtures) and held-out acoustic combinations. This distinguishes pair-composition coverage from the ability to recognize more complex mixtures. Continue reporting false alarms, missed mixtures, and selective risk by condition. All results remain synthetic source-count discrimination, not perceptual source separation or real-recording validation.

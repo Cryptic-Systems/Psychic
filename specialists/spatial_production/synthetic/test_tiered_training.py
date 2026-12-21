@@ -65,6 +65,8 @@ class SpatialTieredTrainingTests(unittest.TestCase):
                     report = result["metrics_by_target"][target][split]
                     self.assertEqual(report["evaluation_tier"], "gold_only")
                     self.assertEqual(report["metrics"]["n"], 4)
+                    self.assertIn("pan_total_variation", report["diagnostics"]["feature_target_pearson_r"])
+                    self.assertIn("source_kind", report["diagnostics"]["nuisance_group_metrics"])
             saved = json.loads((root / "metrics.json").read_text())
             self.assertEqual(saved, result)
 

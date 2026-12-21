@@ -255,6 +255,12 @@ def run_probe(output_dir: str | Path, scenes_per_case: int = 12,
         "human_gold_present": False,
         "scope": "synthetic measurement diagnostic only; not source separation, perceptual localization, or real-recording validation",
         "counterfactual_extension": "matched harmonic source-frequency overlap sweep and single-source frequency-panned control; matched source seeds and harmonic recipes across this counterfactual family; construction settings are never estimator inputs",
+        "spectral_overlap_family": {
+            "mixture_source_recipe": ["harmonic", "harmonic"],
+            "single_source_control_recipe": ["harmonic"],
+            "paired_scene_seed_policy": "same scene and source seeds across all case indices for each scene index",
+            "frequency_offsets_hz": [0.0, 30.0, 180.0, 600.0],
+        },
         "groups": summaries,
         "audio_retention": "WAVs temporary and deleted; aggregate metrics only",
     }

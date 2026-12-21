@@ -17,6 +17,8 @@ class MixtureAmbiguityFourSourceTests(unittest.TestCase):
         self.assertEqual(report["heldout_tests"]["source_counts_seen_in_test"], [1, 4])
         self.assertTrue(report["training"]["audio_features_only"])
         self.assertTrue(report["training"]["source_count_and_renderer_metadata_excluded_from_features"])
+        self.assertTrue(report["training"]["single_source_control_matches_primary_source_gain"])
+        self.assertEqual(report["training"]["training_relative_gain_offsets_db"], [-24.0, 24.0])
         self.assertFalse(report["heldout_tests"]["test_data_used_for_threshold_or_model_selection"])
         self.assertFalse(report["interpretation"]["threshold_is_production_calibrated"])
         self.assertFalse(report["interpretation"]["automatic_abstention_enabled"])

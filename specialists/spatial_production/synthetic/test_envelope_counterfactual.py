@@ -49,9 +49,9 @@ class EnvelopeCounterfactualTests(unittest.TestCase):
             apply_envelope_counterfactual(source, output, "front_decay")
             before, after = self._read_stereo(source), self._read_stereo(output)
             for (left_a, right_a), (left_b, right_b) in zip(before, after):
-                if left_a and left_b and right_a and right_b:
+                if abs(left_b) > 1000 and abs(right_b) > 1000:
                     self.assertAlmostEqual(
-                        left_a / right_a, left_b / right_b, delta=0.02
+                        left_a / right_a, left_b / right_b, delta=0.01
                     )
             self.assertLess(abs(after[-1][0]), abs(before[-1][0]))
 
@@ -63,7 +63,7 @@ class EnvelopeCounterfactualTests(unittest.TestCase):
             apply_envelope_counterfactual(source, output, "late_ramp")
             before, after = self._read_stereo(source), self._read_stereo(output)
             self.assertEqual(after[0], (0, 0))
-            self.assertGreater(abs(after[-1][0]), abs(before[0][0]))
+            self.assertEqual(after[-1], before[-1])
 
 
 if __name__ == "__main__":

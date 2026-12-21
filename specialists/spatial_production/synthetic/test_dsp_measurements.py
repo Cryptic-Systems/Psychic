@@ -25,6 +25,19 @@ class StereoMeasurementTests(unittest.TestCase):
             self.assertEqual(result["observability"]["source_separation"],
                              "not_observable_without_source_references_or_validated_model")
 
+    def test_low_energy_tail_windows_are_marked_invalid_for_ild(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "moving.wav"
+            render_scene(SceneConfig(duration_s=1.0, source_count=1,
+                movement_extent=0.2, source_kinds=("harmonic",)), path)
+            result = measure_stereo(path, window_s=0.05)
+            validity = result["pan_window_validity"]
+            self.assertEqual(validity["total_windows"], 20)
+            self.assertGreaterEqual(validity["valid_windows"], 3)
+            self.assertLessEqual(validity["valid_windows"], validity["total_windows"])
+            self.assertTrue(all("valid" in point and "window_rms" in point
+                                for point in result["pan_trajectory_ild_proxy"]))
+
     def test_rejects_non_stereo_or_non_pcm16(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "mono.wav"

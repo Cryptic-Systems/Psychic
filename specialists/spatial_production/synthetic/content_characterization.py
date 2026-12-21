@@ -94,7 +94,14 @@ def extract_content_features(audio_path: str | Path) -> dict[str, float]:
     rms_mean = sum(rms_frames) / len(rms_frames)
     rms_variance = sum((x - rms_mean) ** 2 for x in rms_frames) / len(rms_frames)
     rms_cv = math.sqrt(rms_variance) / max(rms_mean, 1e-12)
-    transient_ratio = _percentile(rms_frames, 0.95) / max(_percentile(rms_frames, 0.50), 1e-12)
+    # Use one PCM16 LSB as the noise floor and log-compress the ratio.
+    # The raw p95/p50 ratio can explode when a decaying/percussive tail has
+    # a zero median frame, destabilizing a standardized model on valid audio.
+    transient_ratio_raw = (
+        _percentile(rms_frames, 0.95)
+        / max(_percentile(rms_frames, 0.50), 1.0 / 32768.0)
+    )
+    transient_ratio = math.log1p(transient_ratio_raw)
 
     return {
         "content_zero_crossing_rate": zero_crossing_rate,

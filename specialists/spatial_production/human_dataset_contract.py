@@ -74,9 +74,9 @@ def validate_record(row: Any, prefix: str = "record") -> list[str]:
                   "taxonomy_version", "feature_schema_version"):
         if not _nonempty(row.get(field)):
             errors.append(f"{prefix}: {field} must be a non-empty string")
-    if row.get("split") not in SPLITS:
+    if not isinstance(row.get("split"), str) or row.get("split") not in SPLITS:
         errors.append(f"{prefix}: split must be one of {sorted(SPLITS)}")
-    if row.get("label_origin") not in LABEL_ORIGINS:
+    if not isinstance(row.get("label_origin"), str) or row.get("label_origin") not in LABEL_ORIGINS:
         errors.append(f"{prefix}: label_origin must be human_gold or silver")
 
     excerpt = row.get("excerpt")
@@ -109,7 +109,7 @@ def validate_record(row: Any, prefix: str = "record") -> list[str]:
             errors.append(f"{prefix}: permitted_uses must be a list of non-empty strings")
         elif not REQUIRED_USES.issubset(set(uses)):
             errors.append(f"{prefix}: permitted_uses must include {sorted(REQUIRED_USES)}")
-        if provenance.get("consent_status") not in {"verified", "not_required"}:
+        if (not isinstance(provenance.get("consent_status"), str)\n                or provenance.get("consent_status") not in {"verified", "not_required"}):
             errors.append(f"{prefix}: consent_status must be verified or not_required")
 
     features = row.get("features")
@@ -202,18 +202,18 @@ def validate_dataset(path: Path, require_all_splits: bool = False) -> tuple[list
         recording_id = row.get("recording_group_id")
         split = row.get("split")
         split_group = row.get("split_group_id")
-        if _nonempty(recording_id) and split in SPLITS:
+        if _nonempty(recording_id) and isinstance(split, str) and split in SPLITS:
             prior = recording_splits.setdefault(recording_id, split)
             if prior != split:
                 errors.append(f"{prefix}: recording group leaks across {prior!r} and {split!r}")
-        if _nonempty(split_group) and split in SPLITS:
+        if _nonempty(split_group) and isinstance(split, str) and split in SPLITS:
             prior = group_splits.setdefault(split_group, split)
             if prior != split:
                 errors.append(f"{prefix}: split group leaks across {prior!r} and {split!r}")
         if split in SPLITS:
             counts[split] += 1
         origin = row.get("label_origin")
-        if origin in LABEL_ORIGINS:
+        if isinstance(origin, str) and origin in LABEL_ORIGINS:
             origins[origin] += 1
         provenance = row.get("provenance")
         if isinstance(provenance, dict):
@@ -227,7 +227,7 @@ def validate_dataset(path: Path, require_all_splits: bool = False) -> tuple[list
         if isinstance(judgements, dict):
             for dimension in DIMENSIONS.intersection(judgements):
                 item = judgements[dimension]
-                if isinstance(item, dict) and item.get("status") in dimensions[dimension]:
+                if (isinstance(item, dict) and isinstance(item.get("status"), str)\n                        and item.get("status") in dimensions[dimension]):
                     dimensions[dimension][item["status"]] += 1
 
     if records == 0:

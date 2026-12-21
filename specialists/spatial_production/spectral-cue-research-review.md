@@ -155,3 +155,43 @@ Important limitations:
 - No mixture-classification experiment or model fitting has yet been run with these measurements.
 
 The probe is registered in the Spatial synthetic test suite and the multi-source ambiguity workflow. CI and the workflow are pending at the time of this note. No production feature schema or model has changed.
+
+
+## Matched time-frequency counterfactual audit — measured outcome
+
+The first implemented audit ran successfully on two independent 12-seed sets (72 scenes per set; 144 total) at branch commit `564bb460562793c4f4c1b441b1cf05ba6196c732`. The workflow retained only aggregate JSON; WAVs and per-scene feature rows were ephemeral. No model was fitted and no threshold was selected.
+
+| Construction condition | Median cross-band ILD spread (dB), seed set A / B | Median band temporal ILD range (dB), A / B | Median inter-frame coherence, A / B |
+|---|---:|---:|---:|
+| Single source, frequency-dependent pan | 11.01 / 10.91 | 2.76 / 2.30 | 0.9999 / 1.0000 |
+| Two stationary, spectrally separated | 9.05 / 9.13 | 45.24 / 44.02 | 0.664 / 0.679 |
+| Two stationary, spectrally overlapping | 7.27 / 7.35 | 46.15 / 45.82 | 0.659 / 0.664 |
+| Two stationary, same pan | 0.00 / 0.00 | 0.00 / 0.00 | 1.000 / 1.000 |
+| Single moving source | 0.22 / 0.25 | 17.45 / 17.39 | 0.804 / 0.803 |
+| One moving + one static source | 6.73 / 11.92 | 19.97 / 19.48 | 0.996 / 0.996 |
+
+All conditions had 100% valid-frame coverage under the numerical support floor. This is a renderer/test coverage observation, not a claim that all cue bins are perceptually reliable.
+
+### Interpretation and decision
+
+1. **Cross-band ILD spread does not identify source count or movement.** The single frequency-panned source produces more spread than the separated stationary mixture in both seed sets. The one-moving/one-static mixture also shifts substantially between seed sets (6.73 vs 11.92 dB).
+2. **Temporal ILD range is confounded by stationary mixtures.** The stationary two-source conditions produce much larger temporal ranges (~44–46 dB) than the single moving source (~17.4 dB). In this renderer, changing source dominance/interference can create large time-varying band ILD even when both sources are stationary. It must not be read as source motion.
+3. **Inter-frame coherence is not a simple movement or source-count score.** The one-moving/one-static mixture is near 0.996, while the single moving source is ~0.803; stationary spectral mixtures are ~0.66. This ordering is not a stable monotonic measure of either property.
+4. **The same-pan two-source control is a useful non-identifiability case.** Its aggregate spatial cues collapse to zero spread and zero temporal range, with coherence 1.0. These measurements cannot reveal the hidden source count when the rendered channels carry no separating spatial evidence.
+5. The two seed sets broadly reproduce several condition-level patterns, but the one-moving/one-static cross-band spread shows material seed sensitivity. These are descriptive medians, not inferential statistics or classifier performance.
+
+**Decision:** reject these three scene-aggregate summaries as standalone movement, source-count, or mixture-confidence signals. Do not add them to the production feature schema and do not train a classifier from these aggregates. Keep the low-level ILD/IPD/coherence probe research-only.
+
+### Next experiment
+
+The next useful step is not another classifier. Build a more controlled *within-band temporal* counterfactual that separates source motion from source-dominance modulation:
+- add stationary-source controls with deliberately varied relative gain/envelope and phase relationships, while holding pans fixed;
+- include matched moving-source scenes with the same source waveform/envelope and level trajectories;
+- inspect per-frame/per-frequency cue trajectories and support, not only scene medians;
+- report distributions and matched-pair differences across independent seeds, with no threshold fitting;
+- test whether the current coherence aggregation is dominated by a few high-energy frames, and compare frame-local normalized cross-spectrum measures with explicit support;
+- preserve a no-evidence/ambiguous outcome for same-pan or overlapping mixtures.
+
+Only if a cue survives these counterfactuals and independent held-out conditions should a narrowly scoped challenger be considered. Any future source grouping or movement estimate remains separate from human-perceptual validation.
+
+The broad CI run for this commit passed Linux, Windows, Android NDK, Flutter FFI, and model-dataset-contract jobs; macOS was skipped by the workflow. The dedicated matched-audit workflow passed its tests, both seed-set runs, existing mixture audits, and metadata-only artifact upload. This validates the software experiment, not the acoustic or perceptual interpretation.

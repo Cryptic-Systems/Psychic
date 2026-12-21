@@ -14,6 +14,7 @@ on:
       - specialists/spatial_production/synthetic/source_references.py
       - specialists/spatial_production/synthetic/test_generator.py
       - specialists/spatial_production/synthetic/test_source_references.py
+      - specialists/spatial_production/synthetic/test_frequency_dependent_pan.py
       - specialists/spatial_production/synthetic/baseline_training.py
       - tests/test_spatial_production_synthetic.py
       - .github/workflows/spatial-mixture-ambiguity-detector.yml

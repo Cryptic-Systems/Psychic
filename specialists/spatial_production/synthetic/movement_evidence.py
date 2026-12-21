@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 
+MAX_AUTOCORRELATION_LAG_WINDOWS = 256
+
 
 def _percentile(values: list[float], fraction: float) -> float:
     ordered = sorted(values)
@@ -36,6 +38,7 @@ def _trajectory_shape(pan: list[float]) -> dict:
             "direction_reversals": None,
             "strongest_autocorrelation": None,
             "strongest_autocorrelation_lag_windows": None,
+            "autocorrelation_search_limit_windows": 0,
         }
     steps = [b - a for a, b in zip(pan, pan[1:])]
     total = sum(abs(step) for step in steps)
@@ -49,7 +52,8 @@ def _trajectory_shape(pan: list[float]) -> dict:
     best_corr = None
     best_lag = None
     if energy > 1e-12:
-        for lag in range(2, len(centered) // 2 + 1):
+        max_lag = min(len(centered) // 2, MAX_AUTOCORRELATION_LAG_WINDOWS)
+        for lag in range(2, max_lag + 1):
             numerator = sum(a * b for a, b in zip(centered, centered[lag:]))
             denominator = math.sqrt(
                 sum(value * value for value in centered[:-lag]) *
@@ -65,6 +69,7 @@ def _trajectory_shape(pan: list[float]) -> dict:
         "direction_reversals": reversals,
         "strongest_autocorrelation": best_corr,
         "strongest_autocorrelation_lag_windows": best_lag,
+        "autocorrelation_search_limit_windows": max(0, min(len(centered) // 2, MAX_AUTOCORRELATION_LAG_WINDOWS)),
     }
 
 

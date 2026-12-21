@@ -63,6 +63,7 @@ class ParameterSweepTests(unittest.TestCase):
             "reverb_decay_s": 0.0,
             "source_level_db": -6.0,
             "source_kind": "harmonic",
+            "source_seed": 90210,
         }
         with tempfile.TemporaryDirectory() as tmp:
             rows, audit = build_parameter_sweep(

@@ -71,6 +71,26 @@ jobs:
       - name: Print movement-region holdout metrics only
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-holdout/tiered-metrics.json')), indent=2, sort_keys=True))"
+      - name: Generate controlled movement-isolation scenes
+        run: |
+          python specialists/spatial_production/synthetic/parameter_sweep.py \
+            --output-dir /tmp/psychic-spatial-movement-isolation \
+            --train 300 --validation 100 --test 100 --render \
+            --movement-region-holdout --movement-isolation
+      - name: Extract movement-isolation audio-only features
+        run: |
+          python specialists/spatial_production/synthetic/feature_extraction.py \
+            --manifest /tmp/psychic-spatial-movement-isolation/manifest.jsonl \
+            --audio-root /tmp/psychic-spatial-movement-isolation \
+            --output /tmp/psychic-spatial-movement-isolation/features.jsonl
+      - name: Fit movement-isolation Gold Silver baseline
+        run: |
+          python specialists/spatial_production/synthetic/tiered_training.py \
+            --features /tmp/psychic-spatial-movement-isolation/features.jsonl \
+            --output /tmp/psychic-spatial-movement-isolation/tiered-metrics.json
+      - name: Print movement-isolation metrics only
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-isolation/tiered-metrics.json')), indent=2, sort_keys=True))"
       - name: Retain metadata-only metrics and split audits
         uses: actions/upload-artifact@v4
         with:
@@ -80,5 +100,7 @@ jobs:
             /tmp/psychic-spatial-sweep/tiered-metrics.json
             /tmp/psychic-spatial-movement-holdout/split_audit.json
             /tmp/psychic-spatial-movement-holdout/tiered-metrics.json
+            /tmp/psychic-spatial-movement-isolation/split_audit.json
+            /tmp/psychic-spatial-movement-isolation/tiered-metrics.json
           if-no-files-found: error
           retention-days: 30

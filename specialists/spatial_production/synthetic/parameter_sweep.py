@@ -1,4 +1,4 @@
-"""Deterministic parameter-sweep dataset for controlled spatial-setting recovery.
+""""Deterministic parameter-sweep dataset for controlled spatial-setting recovery.
 
 This creates synthetic single-source scenes with construction targets only.
 It is not a perceptual-label dataset. Audio is optional and runtime-only.
@@ -19,17 +19,45 @@ except ImportError:
 
 DATASET_VERSION = "0.2.0"
 SPLIT_SEEDS = {"train": 17011, "validation": 27011, "test": 37011}
+MOVEMENT_ISOLATION_SETTINGS = {
+    "sample_rate": 12000,
+    "duration_s": 2.0,
+    "source_count": 1,
+    "placement_pan": 0.0,
+    "movement_cycles": 1.0,
+    "stereo_width": 0.0,
+    "direct_to_reverb_db": 18.0,
+    "reverb_decay_s": 0.0,
+    "source_level_db": -6.0,
+    "source_kind": "harmonic",
+}
 
 
 def _sample_config(
     rng: random.Random,
     used_render_seeds: set[int],
     movement_range: tuple[float, float] = (0.0, 0.22),
+    movement_isolation: bool = False,
 ) -> SceneConfig:
     render_seed = rng.randrange(1, 2_000_000_000)
     while render_seed in used_render_seeds:
         render_seed = rng.randrange(1, 2_000_000_000)
     used_render_seeds.add(render_seed)
+    if movement_isolation:
+        return SceneConfig(
+            seed=render_seed,
+            sample_rate=MOVEMENT_ISOLATION_SETTINGS["sample_rate"],
+            duration_s=MOVEMENT_ISOLATION_SETTINGS["duration_s"],
+            source_count=MOVEMENT_ISOLATION_SETTINGS["source_count"],
+            placement_pan=MOVEMENT_ISOLATION_SETTINGS["placement_pan"],
+            movement_extent=round(rng.uniform(*movement_range), 6),
+            movement_cycles=MOVEMENT_ISOLATION_SETTINGS["movement_cycles"],
+            stereo_width=MOVEMENT_ISOLATION_SETTINGS["stereo_width"],
+            direct_to_reverb_db=MOVEMENT_ISOLATION_SETTINGS["direct_to_reverb_db"],
+            reverb_decay_s=MOVEMENT_ISOLATION_SETTINGS["reverb_decay_s"],
+            source_level_db=MOVEMENT_ISOLATION_SETTINGS["source_level_db"],
+            source_kinds=(MOVEMENT_ISOLATION_SETTINGS["source_kind"],),
+        )
     kind = rng.choice(("harmonic", "percussive", "noise"))
     return SceneConfig(
         seed=render_seed,
@@ -59,10 +87,12 @@ def build_parameter_sweep(
     counts: dict[str, int] | None = None,
     render: bool = False,
     movement_region_holdout: bool = False,
+    movement_isolation: bool = False,
 ) -> tuple[list[dict], dict]:
     """Write a split-audited JSONL manifest; render WAVs only when requested.
 
     movement_region_holdout isolates higher movement extents in validation and test.
+    movement_isolation fixes all non-movement scene variables to isolate excursion.
     """
     counts = counts or {"train": 300, "validation": 100, "test": 100}
     if set(counts) != set(SPLIT_SEEDS):
@@ -84,7 +114,10 @@ def build_parameter_sweep(
                 if movement_region_holdout else
                 {"train": (0.0, 0.22), "validation": (0.0, 0.22), "test": (0.0, 0.22)}
             )
-            config = _sample_config(rng, used_render_seeds, movement_ranges[split])
+            config = _sample_config(
+                rng, used_render_seeds, movement_ranges[split],
+                movement_isolation=movement_isolation,
+            )
             signature = _signature(config)
             if signature in seen_signatures:
                 raise RuntimeError(
@@ -96,6 +129,10 @@ def build_parameter_sweep(
                 "dataset_version": DATASET_VERSION,
                 "scene_id": scene_id,
                 "split": split,
+                "experiment_condition": (
+                    "movement_isolation_fixed_nuisance"
+                    if movement_isolation else "mixed_nuisance"
+                ),
                 "split_policy": ("movement-extent region holdout; train [0.0, 0.12], validation [0.12, 0.17], test [0.17, 0.22]" if movement_region_holdout else "independent deterministic parameter draws; no render/window crosses splits"),
                 "configuration_signature_sha256": signature,
                 "config": asdict(config),
@@ -119,9 +156,12 @@ def build_parameter_sweep(
                 "nuisance_settings": {
                     "movement_cycles": {
                         "value": config.movement_cycles,
-                        "semantics": "varied nuisance setting; not a supervised target in v0.1",
+                        "semantics": ("fixed nuisance setting for movement isolation" if movement_isolation else "varied nuisance setting; not a supervised target in v0.1"),
                     },
                     "source_kind": config.source_kinds[0],
+                    "fixed_nuisance_settings": (
+                        dict(MOVEMENT_ISOLATION_SETTINGS) if movement_isolation else {}
+                    ),
                 },
                 "truth_semantics": "synthetic construction settings only; not human perceptual labels",
                 "audio_retention": "runtime-only; do not commit or upload",
@@ -148,12 +188,16 @@ def build_parameter_sweep(
         "cross_split_render_seed_overlap": 0,
         "audio_rendered": render,
         "movement_region_holdout": movement_region_holdout,
+        "movement_isolation": movement_isolation,
+        "fixed_nuisance_settings": (
+            dict(MOVEMENT_ISOLATION_SETTINGS) if movement_isolation else None
+        ),
         "movement_extent_ranges": (
             {"train": [0.0, 0.12], "validation": [0.12, 0.17], "test": [0.17, 0.22]}
             if movement_region_holdout else
             {"train": [0.0, 0.22], "validation": [0.0, 0.22], "test": [0.0, 0.22]}
         ),
-        "scope": "single-source synthetic renderer-setting recovery; not perceptual evaluation",
+        "scope": "controlled single-source synthetic renderer-setting recovery; not perceptual evaluation",
     }
     (root / "split_audit.json").write_text(
         json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -169,6 +213,8 @@ def main(argv=None) -> int:
     parser.add_argument("--test", type=int, default=100)
     parser.add_argument("--movement-region-holdout", action="store_true",
                         help="hold out higher movement-extent regions for validation and test")
+    parser.add_argument("--movement-isolation", action="store_true",
+                        help="fix all non-movement scene variables for a controlled excursion experiment")
     parser.add_argument("--render", action="store_true",
                         help="render WAVs locally; otherwise write metadata only")
     args = parser.parse_args(argv)
@@ -177,6 +223,7 @@ def main(argv=None) -> int:
         {"train": args.train, "validation": args.validation, "test": args.test},
         render=args.render,
         movement_region_holdout=args.movement_region_holdout,
+        movement_isolation=args.movement_isolation,
     )
     print(json.dumps(audit, indent=2, sort_keys=True))
     return 0

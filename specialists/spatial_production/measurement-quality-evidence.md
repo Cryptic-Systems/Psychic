@@ -35,5 +35,6 @@ Split-level summaries are broadly similar, so the effect is not isolated to one 
 ## Verification
 
 - Spatial Measurement Quality Audit run 3: successful, including unit tests, rendering, report generation, and metadata-only artifact upload.
-- Spatial Synthetic Gold/Silver Learning run 80: in progress at the time this note was written.
-- Broad CI run 1892 on the same commit: queued at the time this note was written. Do not call the latest branch fully verified until it completes.
+- Broad CI run 1892 on commit `5fd9c5259faba8c333db2a924b89fa253ee83d4a`: Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation/tests, and model dataset contract validation all passed. macOS was skipped by workflow configuration and is not counted as a pass.
+- The subsequent multi-source ambiguity probe workflow run 1 also succeeded, including its tests and metadata-only report.
+- Spatial Synthetic Gold/Silver Learning run 80 and the newer run 83 were still running when this note was updated. Broad CI run 1897 was also running on the newer multi-source test commit. Do not treat those later commits as fully verified until their runs complete.

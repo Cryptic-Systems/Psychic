@@ -54,7 +54,7 @@ jobs:
           for seed in 61027 161027; do
             output="/tmp/psychic-spatial-paired-estimator-audit-${seed}"
             python specialists/spatial_production/synthetic/paired_envelope_estimator_audit.py \
-              --output-dir "${output}" --scenes-per-kind 30 --seed "${seed}" \
+              --output-dir "${output}" --scenes-per-kind 60 --seed "${seed}" \
               --report "${output}/report.json"
           done
       - name: Retain aggregate report only

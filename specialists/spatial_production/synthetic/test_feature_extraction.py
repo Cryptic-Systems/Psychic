@@ -139,5 +139,26 @@ class FeatureExtractionTests(unittest.TestCase):
             )
 
 
+    def test_content_descriptors_are_stable_under_source_level_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            quiet_wav = root / "quiet.wav"
+            loud_wav = root / "loud.wav"
+            common = dict(seed=117, sample_rate=12000, duration_s=1.5,
+                          source_count=1, placement_pan=0.0,
+                          movement_extent=0.0, stereo_width=0.0,
+                          reverb_decay_s=0.0, source_kinds=("noise",))
+            render_scene(SceneConfig(**common, source_level_db=-18.0), quiet_wav)
+            render_scene(SceneConfig(**common, source_level_db=-3.0), loud_wav)
+            quiet = extract_audio_features(quiet_wav)["features"]
+            loud = extract_audio_features(loud_wav)["features"]
+            for name in (
+                "content_zero_crossing_rate", "content_crest_factor_db",
+                "content_rms_envelope_cv", "content_transient_ratio",
+                "content_spectral_flatness", "content_spectral_centroid_hz",
+            ):
+                self.assertAlmostEqual(quiet[name], loud[name], delta=0.01, msg=name)
+
+
 if __name__ == "__main__":
     unittest.main()

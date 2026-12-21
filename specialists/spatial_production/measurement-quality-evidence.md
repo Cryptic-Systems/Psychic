@@ -82,3 +82,27 @@ This is synthetic construction-setting recovery evidence only. It does not estab
 
 - Spatial Quality–Error Audit run 1 (50790427746): successful.
 - Broad CI run 50790427376 on the same commit: Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation, and model dataset contract validation all passed. macOS was skipped by workflow configuration and is not counted as a pass.
+## Independent-seed quality–error replications
+
+- Workflow: Spatial Quality Error Association Audit run 4 (`50793782052`).
+- Commit: `95e42528d026346f7266fe5eb5520bfc54a0806b`.
+- Two independent full-range procedural datasets, each 300 train / 100 validation / 100 untouched test scenes; seed offsets 100000 and 200000.
+- Both matrix jobs completed successfully. Each retained only aggregate JSON metadata; generated audio and features remained in runner-local temporary directories.
+- Both audits fit the same confidence-weighted ridge reference on training data only. Quality indicators remained post-fit audit-only measurements.
+
+| Seed offset | Test MAE | Test R² | Coverage/error Pearson | Coverage/error Spearman | RMS-range/error Pearson |
+|---:|---:|---:|---:|---:|---:|
+| 100000 | 0.02795 | 0.73627 | -0.21931 | -0.23646 | +0.18903 |
+| 200000 | 0.02606 | 0.72406 | -0.32098 | -0.27536 | +0.31266 |
+
+Both independent replications show lower error with greater valid-window coverage and trajectory span, and higher error with greater within-scene RMS range. This repeats the direction of the original seed-set association, although effect size varies. Coverage quartiles also show the lowest-coverage group with the largest mean absolute error in both replications; the top two quartiles are not strictly monotonic in the second replication.
+
+Percussive scenes remain the clearest synthetic subgroup warning: median coverage was 0.4286 and 0.4444, with mean absolute errors 0.03366 and 0.03523, respectively. Harmonic and noise subgroup errors were lower in both runs.
+
+### Decision
+
+Treat valid-window coverage and trajectory span as repeatable *risk indicators* for synthetic movement-setting estimation, not calibrated confidence. Do not yet implement a universal numeric threshold, automatic rejection rule, or model input from these values. The association is moderate, not deterministic; full coverage does not guarantee low error. Continue to preserve abstention and expose quality diagnostics as separate evidence. Next, test controlled envelope/content counterfactuals and multi-source mixtures to distinguish low temporal support from source-character and mixture confounds.
+
+### Cross-platform verification on this commit
+
+Broad CI run `50793782200` completed: Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation/tests, and model dataset contract validation all passed. macOS was skipped by workflow configuration and is not counted as a pass.

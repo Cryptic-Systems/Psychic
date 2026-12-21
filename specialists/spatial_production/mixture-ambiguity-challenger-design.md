@@ -160,3 +160,27 @@ The three held-out tests cover:
 - extreme secondary/tertiary source-level combinations.
 
 The experiment retains validation-only threshold selection, source-triplet and level-stratified error reporting, and the report-only selective-risk curve. No source count, triplet label, or renderer metadata enters the feature vector. Dedicated unit tests and two independent procedural runs are pending. This is a test of synthetic source-count generalization, not perceptual source separation.
+
+
+## Three-source generalization results
+
+Dedicated workflow run 2 passed its tests and both independent full experiments. The detector was trained only on single- and two-source scenes, with all nine ordered two-source family pairs represented. It was then frozen and evaluated on three-source scenes.
+
+| Held-out three-source condition | Seed set | ROC AUC | Balanced accuracy | Single-source false-alarm rate | Mixture miss rate |
+|---|---|---:|---:|---:|---:|
+| General three-source mixtures | Primary | 0.936 | 0.863 | 0.125 | 0.150 |
+| General three-source mixtures | Independent 100k | 0.949 | 0.900 | 0.075 | 0.125 |
+| Joint acoustic corner | Primary | 1.000 | 0.625 | 0.750 | 0.000 |
+| Joint acoustic corner | Independent 100k | 0.999 | 0.925 | 0.150 | 0.000 |
+| Three-source relative-level extremes | Primary | 0.545 | 0.563 | 0.825 | 0.050 |
+| Three-source relative-level extremes | Independent 100k | 0.870 | 0.863 | 0.000 | 0.275 |
+
+The general three-source condition is encouraging: balanced accuracy reached 0.863 and 0.900, with both error types substantially lower than the earlier unseen two-source-pair experiment. This suggests the detector can generalize from two-source training to some three-source mixtures when all source-family pairs have been represented.
+
+However, the joint acoustic corner and relative-level extremes remain seed-sensitive. In the relative-level test, one run generated an 82.5% single-source false-alarm rate, while the independent run instead missed 27.5% of mixtures. The selective-risk curve also varied: high-margin subsets helped on general three-source scenes, but the relative-level condition did not transfer consistently.
+
+### Decision and next gate
+
+This is the strongest evidence so far that broader source-pair training helps the detector generalize to higher source counts. It is still not a reliable all-condition ambiguity detector. Do not enable automatic mixture classification or abstention, and do not feed the score into movement estimation.
+
+The next experiment should train across source counts one through three, with broad relative-level and acoustic randomization, then test four-source mixtures and held-out acoustic/level combinations. The purpose is to distinguish robust mixture recognition from a two-source-specific cue. Continue measuring both false alarms and misses, plus selective-risk transfer. These remain synthetic construction results, not perceptual source-count validation.

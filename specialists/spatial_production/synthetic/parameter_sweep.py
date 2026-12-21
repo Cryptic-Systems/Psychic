@@ -87,6 +87,7 @@ def build_parameter_sweep(
     movement_region_holdout: bool = False,
     movement_isolation: bool = False,
     movement_ablation: str | None = None,
+    seed_offset: int = 0,
 ) -> tuple[list[dict], dict]:
     """Write a split-audited manifest; render WAVs only when requested.
 
@@ -102,7 +103,10 @@ def build_parameter_sweep(
         raise ValueError("movement isolation and nuisance ablation are mutually exclusive")
     if movement_ablation is not None and movement_ablation not in MOVEMENT_ABLATIONS:
         raise ValueError(f"movement_ablation must be one of {MOVEMENT_ABLATIONS}")
+    if not isinstance(seed_offset, int) or seed_offset < 0:
+        raise ValueError("seed_offset must be a non-negative integer")
 
+    split_seeds = {split: seed + seed_offset for split, seed in SPLIT_SEEDS.items()}
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     used_render_seeds: set[int] = set()
@@ -115,7 +119,7 @@ def build_parameter_sweep(
     )
 
     for split, count in counts.items():
-        rng = random.Random(SPLIT_SEEDS[split])
+        rng = random.Random(split_seeds[split])
         for index in range(count):
             config = _sample_config(
                 rng, used_render_seeds, movement_ranges[split],
@@ -189,6 +193,8 @@ def build_parameter_sweep(
     )
     audit = {
         "dataset_version": DATASET_VERSION,
+        "seed_offset": seed_offset,
+        "split_seeds": split_seeds,
         "record_count": len(records),
         "split_counts": {split: sum(r["split"] == split for r in records) for split in SPLIT_SEEDS},
         "unique_configuration_signatures": len(seen_signatures),
@@ -224,6 +230,8 @@ def main(argv=None) -> int:
     parser.add_argument("--movement-region-holdout", action="store_true")
     parser.add_argument("--movement-isolation", action="store_true")
     parser.add_argument("--movement-ablation", choices=MOVEMENT_ABLATIONS)
+    parser.add_argument("--seed-offset", type=int, default=0,
+                        help="Non-negative offset applied to each deterministic split seed")
     parser.add_argument("--render", action="store_true")
     args = parser.parse_args(argv)
     _, audit = build_parameter_sweep(
@@ -232,6 +240,7 @@ def main(argv=None) -> int:
         render=args.render, movement_region_holdout=args.movement_region_holdout,
         movement_isolation=args.movement_isolation,
         movement_ablation=args.movement_ablation,
+        seed_offset=args.seed_offset,
     )
     print(json.dumps(audit, indent=2, sort_keys=True))
     return 0

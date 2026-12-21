@@ -72,8 +72,7 @@ Each experiment varied one nuisance dimension while retaining the movement-regio
 - Updated the feature schema identifier to 0.5.0 and added finite/range/schema tests. The Spatial synthetic test-suite step passed in workflow run 67.
 - Interpretation boundary: these are coarse source-character engineering proxies, not source identities, perceptual labels, or a validated source classifier. The spectral summary is deliberately coarse and should not be mistaken for a full-band spectrum or psychoacoustic masking model.
 - Decision: do not train or promote a new movement estimator merely because the feature schema expanded. First complete the 0.5.0 benchmark, inspect feature stability and subgroup behaviour, and compare against the frozen 0.4.0 baseline on identical splits. Keep all new results metadata-only.
-
-- Follow-up test coverage added after that run: a controlled harmonic-versus-noise comparison checks that zero-crossing rate and coarse spectral flatness respond in the expected direction, and a repeat-render test checks deterministic feature output. These latest test edits have not yet been executed in a fresh CI run; they are not marked verified.
+- Follow-up tests check controlled harmonic-versus-noise response, deterministic repeat rendering, and stability under a controlled source-level change. These are synthetic descriptor checks, not source classification or perceptual validation.
 
 ### Source-content feature schema 0.5.0 benchmark (workflow run 68)
 
@@ -81,50 +80,40 @@ Each experiment varied one nuisance dimension while retaining the movement-regio
 - On the ordinary mixed-scene test split, movement-setting recovery was MAE 0.02715 and R² 0.7331. The prior 0.4.0 ordinary-split movement R² was approximately 0.7112: a modest improvement, not a step-change.
 - On the untouched higher-movement mixed-condition holdout, movement-setting recovery remained poor: MAE 0.06919 and R² -23.4136. The prior 0.4.0 result was approximately MAE 0.06985 and R² -23.9143. The small change does not solve extrapolation.
 - On the 0.5.0 movement-holdout test split, source-content descriptor correlations with the movement construction target were weak: crest factor about +0.190, RMS-envelope CV +0.151, transient ratio +0.156, while zero-crossing rate +0.036, spectral flatness +0.038, and centroid +0.039. These are correlations, not causal evidence or source labels.
-- The result supports a narrow conclusion: content descriptors add modest value in the ordinary synthetic regime but do not restore movement observability in the harder mixed-condition extrapolation regime. The current feature set is not sufficient for reliable movement estimation there.
 - Decision: do not train another condition-aware regressor from schema 0.5.0 on the same failed holdout. Keep the new descriptors as diagnostic inputs; next isolate whether content descriptors remain stable under level variation and characterize ambiguity under source mixtures/width before proposing any estimator. Use a fresh test split for any future model comparison.
-- A further test was added after workflow run 68 to check descriptor stability across a controlled source-level change. It remains pending a fresh CI execution and is not covered by run 68.
 
 ### Full-range movement coverage (workflow run 68; reconfirmed by run 70)
 
-- The ordinary mixed-nuisance parameter sweep already samples movement extent across [0.0, 0.22] independently in train, validation, and test. It uses 300/100/100 scenes, 500 unique configuration signatures and render seeds, and zero cross-split overlap. Thus this is an in-range generalization test, unlike the deliberate movement-region extrapolation split.
+- The ordinary mixed-nuisance sweep samples movement extent across [0.0, 0.22] independently in train, validation, and test. It uses 300/100/100 scenes, 500 unique configuration signatures and render seeds, and zero cross-split overlap. Thus this is an in-range generalization test, unlike the deliberate movement-region extrapolation split.
 - With feature schema 0.5.0, the full-range tiered ridge achieved movement-setting test MAE 0.02715 and R² 0.73311. Its validation R² was 0.68625. The untouched test movement targets ranged from 0.000226 to 0.219371.
 - On the same feature schema, the deliberate higher-movement holdout achieved MAE 0.06919 and R² -23.41359. This large difference supports the conclusion that withholding the upper movement range was a major cause of the catastrophic score. It does not establish that coverage is the only cause or that the model is perceptually accurate.
 - Test subgroup results on the full-range split were positive across the reported source-kind and stereo-width groups, but percussive sources were harder (R² 0.594) than harmonic/noise (R² about 0.833). This remains a synthetic, single-source renderer benchmark.
 - Decision: treat full-range training as the correct primary evaluation for the intended operating domain; retain the region holdout as a separate extrapolation stress test, not as the primary score.
 
-### Full-range affine calibration follow-up (workflow update pending)
-
-- Added a predeclared one-feature affine calibration run to the full-range mixed-nuisance dataset. It fits on train, selects among the existing candidates by validation MAE, and evaluates the selected candidate once on untouched test.
-- This will compare a simple movement-specific calibration with the existing tiered ridge under identical full-range scene splits. No generator settings or nuisance labels are estimator inputs.
-- The calibration result is pending the next successful Spatial workflow run. The current branch has not yet been verified after this workflow change.
-
 ### Full-range movement model comparison (workflow run 71)
 
-- The ordinary mixed-nuisance sweep samples movement extent across [0.0, 0.22] in all partitions, with 300 train, 100 validation, and 100 untouched test scenes. The split audit confirms 500 unique configurations/seeds and zero cross-split overlap.
-- Feature schema 0.5.0 tiered ridge: test MAE 0.0271521, RMSE 0.0345363, R² 0.733111.
-- The predeclared one-feature affine calibration selected `pan_position_std` using validation MAE only. On the untouched test it achieved MAE 0.0270734, RMSE 0.0337035, R² 0.745827. Its validation MAE was 0.0260968 and R² 0.672736.
-- The affine calibration is only marginally better than ridge on this split (MAE improvement about 0.3%, R² improvement about 0.013). Do not call this a breakthrough; it is a second viable baseline with comparable performance.
-- The result confirms useful in-range synthetic renderer-setting recovery and reinforces that the catastrophic region-holdout score is an extrapolation-specific stress result. It does not show the model can extrapolate or infer human-perceived movement.
-- Decision: keep both baselines; run independent full-range seed replications before choosing one or increasing model complexity.
+- The full-range tiered ridge achieved test MAE 0.0271521, RMSE 0.0345363, R² 0.733111.
+- The train/validation-selected one-feature affine calibration selected `pan_position_std`; test MAE 0.0270734, RMSE 0.0337035, R² 0.745827. Its advantage was marginal, so both baselines were retained pending independent replication.
 
 ### Independent full-range seed replications (workflow run 75)
 
-- Added and verified non-negative `--seed-offset` support in the parameter sweep. Offsets are reflected in split-seed audit metadata; tests verify reproducibility at a fixed offset, separation from default configurations, and unchanged default seed mapping.
-- Ran two independent full-range replications at offsets 100000 and 200000. Each uses 300 train, 100 validation, and 100 untouched test scenes, spans movement [0.0, 0.22] in every split, and reports zero cross-split configuration and render-seed overlap.
-- Tiered ridge movement test results:
-  - Default seeds: MAE 0.0271521, RMSE 0.0345363, R² 0.733111.
-  - Offset 100000: MAE 0.0279466, RMSE 0.0345605, R² 0.736266.
-  - Offset 200000: MAE 0.0260630, RMSE 0.0334360, R² 0.724065.
-- Validation-selected affine calibration:
-  - Default seeds selected `pan_position_std`: MAE 0.0270734, R² 0.745827.
-  - Offset 100000 selected `pan_position_std`: MAE 0.0259205, R² 0.740765.
-  - Offset 200000 selected `pan_position_p90_p10_range`: MAE 0.0274720, R² 0.683230.
-- The affine candidate wins test MAE by a negligible margin on the default split and by a modest margin on offset 100000, but loses on offset 200000. Candidate selection also changes across replications. Decision: do not replace the ridge baseline with affine calibration; retain ridge as the stable reference and keep affine as a comparison baseline only. Do not add model complexity based on these results.
-- Artifact inspection confirms the run retained only aggregate split audits and metric JSON reports. No WAV files, per-scene generator sidecars, manifests, or feature matrices were included.
+- Added and verified non-negative `--seed-offset` support. Offsets are audited; tests verify reproducibility, separation from default configurations, and unchanged default seed mapping.
+- Two independent 300/100/100 replications span movement [0.0, 0.22] in every split and report zero cross-split configuration and render-seed overlap.
+- Tiered ridge movement test results: default MAE 0.0271521/R² 0.733111; offset 100000 MAE 0.0279466/R² 0.736266; offset 200000 MAE 0.0260630/R² 0.724065.
+- Validation-selected affine test results: default MAE 0.0270734/R² 0.745827; offset 100000 MAE 0.0259205/R² 0.740765; offset 200000 MAE 0.0274720/R² 0.683230. Candidate selection changes across replications.
+- Decision: do not replace ridge with affine calibration. Keep ridge as the stable reference and affine as a comparison baseline; do not add model complexity based on these results.
+- Artifact inspection confirmed only aggregate split audits and metric JSON reports were retained; no WAVs, per-scene sidecars, manifests, or feature matrices were included.
+
+### Measurement-quality diagnostics (new; verification pending)
+
+- Added `measurement_quality.py` to quantify valid ILD-window count/fraction, longest invalid run, supported trajectory span, and the p05/p95 valid-window RMS range.
+- The report groups aggregate diagnostics by split, source kind, stereo-width band, and source-level band. These strata are report-only and never become model features.
+- No quality cutoffs are calibrated. Reports use `classification: not_calibrated`; these metrics are descriptive support indicators, not perceptual confidence or an automatic trust decision.
+- Added unit tests for coverage accounting, insufficient-window reporting, metadata-only grouping, and path traversal rejection. Added a dedicated workflow that renders scenes locally and uploads only the aggregate quality JSON.
+- Verification is pending. Do not use these metrics to gate or modify movement predictions until thresholds are justified by independent evidence and tested on untouched data.
 
 ### Verification status (commit 88e9de259ab2f2a3635122b3ab2ad246c7e432c9)
 
 - Spatial Synthetic Gold/Silver Learning workflow run 75 completed successfully, including the full Spatial synthetic tests, default full-range benchmark, both independent replications, movement holdout/isolation diagnostics, and metadata-only report steps.
-- Broad CI run 1883 on this exact commit passed Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation/tests, and model dataset contract validation. macOS was skipped by workflow configuration; it is not counted as a pass.
-- This is a verified research-branch checkpoint only. No production promotion or merge is implied.
+- Broad CI run 1883 on that exact commit passed Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation/tests, and model dataset contract validation. macOS was skipped by workflow configuration; it is not counted as a pass.
+- This verification applies to commit 88e9de only; the new measurement-quality code is a later, unverified change. No production promotion or merge is implied.

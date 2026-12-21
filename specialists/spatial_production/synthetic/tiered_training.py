@@ -113,6 +113,51 @@ def _fit_weighted_ridge(train_rows: list[dict], target: str, transform) -> list[
     return _solve(gram, rhs)
 
 
+def _pearson(left: list[float], right: list[float]):
+    if len(left) != len(right) or len(left) < 2:
+        return None
+    left_mean = sum(left) / len(left)
+    right_mean = sum(right) / len(right)
+    a = [value - left_mean for value in left]
+    b = [value - right_mean for value in right]
+    denominator = math.sqrt(sum(value * value for value in a) * sum(value * value for value in b))
+    return sum(x * y for x, y in zip(a, b)) / denominator if denominator > 1e-12 else None
+
+
+def _diagnostics(subset: list[dict], target: str, predicted: list[float]) -> dict:
+    actual = [row["gold_targets"][target]["value"] for row in subset]
+    correlations = {}
+    for name in FEATURE_NAMES:
+        pairs = [(float(row["features"][name]), truth)
+                 for row, truth in zip(subset, actual)
+                 if row["features"][name] is not None]
+        correlations[name] = _pearson([pair[0] for pair in pairs],
+                                       [pair[1] for pair in pairs])
+    groups = {}
+    for field in ("source_kind", "stereo_width_band", "movement_cycles_band", "source_level_band"):
+        groups[field] = {}
+        for value in sorted({str(row.get("strata", {}).get(field, "unknown")) for row in subset}):
+            indices = [i for i, row in enumerate(subset)
+                       if str(row.get("strata", {}).get(field, "unknown")) == value]
+            if not indices:
+                continue
+            group_actual = [actual[i] for i in indices]
+            group_predicted = [predicted[i] for i in indices]
+            groups[field][value] = {
+                "n": len(indices),
+                "metrics": _metrics(group_actual, group_predicted),
+            }
+    return {
+        "target_distribution": {
+            "min": min(actual),
+            "max": max(actual),
+            "mean": sum(actual) / len(actual),
+        },
+        "feature_target_pearson_r": correlations,
+        "nuisance_group_metrics": groups,
+    }
+
+
 def run_tiered_baseline(features_path: str | Path, output_path: str | Path) -> dict:
     rows = build_tiered_rows(features_path)
     train = [row for row in rows if row["split"] == "train"]
@@ -132,6 +177,7 @@ def run_tiered_baseline(features_path: str | Path, output_path: str | Path) -> d
                 "evaluation_tier": "gold_only",
                 "evaluation_origin": "synthetic_construction",
                 "metrics": _metrics(actual, predicted),
+                "diagnostics": _diagnostics(subset, target, predicted),
             }
     result = {
         "experiment": "psychic_spatial_synthetic_gold_silver_baseline",

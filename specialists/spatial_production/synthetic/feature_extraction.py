@@ -12,10 +12,12 @@ from pathlib import Path
 
 try:
     from .dsp_measurements import measure_stereo
+    from .content_characterization import extract_content_features
 except ImportError:
     from dsp_measurements import measure_stereo
+    from content_characterization import extract_content_features
 
-FEATURE_SCHEMA_VERSION = "0.4.0"
+FEATURE_SCHEMA_VERSION = "0.5.0"
 FEATURE_NAMES = (
     "mid_side_energy_ratio_db",
     "interchannel_correlation",
@@ -32,6 +34,12 @@ FEATURE_NAMES = (
     "pan_direction_reversals",
     "pan_autocorrelation_peak",
     "pan_autocorrelation_peak_lag_windows",
+    "content_zero_crossing_rate",
+    "content_crest_factor_db",
+    "content_rms_envelope_cv",
+    "content_transient_ratio",
+    "content_spectral_flatness",
+    "content_spectral_centroid_hz",
 )
 
 
@@ -109,6 +117,7 @@ def extract_audio_features(audio_path: str | Path, window_s: float = 0.05) -> di
         "interchannel_correlation": measured["interchannel_correlation"],
         "channel_balance_db_left_over_right": measured["channel_balance_db_left_over_right"],
         **trajectory,
+        **extract_content_features(audio_path),
     }
     if set(features) != set(FEATURE_NAMES):
         raise RuntimeError("feature implementation does not match declared schema")
@@ -120,7 +129,7 @@ def extract_audio_features(audio_path: str | Path, window_s: float = 0.05) -> di
         "sample_rate_hz": measured["sample_rate_hz"],
         "duration_s": measured["duration_s"],
         "features": features,
-        "feature_semantics": "audio-derived engineering proxies; equal-power pan inversion assumes a single mono source without width or content confounds; not perceptual judgments",
+        "feature_semantics": "audio-derived engineering proxies; content descriptors are coarse source-character cues, equal-power pan inversion assumes a single mono source without width or content confounds; not source identities or perceptual judgments",
     }
 
 

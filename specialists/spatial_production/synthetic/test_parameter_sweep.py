@@ -31,6 +31,8 @@ class ParameterSweepTests(unittest.TestCase):
             self.assertIn("movement_cycles", saved[0]["nuisance_settings"])
             self.assertIn("not perceived",
                           saved[0]["targets"]["base_pan_setting"]["semantics"])
+            self.assertEqual({row["experiment_condition"] for row in rows},
+                             {"mixed_nuisance"})
 
     def test_movement_region_holdout_uses_disjoint_parameter_bands(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -48,6 +50,52 @@ class ParameterSweepTests(unittest.TestCase):
             self.assertGreaterEqual(min(values["test"]), 0.17)
             self.assertTrue(audit["movement_region_holdout"])
             self.assertEqual(audit["cross_split_configuration_overlap"], 0)
+
+    def test_movement_isolation_fixes_every_nontarget_setting(self):
+        expected = {
+            "sample_rate": 12000,
+            "duration_s": 2.0,
+            "source_count": 1,
+            "placement_pan": 0.0,
+            "movement_cycles": 1.0,
+            "stereo_width": 0.0,
+            "direct_to_reverb_db": 18.0,
+            "reverb_decay_s": 0.0,
+            "source_level_db": -6.0,
+            "source_kind": "harmonic",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            rows, audit = build_parameter_sweep(
+                tmp, {"train": 40, "validation": 20, "test": 20},
+                render=False, movement_region_holdout=True,
+                movement_isolation=True)
+            self.assertTrue(audit["movement_isolation"])
+            self.assertEqual(audit["fixed_nuisance_settings"], expected)
+            self.assertEqual(audit["unique_render_seeds"], len(rows))
+            self.assertEqual(audit["unique_configuration_signatures"], len(rows))
+            self.assertEqual(len({row["config"]["seed"] for row in rows}), len(rows))
+            self.assertEqual(len({row["configuration_signature_sha256"] for row in rows}), len(rows))
+            for row in rows:
+                config = row["config"]
+                for key, value in expected.items():
+                    if key == "source_kind":
+                        self.assertEqual(config["source_kinds"], [value])
+                    else:
+                        self.assertEqual(config[key], value)
+                self.assertEqual(row["experiment_condition"],
+                                 "movement_isolation_fixed_nuisance")
+                self.assertEqual(row["nuisance_settings"]["fixed_nuisance_settings"],
+                                 expected)
+            values = {
+                split: [row["config"]["movement_extent"] for row in rows
+                        if row["split"] == split]
+                for split in ("train", "validation", "test")
+            }
+            self.assertLessEqual(max(values["train"]), 0.12)
+            self.assertGreaterEqual(min(values["validation"]), 0.12)
+            self.assertLessEqual(max(values["validation"]), 0.17)
+            self.assertGreaterEqual(min(values["test"]), 0.17)
+            self.assertEqual(list(Path(tmp).glob("*.wav")), [])
 
     def test_parameter_sweep_is_reproducible(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:

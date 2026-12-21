@@ -191,3 +191,27 @@ The next experiment should train across source counts one through three, with br
 The three-source result supports the hypothesis that training across multiple source counts may improve mixture recognition. The next challenger trains on single-, two-, and three-source scenes with randomized pan, width, movement, frequency offsets, and relative levels. It then evaluates four-source mixtures that are absent from training, including general, joint-acoustic-corner, and extreme-relative-level conditions.
 
 The implementation is `synthetic/mixture_ambiguity_four_source.py`, with a dedicated test and workflow. Threshold selection remains validation-only; test reports include source-quad and level-stratified error rates plus report-only selective-risk curves. No automatic classification or abstention is enabled. Tests and independent full runs are pending.
+
+
+### Four-source generalization results
+
+Dedicated workflow run 1 passed all unit tests and both full procedural-seed experiments. The detector was trained on single-, two-, and three-source scenes (80 paired training scenarios per seed), with randomized pan, width, movement, frequency offsets, and relative levels. It was frozen before testing four-source scenes.
+
+| Held-out four-source condition | Seed set | ROC AUC | Balanced accuracy | Single-source false-alarm rate | Four-source miss rate |
+|---|---|---:|---:|---:|---:|
+| General four-source mixtures | Primary | 0.949 | 0.875 | 0.150 | 0.100 |
+| General four-source mixtures | Independent 100k | 0.954 | 0.913 | 0.025 | 0.150 |
+| Joint acoustic corner | Primary | 1.000 | 0.875 | 0.250 | 0.000 |
+| Joint acoustic corner | Independent 100k | 0.988 | 0.700 | 0.600 | 0.000 |
+| Relative-level extremes | Primary | 0.589 | 0.488 | 0.750 | 0.275 |
+| Relative-level extremes | Independent 100k | 0.846 | 0.650 | 0.500 | 0.200 |
+
+The general four-source condition is encouraging and reasonably consistent across the two seeds. The model recognizes most four-source scenes despite never seeing source count four during training. However, the relative-level stress condition remains a clear failure: one seed is near chance, and both seeds have substantial single-source false alarms. The joint acoustic corner also has high false-alarm rates despite zero missed mixtures.
+
+The ROC AUC in the joint acoustic corner is high, but the validation-selected threshold does not transfer consistently. This illustrates why ranking quality alone is insufficient and why false alarms and misses must be evaluated at a frozen threshold. The selective-risk curve remains diagnostic only.
+
+### Decision and next gate
+
+The detector demonstrates useful synthetic generalization to four sources in the general condition, but it is not robust to extreme relative source levels. Do not enable automatic mixture classification, confidence-based abstention, or movement-estimator gating.
+
+The next experiment should specifically address relative-level robustness: expand training to symmetric per-source gain offsets covering the observed stress range, while reserving more extreme gain combinations for untouched tests. Include matched single-source gain controls so the model cannot simply equate loudness or dynamic range with source count. Report calibration, false alarms, misses, and selective-risk by gain configuration. No threshold promotion without stable independent-seed results. Results remain synthetic source-count discrimination, not human-perceived source count or source separation.

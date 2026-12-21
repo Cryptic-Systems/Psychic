@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-GENERATOR_VERSION = "0.5.0"
+GENERATOR_VERSION = "0.6.0"
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,7 @@ def _validate(c: SceneConfig) -> None:
     ):
         if values and len(values) != c.source_count:
             raise ValueError(f"{name} must be empty or match source_count")
-    if bool(c.source_pan_low_offsets) != bool(c.source_pan_high_offsets):
+    modulation_controls = (c.source_envelope_modulation_depths,\n                           c.source_envelope_modulation_rates_hz,\n                           c.source_envelope_modulation_phases_rad)\n    if any(bool(values) for values in modulation_controls) and not all(bool(values) for values in modulation_controls):\n        raise ValueError("source envelope modulation depth, rate, and phase must be provided together")\n    if bool(c.source_pan_low_offsets) != bool(c.source_pan_high_offsets):
         raise ValueError("source_pan_low_offsets and source_pan_high_offsets must be set together")
     if any(not 0.0 <= x <= 0.95 for x in c.source_envelope_modulation_depths):
         raise ValueError("source envelope modulation depths must be in [0, 0.95]")

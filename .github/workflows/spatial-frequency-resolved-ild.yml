@@ -1,0 +1,56 @@
+name: Spatial Frequency-resolved ILD Diagnostic
+
+on:
+  push:
+    branches:
+      - research/psychoacoustic-foundation
+    paths:
+      - specialists/spatial_production/synthetic/frequency_resolved_spatial_ild.py
+      - specialists/spatial_production/synthetic/test_frequency_resolved_spatial_ild.py
+      - specialists/spatial_production/synthetic/generator.py
+      - specialists/spatial_production/synthetic/dsp_measurements.py
+      - tests/test_spatial_production_synthetic.py
+      - .github/workflows/spatial-frequency-resolved-ild.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frequency-resolved-ild:
+    name: Measure bandwise spatial ambiguity
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/psychoacoustic-foundation
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run diagnostic tests
+        run: python -m unittest specialists.spatial_production.synthetic.test_frequency_resolved_spatial_ild -v
+      - name: Run primary controlled diagnostic
+        run: |
+          python specialists/spatial_production/synthetic/frequency_resolved_spatial_ild.py \
+            --output-dir /tmp/psychic-frequency-ild \
+            --report /tmp/psychic-frequency-ild-primary.json
+      - name: Run independent seed diagnostic
+        run: |
+          python specialists/spatial_production/synthetic/frequency_resolved_spatial_ild.py \
+            --output-dir /tmp/psychic-frequency-ild-independent \
+            --report /tmp/psychic-frequency-ild-independent.json \
+            --seed-offset 100000
+      - name: Print aggregate reports
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-frequency-ild-primary.json')), indent=2, sort_keys=True))"
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-frequency-ild-independent.json')), indent=2, sort_keys=True))"
+      - name: Retain metadata-only reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-frequency-ild-${{ github.run_number }}
+          path: |
+            /tmp/psychic-frequency-ild-primary.json
+            /tmp/psychic-frequency-ild-independent.json
+          if-no-files-found: error
+          retention-days: 30

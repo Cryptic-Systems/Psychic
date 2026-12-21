@@ -30,6 +30,9 @@ def _rms(values):
     return math.sqrt(sum(x * x for x in values) / len(values)) if values else 0.0
 
 
+MIN_WINDOW_RMS_RELATIVE = 0.03
+
+
 def measure_stereo(path: str | Path, window_s: float = 0.1) -> dict:
     """Return width/correlation/balance and a windowed pan trajectory.
 
@@ -51,11 +54,18 @@ def measure_stereo(path: str | Path, window_s: float = 0.1) -> dict:
     balance_db = 20 * math.log10(max(rms_l, 1e-12) / max(rms_r, 1e-12))
     window = max(1, int(round(window_s * rate)))
     pan = []
+    window_levels = []
     for start in range(0, len(left), window):
         l_rms = _rms(left[start:start + window])
         r_rms = _rms(right[start:start + window])
+        combined_rms = math.sqrt((l_rms * l_rms + r_rms * r_rms) * 0.5)
+        window_levels.append((start, l_rms, r_rms, combined_rms))
+    peak_window_rms = max((item[3] for item in window_levels), default=0.0)
+    for start, l_rms, r_rms, combined_rms in window_levels:
+        valid = combined_rms >= peak_window_rms * MIN_WINDOW_RMS_RELATIVE and peak_window_rms > 1e-12
         ild_db = 20 * math.log10(max(l_rms, 1e-12) / max(r_rms, 1e-12))
-        pan.append({"start_s": start / rate, "ild_db": ild_db})
+        pan.append({"start_s": start / rate, "ild_db": ild_db,
+                    "window_rms": combined_rms, "valid": valid})
     return {
         "schema_version": 1,
         "sample_rate_hz": rate,
@@ -67,6 +77,12 @@ def measure_stereo(path: str | Path, window_s: float = 0.1) -> dict:
         "interchannel_correlation": correlation,
         "channel_balance_db_left_over_right": balance_db,
         "pan_trajectory_ild_proxy": pan,
+        "pan_window_validity": {
+            "relative_rms_threshold": MIN_WINDOW_RMS_RELATIVE,
+            "valid_windows": sum(point["valid"] for point in pan),
+            "total_windows": len(pan),
+            "rule": "exclude windows below 3% of peak window RMS from ILD trajectory summaries",
+        },
         "observability": {
             "width": "measured_proxy",
             "placement": "windowed_ild_proxy",

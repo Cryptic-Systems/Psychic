@@ -211,7 +211,7 @@ def validate_dataset(path: Path, require_all_splits: bool = False) -> tuple[list
             prior = group_splits.setdefault(split_group, split)
             if prior != split:
                 errors.append(f"{prefix}: split group leaks across {prior!r} and {split!r}")
-        if split in SPLITS:
+        if isinstance(split, str) and split in SPLITS:
             counts[split] += 1
         origin = row.get("label_origin")
         if isinstance(origin, str) and origin in LABEL_ORIGINS:

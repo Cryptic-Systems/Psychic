@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-GENERATOR_VERSION = "0.4.0"
+GENERATOR_VERSION = "0.5.0"
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,7 @@ class SceneConfig:
     reverb_decay_s: float = 0.0
     source_spacing_hz: float = 170.0
     source_level_db: float = -6.0
+    source_level_offsets_db: tuple[float, ...] = ()
     source_pan_offsets: tuple[float, ...] = ()
     source_movement_extents: tuple[float, ...] = ()
     source_kinds: tuple[str, ...] = ()
@@ -52,6 +53,7 @@ def _validate(c: SceneConfig) -> None:
     if not -1 <= c.placement_pan <= 1:
         raise ValueError("placement_pan must be in [-1, 1]")
     for name, values in (
+        ("source_level_offsets_db", c.source_level_offsets_db),
         ("source_pan_offsets", c.source_pan_offsets),
         ("source_movement_extents", c.source_movement_extents),
         ("source_kinds", c.source_kinds),
@@ -67,6 +69,8 @@ def _validate(c: SceneConfig) -> None:
         raise ValueError("frequency-dependent source pan offsets must be in [-1, 1]")
     if not 40.0 <= c.frequency_pan_crossover_hz <= min(8000.0, c.sample_rate * 0.45):
         raise ValueError("frequency_pan_crossover_hz must be between 40 Hz and the lower of 8000 Hz or 45% of sample rate")
+    if any(not -60.0 <= x <= 24.0 for x in c.source_level_offsets_db):
+        raise ValueError("source_level_offsets_db values must be in [-60, 24] dB")
     if any(not -1 <= x <= 1 for x in c.source_pan_offsets):
         raise ValueError("each source pan offset must be in [-1, 1]")
     if any(not 0 <= x <= 1 for x in c.source_movement_extents):
@@ -161,6 +165,9 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
     right = [0.0] * n
     source_gain = 10 ** (config.source_level_db / 20.0)
     for sid, src in enumerate(mono_sources):
+        per_source_gain = source_gain * 10 ** (
+            (config.source_level_offsets_db[sid] if config.source_level_offsets_db else 0.0) / 20.0
+        )
         low_state = 0.0
         alpha = 1.0 - math.exp(-2.0 * math.pi * config.frequency_pan_crossover_hz / config.sample_rate)
         for i, sample in enumerate(src):
@@ -178,12 +185,12 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
                 high_pan = max(-1.0, min(1.0, pan + config.source_pan_high_offsets[sid]))
                 low_angle = (low_pan + 1.0) * math.pi / 4.0
                 high_angle = (high_pan + 1.0) * math.pi / 4.0
-                left[i] += source_gain * (low_state * math.cos(low_angle) + high_component * math.cos(high_angle))
-                right[i] += source_gain * (low_state * math.sin(low_angle) + high_component * math.sin(high_angle))
+                left[i] += per_source_gain * (low_state * math.cos(low_angle) + high_component * math.cos(high_angle))
+                right[i] += per_source_gain * (low_state * math.sin(low_angle) + high_component * math.sin(high_angle))
             else:
                 angle = (pan + 1.0) * math.pi / 4.0
-                left[i] += sample * source_gain * math.cos(angle)
-                right[i] += sample * source_gain * math.sin(angle)
+                left[i] += sample * per_source_gain * math.cos(angle)
+                right[i] += sample * per_source_gain * math.sin(angle)
 
     delay = max(1, int(config.sample_rate * 0.0007))
     widened_l, widened_r = left[:], right[:]
@@ -215,7 +222,7 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         wf.writeframes(frames)
 
     construction_truth = asdict(config)
-    for key in ("source_pan_offsets", "source_movement_extents", "source_kinds",
+    for key in ("source_level_offsets_db", "source_pan_offsets", "source_movement_extents", "source_kinds",
                 "source_frequency_offsets_hz", "source_pan_low_offsets",
                 "source_pan_high_offsets"):
         construction_truth[key] = list(construction_truth[key])

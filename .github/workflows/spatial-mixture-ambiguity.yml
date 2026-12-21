@@ -5,6 +5,8 @@ on:
     branches:
       - research/psychoacoustic-foundation
     paths:
+      - specialists/spatial_production/synthetic/time_frequency_counterfactual_audit.py
+      - specialists/spatial_production/synthetic/test_time_frequency_counterfactual_audit.py
       - specialists/spatial_production/synthetic/time_frequency_spatial_cues.py
       - specialists/spatial_production/synthetic/test_time_frequency_spatial_cues.py
       - tests/test_spatial_production_synthetic.py
@@ -36,6 +38,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Run matched time-frequency counterfactual audit tests
+        run: |
+          python -m unittest specialists.spatial_production.synthetic.test_time_frequency_counterfactual_audit -v
       - name: Run time-frequency spatial cue tests
         run: |
           python -m unittest specialists.spatial_production.synthetic.test_time_frequency_spatial_cues -v
@@ -45,6 +50,16 @@ jobs:
       - name: Test frozen estimator mixture audit
         run: |
           python -m unittest specialists.spatial_production.synthetic.test_multisource_movement_audit -v
+      - name: Run matched time-frequency counterfactual audit on independent seed sets
+        run: |
+          python specialists/spatial_production/synthetic/time_frequency_counterfactual_audit.py \
+            --output-dir /tmp/psychic-spatial-time-frequency \
+            --report /tmp/psychic-spatial-time-frequency-report.json \
+            --seeds 12
+          python specialists/spatial_production/synthetic/time_frequency_counterfactual_audit.py \
+            --output-dir /tmp/psychic-spatial-time-frequency-100000 \
+            --report /tmp/psychic-spatial-time-frequency-report-100000.json \
+            --seeds 12 --seed-offset 100000
       - name: Render controlled multi-source counterfactuals locally
         run: |
           python specialists/spatial_production/synthetic/mixture_ambiguity.py \
@@ -78,6 +93,8 @@ jobs:
         with:
           name: psychic-spatial-mixture-ambiguity-${{ github.run_number }}
           path: |
+            /tmp/psychic-spatial-time-frequency-report.json
+            /tmp/psychic-spatial-time-frequency-report-100000.json
             /tmp/psychic-spatial-mixture-ambiguity-report.json
             /tmp/psychic-spatial-multisource-movement-report.json
             /tmp/psychic-spatial-multisource-movement-report-100000.json

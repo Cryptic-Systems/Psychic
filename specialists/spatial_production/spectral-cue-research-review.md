@@ -195,3 +195,40 @@ The next useful step is not another classifier. Build a more controlled *within-
 Only if a cue survives these counterfactuals and independent held-out conditions should a narrowly scoped challenger be considered. Any future source grouping or movement estimate remains separate from human-perceptual validation.
 
 The broad CI run for this commit passed Linux, Windows, Android NDK, Flutter FFI, and model-dataset-contract jobs; macOS was skipped by the workflow. The dedicated matched-audit workflow passed its tests, both seed-set runs, existing mixture audits, and metadata-only artifact upload. This validates the software experiment, not the acoustic or perceptual interpretation.
+
+
+## Matched movement versus source-dominance modulation — measured outcome
+
+The controlled amplitude-modulation renderer extension and paired audit ran in the multi-source ambiguity workflow at commit `c0cec5e7872bddd206fafb275d59fe8cbb57a3f9`. Two independent seed sets were evaluated (16 seeds per condition per set; 80 scenes per set, 160 total). The workflow retained aggregate JSON only. WAVs and per-scene trajectories were temporary; no model was fitted and no threshold was selected.
+
+The renderer now supports bounded per-source sinusoidal amplitude modulation with explicit depth, rate, and phase construction settings. This is a controlled envelope mechanism, not a complete natural-source model. Its construction parameters are recorded in the synthetic truth manifest and are not model features.
+
+| Condition | Median band ILD p90–p10 range (dB), seed A / B | Median absolute frame step (dB), A / B | Median band total variation (dB), A / B | Median inter-frame coherence, A / B |
+|---|---:|---:|---:|---:|
+| Single stationary source, modulated | 0.00 / 0.00 | 0.000 / 0.000 | 0.0 / 0.0 | 1.000 / 1.000 |
+| Single moving source, flat envelope | 16.20 / 16.20 | 0.131 / 0.131 | 41.66 / 41.77 | 0.803 / 0.804 |
+| Single moving source, same modulation | 16.18 / 16.18 | 0.141 / 0.140 | 47.71 / 49.81 | 0.815 / 0.815 |
+| Two stationary sources, in-phase dominance modulation | 13.71 / 13.75 | 4.937 / 5.006 | 1802.5 / 1799.3 | 0.729 / 0.726 |
+| Two stationary sources, opposed-phase dominance modulation | 16.92 / 16.94 | 2.642 / 2.768 | 1165.6 / 1184.5 | 0.715 / 0.715 |
+
+The matched single-moving versus single-stationary-modulated pair showed a positive band-ILD range difference in all 16 pairs in each seed set (median difference ~16.2 dB). This comparison is structurally limited: a single source whose amplitude changes equally in both channels does not change its inter-channel level ratio. It is not a meaningful test of the multi-source dominance confound on its own.
+
+The stationary two-source conditions are the decisive counterexamples. Their bandwise ILD ranges (13.7–16.9 dB) overlap the moving-source range (~16.2 dB), while their temporal step and total-variation summaries are much larger. Thus these aggregate temporal summaries do not cleanly distinguish movement from changing source dominance/interference. The similar patterns across the two seed offsets establish repeatability for these particular synthetic recipes, not generalization to natural recordings.
+
+All conditions had full valid-frame coverage under the numerical support floor. This says only that the rendered frames exceeded the probe's numerical support threshold; it is not a perceptual reliability result.
+
+### Decision
+
+Reject scene-aggregate band ILD range, absolute frame step, total variation, and inter-frame coherence as standalone movement estimates or mixture-confidence signals. Do not add these cues to the production feature schema, fit a classifier, or use them to gate movement estimation. Keep the amplitude-modulation controls and time-frequency probe research-only. The single-source modulation control must not be presented as evidence that source-dominance confounds have been solved.
+
+### Next experiment
+
+The next step should inspect **frame-local, per-frequency trajectories and source-pair counterfactuals**, rather than add another scene-level summary or classifier. Specifically:
+- hold both source pans fixed while varying relative envelope depth, phase, and rate independently;
+- compare against moving-source trajectories with matched per-source envelopes and matched overall level;
+- vary spectral overlap and source correlation while preserving the same pan geometry;
+- retain per-band support and robust quantiles, and explicitly mark bins where source interference makes the cue unstable;
+- test whether frame-local normalized cross-spectrum/coherence and phase trajectories add information beyond ILD, without assuming that any one cue identifies movement;
+- include matched pairs designed to have similar cue trajectories but different construction truth, and report where the problem is non-identifiable.
+
+No feature promotion or threshold selection should follow from this experiment alone. A production estimator would still require independent real-recording and human-reviewed validation; neither is present.

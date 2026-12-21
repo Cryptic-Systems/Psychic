@@ -8,6 +8,9 @@ on:
       - research/psychoacoustic-foundation
     paths:
       - specialists/spatial_production/synthetic/*.py
+      - specialists/spatial_production/human_dataset_contract.py
+      - specialists/spatial_production/test_*.py
+      - tests/test_spatial_production_synthetic.py
       - .github/workflows/spatial-synthetic-learning.yml
   workflow_dispatch:
 

@@ -43,12 +43,13 @@ def summarize_measurement_quality(measured: dict) -> dict:
 
     levels = [float(point["window_rms"]) for point in valid
               if float(point.get("window_rms", 0.0)) > 0.0]
-    duration = float(measured.get("duration_s", 0.0))
+    duration = max(0.0, float(measured.get("duration_s", 0.0)))
     window_s = (duration / len(trajectory)) if trajectory else 0.0
-    valid_span_s = (
+    raw_span_s = (
         max(0.0, float(valid[-1]["start_s"]) - float(valid[0]["start_s"]) + window_s)
         if valid else 0.0
     )
+    valid_span_s = min(duration, raw_span_s)
     low = _percentile(levels, 0.05)
     high = _percentile(levels, 0.95)
     level_range_db = (
@@ -125,6 +126,10 @@ def audit_manifest(manifest_path: str | Path, audio_root: str | Path) -> dict:
     for group, values in sorted(groups.items()):
         fractions = [item["valid_window_fraction"] for item in values]
         spans = [item["valid_trajectory_span_fraction"] for item in values]
+        level_ranges = [
+            item["valid_window_rms_p95_p05_range_db"] for item in values
+            if item["valid_window_rms_p95_p05_range_db"] is not None
+        ]
         supported = sum(item["trajectory_summary_supported"] for item in values)
         summaries[group] = {
             "scene_count": len(values),
@@ -133,6 +138,9 @@ def audit_manifest(manifest_path: str | Path, audio_root: str | Path) -> dict:
             "valid_window_fraction_median": median(fractions),
             "valid_window_fraction_p05": _percentile(fractions, 0.05),
             "valid_trajectory_span_fraction_median": median(spans),
+            "valid_window_rms_p95_p05_range_db_median": (
+                median(level_ranges) if level_ranges else None
+            ),
             "longest_invalid_run_windows_p95": _percentile(
                 [item["longest_invalid_run_windows"] for item in values], 0.95
             ),

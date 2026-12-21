@@ -193,3 +193,49 @@ This does **not** yet show that a model's prediction error changes by the same a
 4. Preserve abstention for insufficient or ambiguous trajectories; do not tune the estimator on the counterfactual test variants.
 
 All conclusions remain synthetic measurement-mechanism evidence only, not human perceptual validation, calibrated confidence, or real-recording performance.
+
+
+## Frozen estimator paired envelope evaluation
+
+- Workflow: Spatial Envelope Counterfactual run 3 (`50799335869`).
+- Commit tested: `e4ddb8f385cb29b7a20100f006b4c6ca6f50d94c`.
+- Design: 30 scenes per source kind (harmonic, noise, percussive); per kind, 18 train, 6 validation, 6 untouched test scenes. Across all kinds: 54 training, 18 validation, 18 test base scenes.
+- The existing confidence-weighted ridge movement estimator was fitted only on flat-profile training scenes. Silver proxy labels were generated from those same flat training features and used at the existing low weight. Validation was flat-only and was not used for model selection. Each untouched test base scene was evaluated as a paired flat, front-decay, and late-ramp variant.
+- If a transformed scene lacked the existing minimum of three valid ILD windows, it was recorded as an abstention, not scored as zero error. No scene-level predictions or audio were retained; artifact contains aggregate JSON only.
+- All counterfactual tests, frozen-estimator tests, and the complete paired audit passed.
+
+### Paired test results (18 base scenes total; six per source kind)
+
+| Envelope profile | Scored | Abstained | Median valid-window coverage | Movement MAE | Movement RMSE | Movement R² |
+|---|---:|---:|---:|---:|---:|---:|
+| Flat | 18 | 0 | 1.000 | 0.00876 | 0.01226 | 0.91550 |
+| Front decay | 18 | 0 | 0.625 | 0.02292 | 0.02732 | 0.58069 |
+| Late ramp | 18 | 0 | 1.000 | 0.01037 | 0.01358 | 0.89644 |
+
+Paired absolute-error change versus flat:
+- Front decay: median +0.01367, mean +0.01416; error increased in 13/18 scenes and decreased in 5/18.
+- Late ramp: median +0.00449, mean +0.00160; error increased in 13/18 and decreased in 5/18.
+
+### Source-kind breakdown
+
+| Source kind | Flat MAE | Front-decay MAE | Late-ramp MAE |
+|---|---:|---:|---:|
+| Harmonic | 0.00563 | 0.01290 | 0.01102 |
+| Noise | 0.00777 | 0.01634 | 0.00989 |
+| Percussive | 0.01289 | 0.03952 | 0.01019 |
+
+Percussive front-decay R² was -0.129 (six test scenes), compared with 0.823 on its flat variants. This is a concerning paired stress-test result, not a stable subgroup estimate.
+
+### Interpretation and next decision
+
+The frozen flat-trained estimator is materially less accurate on the front-decay variants in this seed: pooled MAE rises from 0.00876 to 0.02292, while median valid-window coverage falls from 1.00 to 0.625. The paired deltas show the effect within the exact same base scenes, so it cannot be explained by a different test-scene draw. Late-ramp has a much smaller pooled impact.
+
+This is stronger evidence than the earlier feature-only counterfactual: the envelope manipulation changes the estimator's actual synthetic construction-setting error. It does not establish why every individual prediction changes, nor does it establish human-perceived movement or real-recording behavior. The test set is small (18 paired base scenes), with only six per source family, and all three profiles are transformations of the same base scenes.
+
+Decision:
+1. Do not change the production estimator or introduce fixed source-kind thresholds.
+2. Repeat with an independent seed and larger paired test set before treating the front-decay effect as robust.
+3. Explore a reliability/abstention challenger using only audio-derived support evidence, evaluated on untouched paired scenes; compare against the unchanged reference estimator.
+4. Keep synthetic construction truth, DSP proxies, and future human-reviewed Gold strictly separate.
+
+This remains synthetic renderer-setting evidence only. No human Gold is present; no calibrated confidence or real-recording performance is claimed.

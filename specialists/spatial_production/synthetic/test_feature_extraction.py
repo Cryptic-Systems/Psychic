@@ -28,7 +28,13 @@ class FeatureExtractionTests(unittest.TestCase):
             for value in result["features"].values():
                 if value is not None:
                     self.assertTrue(abs(value) < float("inf"))
-            self.assertEqual(result["feature_schema_version"], "0.4.0")
+            self.assertEqual(result["feature_schema_version"], "0.5.0")
+            self.assertGreaterEqual(result["features"]["content_zero_crossing_rate"], 0.0)
+            self.assertLessEqual(result["features"]["content_zero_crossing_rate"], 1.0)
+            self.assertGreaterEqual(result["features"]["content_spectral_flatness"], 0.0)
+            self.assertLessEqual(result["features"]["content_spectral_flatness"], 1.0)
+            self.assertGreaterEqual(result["features"]["content_spectral_centroid_hz"], 0.0)
+            self.assertLessEqual(result["features"]["content_spectral_centroid_hz"], 6000.0)
 
     def test_equal_power_pan_excursion_separates_static_and_moving_controls(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -61,7 +67,7 @@ class FeatureExtractionTests(unittest.TestCase):
             result = extract_audio_features(wav)
             self.assertTrue(all(abs(value) < float("inf")
                                 for value in result["features"].values()))
-            self.assertEqual(result["feature_schema_version"], "0.4.0")
+            self.assertEqual(result["feature_schema_version"], "0.5.0")
 
     def test_dataset_extraction_keeps_targets_separate_and_drops_config(self):
         with tempfile.TemporaryDirectory() as tmp:

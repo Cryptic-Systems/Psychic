@@ -14,13 +14,13 @@ from pathlib import Path
 
 try:
     from .parameter_sweep import build_parameter_sweep
-    from .feature_extraction import extract_feature_dataset
+    from .feature_extraction import extract_feature_dataset, extract_audio_features
     from .tiered_training import build_tiered_rows, _fit_weighted_ridge
     from .baseline_training import _fit_transform, _vector
     from .generator import SceneConfig, render_scene
 except ImportError:
     from parameter_sweep import build_parameter_sweep
-    from feature_extraction import extract_feature_dataset
+    from feature_extraction import extract_feature_dataset, extract_audio_features
     from tiered_training import build_tiered_rows, _fit_weighted_ridge
     from baseline_training import _fit_transform, _vector
     from generator import SceneConfig, render_scene
@@ -56,7 +56,7 @@ def run_audit(output_dir: str | Path, seeds: int = 8,
     with tempfile.TemporaryDirectory(prefix="psychic-spatial-mixture-") as tmp:
         work = Path(tmp)
         manifest_dir = work / "single_source"
-        records, _ = build_parameter_sweep(
+        _, _ = build_parameter_sweep(
             manifest_dir, {"train": train_count, "validation": validation_count,
                            "test": test_count}, render=True, seed_offset=seed_offset)
         features_path = work / "single_source_features.jsonl"
@@ -87,10 +87,7 @@ def run_audit(output_dir: str | Path, seeds: int = 8,
                     source_movement_extents=extents,
                 )
                 render_scene(config, wav)
-                extracted = __import__(
-                    "feature_extraction" if __package__ in (None, "") else
-                    f"{__package__}.feature_extraction", fromlist=["extract_audio_features"]
-                ).extract_audio_features(wav)
+                extracted = extract_audio_features(wav)
                 row = {"features": extracted["features"]}
                 prediction = sum(a * b for a, b in zip(
                     _vector(row, transform), weights))

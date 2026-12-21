@@ -4,8 +4,6 @@ A standard-library-only procedural stereo-scene generator. It creates original h
 
 ## Run
 
-From this directory:
-
 ```bash
 python generator.py --output /tmp/psychic_scene.wav --seed 11 --sources 3 --pan -0.25 --movement 0.4 --width 0.7 --reverb-decay 0.9
 python benchmark.py --manifest-only --output-dir /tmp/psychic-spatial-manifest
@@ -68,13 +66,23 @@ The temporal probe also reports per-source windowed ILD trajectories, adjacent-w
 
 The DSP measurement stage marks ILD windows invalid when combined stereo RMS falls below 3% of the peak window RMS in that scene. Feature extraction excludes those windows before computing pan-trajectory summaries and requires at least three valid windows. This reduces tail/noise-floor domination in the broadband ILD proxy; it does not solve source-content confounding or create perceptual movement labels. The pan-measurement schema at that stage was versioned `0.4.0` because this changes measurement semantics. It also records pan-path total variation, directional consistency, direction reversals, and bounded autocorrelation evidence (maximum lag 256 windows). These remain broadband single-source proxies, not calibrated movement or perceptual labels.
 
-### Source-content descriptors (feature schema 0.5.0)\n\n`content_characterization.py` adds six bounded audio-only descriptors: zero-crossing rate, crest factor, RMS-envelope coefficient of variation, transient ratio, spectral flatness, and spectral centroid. Spectral summaries use fixed 256-sample frames, a 256-sample hop, and 12 fixed Goertzel probes. They are coarse texture/transience proxies, not source identity, instrument recognition, or perceptual labels. The extractor reads only the WAV samples; it does not use generator configuration or nuisance strata. The schema bump to `0.5.0` is intentional: prior reports with schema `0.4.0` remain historical and must not be mixed with new feature matrices without explicit schema handling. These descriptors are being introduced first for measurement diagnostics; their addition does not itself validate movement estimation or authorize a new model.\n\n### Holdout confound reporting
+### Source-content descriptors (feature schema 0.5.0)
+
+`content_characterization.py` adds six bounded audio-only descriptors: zero-crossing rate, crest factor, RMS-envelope coefficient of variation, transient ratio, spectral flatness, and spectral centroid. Spectral summaries use fixed 256-sample frames, a 256-sample hop, and 12 fixed Goertzel probes. They are coarse texture/transience proxies, not source identity, instrument recognition, or perceptual labels. The extractor reads only the WAV samples; it does not use generator configuration or nuisance strata. The schema bump to `0.5.0` is intentional: prior reports with schema `0.4.0` remain historical and must not be mixed with new feature matrices without explicit schema handling. These descriptors are being introduced first for measurement diagnostics; their addition does not itself validate movement estimation or authorize a new model.
+
+### Holdout confound reporting
 
 Tiered reports include per-split feature/target correlations and target ranges, plus gold-only error metrics grouped by source recipe, stereo-width band, movement-cycle band, and source level. These are diagnostic summaries only: nuisance strata are not model inputs, and validation/test labels remain excluded from fitting. They help reveal where synthetic-setting recovery breaks down without changing the held-out split.
 
 ## DSP measurements
 
 `dsp_measurements.py` reports M/S side-to-mid energy ratio (width proxy), inter-channel correlation and channel balance, and windowed ILD trajectory (placement/movement proxy). It explicitly marks depth, ambience, and source separation as not observable from this limited measurement set.
+
+### Measurement-quality audit (descriptive, not confidence)
+
+`measurement_quality.py` audits support for the windowed ILD trajectory separately from the estimator feature vector. It reports valid-window count/fraction, longest invalid run, supported trajectory span, and the p05/p95 valid-window RMS range. Aggregate summaries are grouped by split and by source-kind, stereo-width, and source-level strata for diagnosis only.
+
+No quality cutoffs or confidence classes are calibrated. The report explicitly marks its classification as `not_calibrated`; these values are not model inputs, perceptual confidence scores, or automatic evidence that a movement estimate is trustworthy. The dedicated `Spatial Measurement Quality Audit` workflow renders audio locally and uploads only the aggregate JSON report.
 
 ## Design constraints
 
@@ -83,7 +91,6 @@ Tiered reports include per-split feature/target correlations and target ranges, 
 - Audio is written only to caller-selected runtime paths.
 - No audio assets, commercial recordings, or third-party samples are bundled.
 - Seed holdout and coarse procedural-family holdout are separate axes. The dedicated recipe split uses harmonic/train, percussive/validation, and noise/test cases; mixed-family cases are excluded. This narrow synthetic-family test is not evidence of real-world generalization.
-
 
 ## Gold/Silver training pipeline (synthetic phase)
 
@@ -111,27 +118,23 @@ Tier semantics are intentionally explicit:
 
 This first tiered baseline predicts only the three existing renderer-setting targets (base pan, movement extent, synthetic width transform). It does not claim to learn depth, ambience, perceptual source separation, or human-perceived spatial placement. Those dimensions remain unscored/abstaining until independent measurements and human labels justify them.
 
-
 ### Movement-only calibration ablation
 
 The controlled movement-isolation workflow also runs `movement_calibration.py`. It fits a small predeclared set of one-feature affine calibrations using training rows only, selects the candidate with lowest validation MAE, then evaluates that selected candidate once on the untouched higher-movement test partition. The existing confidence-weighted tiered ridge is reported as a comparator on the same partitions.
 
 This tests whether a compact monotonic proxy-to-setting calibration extrapolates better than the multivariate ridge model when nuisance variables are fixed. Candidate features and selection policy are fixed in code; test labels are not used for fitting or selection. The result remains synthetic renderer-setting recovery only. It does not establish a human movement-perception model or justify deployment.
 
-
 ### Frozen calibration transfer check
 
 After the controlled isolation calibration is selected, `movement_transfer_evaluation.py` loads its frozen feature and affine parameters and evaluates them unchanged on the separate mixed-condition movement-region holdout feature set. It reports each external split separately and performs no fitting, feature selection, or threshold tuning on that dataset. This is the next check for whether the near-perfect isolated relationship survives source, level, width, and other nuisance variation. A poor transfer score is evidence that the proxy is condition-dependent, not a reason to tune against the external test. Results remain synthetic construction truth, not perceptual validation.
 
-
 ### Mixed-condition movement calibration
 
-The workflow now runs a second, independent calibration on the mixed-condition movement-region dataset. It fits candidate one-feature affine proxies on that dataset's training partition, selects only by its validation partition, and evaluates once on its untouched higher-movement test partition. This is distinct from the frozen-transfer check: frozen transfer measures portability of the isolation calibration, while mixed-condition recalibration measures whether the current feature candidates can learn a condition-aware mapping from mixed-condition training evidence. Both are synthetic renderer-setting experiments; neither establishes human perceptual accuracy. The report records its dataset condition explicitly.
-
+The workflow runs a second, independent calibration on the mixed-condition movement-region dataset. It fits candidate one-feature affine proxies on that dataset's training partition, selects only by its validation partition, and evaluates once on its untouched higher-movement test partition. This is distinct from the frozen-transfer check: frozen transfer measures portability of the isolation calibration, while mixed-condition recalibration measures whether the current feature candidates can learn a condition-aware mapping from mixed-condition training evidence. Both are synthetic renderer-setting experiments; neither establishes human perceptual accuracy. The report records its dataset condition explicitly.
 
 ### One-factor movement nuisance ablations
 
-The movement-region holdout now has three additional controlled datasets. Each fixes the source waveform seed, duration, source count, source level, movement-cycle rate, reverb, and all but one scene property; the named property alone varies:
+The movement-region holdout has three additional controlled datasets. Each fixes the source waveform seed, duration, source count, source level, movement-cycle rate, reverb, and all but one scene property; the named property alone varies:
 
 - `placement_pan`: starting pan varies while stereo width remains zero.
 - `stereo_width`: stereo-width transform varies while starting pan remains centered.
@@ -139,10 +142,9 @@ The movement-region holdout now has three additional controlled datasets. Each f
 
 Each dataset retains the same movement-region split (train 0.0–0.12, validation 0.12–0.17, test 0.17–0.22), fits only on training construction truth, selects the univariate calibration on validation, and evaluates once on untouched test. A matched tiered-ridge report is retained as a comparator. These are diagnostic renderer-setting experiments, not perceptual labels or evidence of real-recording generalization. Audio remains ephemeral in the CI runner; only split audits and metadata metrics are uploaded.
 
-
 ### Condition-aware movement experiment
 
-The mixed-condition movement-region holdout now includes a predeclared interaction model. It uses only audio-derived pan-trajectory, inter-channel, and mid/side measurements. It expands pan-trajectory proxies with interactions against measured acoustic-context proxies, fits on training construction truth only, selects ridge strength on validation MAE, and evaluates the untouched higher-movement test split once. A matched global audio-feature ridge baseline is evaluated on the same partitions.
+The mixed-condition movement-region holdout includes a predeclared interaction model. It uses only audio-derived pan-trajectory, inter-channel, and mid/side measurements. It expands pan-trajectory proxies with interactions against measured acoustic-context proxies, fits on training construction truth only, selects ridge strength on validation MAE, and evaluates the untouched higher-movement test split once. A matched global audio-feature ridge baseline is evaluated on the same partitions.
 
 Generator configuration and nuisance strata (including source recipe and width bands) are explicitly excluded from model inputs; strata are retained only for post-hoc subgroup reporting. The experiment is a bounded test of whether observable acoustic context can condition the movement calibration. It is not human-perception validation. If it does not materially improve held-out error and subgroup consistency, do not keep expanding this interaction model; improve the measurements and acquire independently reviewed Gold data instead.
 
@@ -154,5 +156,4 @@ The workflow evaluates both the confidence-weighted tiered ridge baseline and th
 
 ### Independent full-range replications
 
-The full-range movement benchmark can be repeated with `--seed-offset`, which offsets all three deterministic split seeds while preserving the same sampling policy and target range. This creates a genuinely separate set of scene configurations rather than rerunning the same manifest. The research workflow now runs two additional 300/100/100 replications (offsets 100000 and 200000) and compares the tiered ridge with the train/validation-selected affine calibration on each untouched test set. Aggregate reports only are retained; per-scene manifests, sidecars, feature matrices, and WAVs remain ephemeral in the runner.
-
+The full-range movement benchmark can be repeated with `--seed-offset`, which offsets all three deterministic split seeds while preserving the same sampling policy and target range. This creates a genuinely separate set of scene configurations rather than rerunning the same manifest. The research workflow runs two additional 300/100/100 replications (offsets 100000 and 200000) and compares the tiered ridge with the train/validation-selected affine calibration on each untouched test set. Aggregate reports only are retained; per-scene manifests, sidecars, feature matrices, and WAVs remain ephemeral in the runner.

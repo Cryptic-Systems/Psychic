@@ -187,11 +187,16 @@ def run_probe(output_dir: str | Path, scenes_per_case: int = 12,
         work = Path(tmp)
         for case_index, (case_name, settings) in enumerate(CASES.items()):
             for index in range(scenes_per_case):
-                kinds = source_pairs[index % len(source_pairs)]
                 source_count = settings["source_count"]
+                if case_name.startswith("mixture_"):
+                    kinds = ("harmonic", "harmonic")
+                elif case_name == "single_frequency_panned_matched_control":
+                    kinds = ("harmonic",)
+                else:
+                    kinds = source_pairs[index % len(source_pairs)]
                 config_values = {
-                    "seed": 810000 + seed_offset + case_index * 10000 + index * 37,
-                    "source_seed": 820000 + seed_offset + case_index * 10000 + index * 53,
+                    "seed": 810000 + seed_offset + index * 37,
+                    "source_seed": 820000 + seed_offset + index * 53,
                     "sample_rate": 12000, "duration_s": 2.0,
                     "source_count": source_count, "placement_pan": 0.0,
                     "movement_extent": max(settings["source_movement_extents"]),
@@ -249,7 +254,7 @@ def run_probe(output_dir: str | Path, scenes_per_case: int = 12,
         "thresholds_calibrated": False,
         "human_gold_present": False,
         "scope": "synthetic measurement diagnostic only; not source separation, perceptual localization, or real-recording validation",
-        "counterfactual_extension": "matched harmonic source-frequency overlap sweep and single-source frequency-panned control; construction settings are never estimator inputs",
+        "counterfactual_extension": "matched harmonic source-frequency overlap sweep and single-source frequency-panned control; matched source seeds and harmonic recipes across this counterfactual family; construction settings are never estimator inputs",
         "groups": summaries,
         "audio_retention": "WAVs temporary and deleted; aggregate metrics only",
     }

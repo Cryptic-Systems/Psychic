@@ -39,6 +39,7 @@ class SceneConfig:
     source_pan_low_offsets: tuple[float, ...] = ()
     source_pan_high_offsets: tuple[float, ...] = ()
     frequency_pan_crossover_hz: float = 700.0
+    source_seed: int | None = None
 
 
 def _validate(c: SceneConfig) -> None:
@@ -140,13 +141,14 @@ def source_frequency_hz(config: SceneConfig, base_frequency: float, source_id: i
 def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
     """Render a stereo PCM16 WAV and a sidecar JSON construction manifest."""
     _validate(config)
-    rng = random.Random(config.seed)
+    source_seed = config.seed if config.source_seed is None else config.source_seed
+    rng = random.Random(source_seed)
     n = int(round(config.duration_s * config.sample_rate))
     mono_sources: list[list[float]] = []
     base_frequency = 180.0 + rng.uniform(-15.0, 15.0)
 
     for source_id in range(config.source_count):
-        source_rng = random.Random(config.seed + 1009 * (source_id + 1))
+        source_rng = random.Random(source_seed + 1009 * (source_id + 1))
         phase = source_rng.uniform(-math.pi, math.pi)
         freq = source_frequency_hz(config, base_frequency, source_id)
         kind = config.source_kinds[source_id] if config.source_kinds else "harmonic"

@@ -51,10 +51,22 @@ jobs:
             --output-dir /tmp/psychic-spatial-multisource-movement \
             --report /tmp/psychic-spatial-multisource-movement-report.json \
             --seeds 12
+      - name: Repeat frozen estimator audit on independent procedural seeds
+        run: |
+          python specialists/spatial_production/synthetic/multisource_movement_audit.py \
+            --output-dir /tmp/psychic-spatial-multisource-movement-100000 \
+            --report /tmp/psychic-spatial-multisource-movement-report-100000.json \
+            --seeds 12 --seed-offset 100000
+          python specialists/spatial_production/synthetic/multisource_movement_audit.py \
+            --output-dir /tmp/psychic-spatial-multisource-movement-200000 \
+            --report /tmp/psychic-spatial-multisource-movement-report-200000.json \
+            --seeds 12 --seed-offset 200000
       - name: Print aggregate diagnostics only
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-mixture-ambiguity-report.json')), indent=2, sort_keys=True))"
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-multisource-movement-report.json')), indent=2, sort_keys=True))"
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-multisource-movement-report-100000.json')), indent=2, sort_keys=True))"
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-multisource-movement-report-200000.json')), indent=2, sort_keys=True))"
       - name: Retain metadata-only report
         uses: actions/upload-artifact@v4
         with:
@@ -62,5 +74,7 @@ jobs:
           path: |
             /tmp/psychic-spatial-mixture-ambiguity-report.json
             /tmp/psychic-spatial-multisource-movement-report.json
+            /tmp/psychic-spatial-multisource-movement-report-100000.json
+            /tmp/psychic-spatial-multisource-movement-report-200000.json
           if-no-files-found: error
           retention-days: 30

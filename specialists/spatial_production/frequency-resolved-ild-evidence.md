@@ -56,3 +56,22 @@ Decision:
 - Frequency-resolved ILD workflow run 2 (50823701376): tests, primary experiment, independent-seed experiment, aggregate reporting, and metadata-only artifact retention succeeded.
 - The workflow artifact contains only two aggregate JSON reports. No WAVs or per-scene measurements were retained.
 - Broad CI for the latest implementation commit is being checked separately; do not infer cross-platform success from the dedicated diagnostic workflow alone.
+
+
+## Matched spectral-overlap counterfactual extension
+
+The initial frequency-band probe showed that a single frequency-panned source can produce large cross-band ILD disagreement. The follow-up therefore paired the spectral-overlap family on identical scene/source seeds and harmonic source recipes, changing only the second source's frequency offset. Mixture cases use two harmonic sources; the single-source control uses one harmonic source with frequency-dependent pan offsets matched to the mixture pan offsets. The source-frequency offsets are 0, 30, 180, and 600 Hz. The diagnostic remains measurement-only: no model fitted, no thresholds selected, no source-count prediction.
+
+| Synthetic condition | Between-band mean ILD spread, primary / independent (dB) | Within-frame cross-band spread, primary / independent (dB) |
+|---|---:|---:|
+| Exact-frequency overlap | 0.283 / 0.190 | 3.000 / 2.875 |
+| Near overlap (30 Hz) | 6.877 / 7.020 | 7.579 / 7.521 |
+| Partial harmonic overlap (180 Hz) | 13.441 / 13.448 | 13.436 / 13.445 |
+| Spectrally separated (600 Hz) | 13.452 / 13.450 | 13.496 / 13.498 |
+| Single frequency-panned matched control | 7.646 / 7.692 | 7.648 / 7.693 |
+
+The controlled spectral offset has a repeatable effect: exact overlap produces little between-band mean ILD spread, near overlap produces an intermediate value, and partial/separated cases produce large values. The single frequency-panned control closely matches the near-overlap mixture on these summaries. Therefore bandwise disagreement depends on spectral overlap and can be reproduced by one source with frequency-dependent panning. It is not a source-count cue. The result also shows that one broadband pan or one band-spread scalar cannot preserve the relevant ambiguity.
+
+Decision: retain the diagnostic as research-only evidence; do not add these metrics to production features, source-count logic, confidence, or abstention. Future work should model frequency-dependent spatial response and spectral overlap as separate explanatory factors and test more varied source recipes and crossover responses before any estimator is fitted. Synthetic renderer settings remain construction truth only; human Gold and real-recording validation remain absent.
+
+Workflow run 7 (50826453600) completed successfully on commit 0a87b58a5e3d2f4faf0671518964816241ba23f5. Unit tests, primary run, independent seed run, aggregate reports, and metadata-only artifact retention all passed. The artifact retained two aggregate JSON reports only; generated WAVs were temporary and deleted.

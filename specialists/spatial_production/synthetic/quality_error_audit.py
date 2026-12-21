@@ -135,15 +135,27 @@ def audit_quality_error(features_path: str | Path, manifest_path: str | Path,
     source_groups = {}
     for source in sorted({row["source_kind"] for row in observations}):
         subset = [row for row in observations if row["source_kind"] == source]
+        group_coverage = [r["valid_window_fraction"] for r in subset]
+        group_span = [r["valid_trajectory_span_fraction"] for r in subset]
+        group_error = [r["absolute_error"] for r in subset]
+        group_rms_range = [r["rms_range_db"] for r in subset]
         source_groups[source] = {
             "scene_count": len(subset),
-            "median_coverage": _percentile(
-                [r["valid_window_fraction"] for r in subset], 0.5
-            ),
-            "mean_absolute_error": sum(r["absolute_error"] for r in subset) / len(subset),
-            "median_absolute_error": _percentile(
-                [r["absolute_error"] for r in subset], 0.5
-            ),
+            "median_coverage": _percentile(group_coverage, 0.5),
+            "mean_absolute_error": sum(group_error) / len(subset),
+            "median_absolute_error": _percentile(group_error, 0.5),
+            "within_source_error_associations": {
+                "absolute_error_vs_valid_window_fraction": _association(
+                    group_coverage, group_error
+                ),
+                "absolute_error_vs_valid_trajectory_span_fraction": _association(
+                    group_span, group_error
+                ),
+                "absolute_error_vs_valid_window_rms_range_db": (
+                    _association(group_rms_range, group_error)
+                    if all(value is not None for value in group_rms_range) else None
+                ),
+            },
         }
 
     return {

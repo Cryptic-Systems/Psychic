@@ -89,7 +89,8 @@ def _select_threshold(labels: list[int], scores: list[float]) -> float:
 
 
 def _scenario_config(seed: int, source_seed: int, primary: str,
-                     secondary: str | None, condition: str) -> tuple[SceneConfig, SceneConfig]:
+                     secondary: str | None, condition: str,
+                     secondary_level_offset_db: float = 0.0) -> tuple[SceneConfig, SceneConfig]:
     if condition == "in_distribution":
         primary_pan, secondary_pan = -0.15, 0.15
         width, movement, offsets = 0.0, 0.0, (0.0, 170.0)
@@ -99,6 +100,9 @@ def _scenario_config(seed: int, source_seed: int, primary: str,
     elif condition == "heldout_overlap_and_width":
         primary_pan, secondary_pan = -0.4, 0.4
         width, movement, offsets = 0.55, 0.08, (0.0, 35.0)
+    elif condition == "heldout_relative_levels":
+        primary_pan, secondary_pan = -0.15, 0.15
+        width, movement, offsets = 0.0, 0.0, (0.0, 170.0)
     else:
         raise ValueError(f"unknown condition: {condition}")
 
@@ -108,6 +112,7 @@ def _scenario_config(seed: int, source_seed: int, primary: str,
         movement_cycles=1.0, stereo_width=width, source_level_db=-6.0,
         source_kinds=(primary,), source_pan_offsets=(primary_pan,),
         source_movement_extents=(movement,), source_frequency_offsets_hz=(0.0,),
+        source_level_offsets_db=(0.0,),
     )
     kinds = (primary,) if secondary is None else (primary, secondary)
     pans = (primary_pan,) if secondary is None else (primary_pan, secondary_pan)
@@ -120,14 +125,18 @@ def _scenario_config(seed: int, source_seed: int, primary: str,
         source_kinds=kinds, source_pan_offsets=pans,
         source_movement_extents=extents,
         source_frequency_offsets_hz=frequency_offsets,
+        source_level_offsets_db=((0.0,) if secondary is None else
+                                 (0.0, secondary_level_offset_db)),
     )
     return single, mixture
 
 
 def _render_pair(work: Path, index: int, seed: int, source_seed: int,
-                 primary: str, secondary: str | None, condition: str) -> list[dict]:
+                 primary: str, secondary: str | None, condition: str,
+                 secondary_level_offset_db: float) -> list[dict]:
     single_cfg, mixture_cfg = _scenario_config(seed, source_seed, primary,
-                                                 secondary, condition)
+                                                 secondary, condition,
+                                                 secondary_level_offset_db)
     rows = []
     for label, config, suffix in (
         (0, single_cfg, "single"), (1, mixture_cfg, "mixture")
@@ -141,6 +150,7 @@ def _render_pair(work: Path, index: int, seed: int, source_seed: int,
             "condition": condition,
             "primary_kind": primary,
             "secondary_kind": secondary or "none",
+            "secondary_level_offset_db": secondary_level_offset_db,
         })
     return rows
 
@@ -154,15 +164,23 @@ def _make_split(work: Path, split: str, count: int, seed_offset: int) -> list[di
             primary = "percussive"
             secondary = ("harmonic", "noise")[i % 2]
             condition = "heldout_source_family"
+            level_offset = (-18.0, -6.0, 0.0, 6.0, 12.0)[i % 5]
         elif split == "test_acoustics":
             primary = ("harmonic", "noise")[i % 2]
             secondary = ("noise", "harmonic")[i % 2]
             condition = "heldout_overlap_and_width"
+            level_offset = (-18.0, -6.0, 0.0, 6.0, 12.0)[i % 5]
+        elif split == "test_levels":
+            primary = ("harmonic", "noise")[i % 2]
+            secondary = ("noise", "harmonic")[i % 2]
+            condition = "heldout_relative_levels"
+            level_offset = (-24.0, -18.0, 12.0, 18.0)[i % 4]
         else:
             primary, secondary = TRAIN_FAMILIES[i % len(TRAIN_FAMILIES)]
             condition = "in_distribution"
+            level_offset = (-12.0, -6.0, 0.0, 6.0)[i % 4]
         rows.extend(_render_pair(work, len(rows), seed, source_seed,
-                                 primary, secondary, condition))
+                                 primary, secondary, condition, level_offset))
     return rows
 
 
@@ -205,6 +223,8 @@ def run_audit(output_dir: str | Path, train_scenarios: int = 80,
                                   seed_offset + 2000000)
         test_acoustics = _make_split(work, "test_acoustics", test_scenarios,
                                      seed_offset + 3000000)
+        test_levels = _make_split(work, "test_levels", test_scenarios,
+                                  seed_offset + 4000000)
         transform = _fit_transform(train)
         weights = _fit_binary_ridge(train, transform)
         validation_labels = [row["label"] for row in validation]
@@ -214,6 +234,7 @@ def run_audit(output_dir: str | Path, train_scenarios: int = 80,
             "validation": _evaluate(validation, transform, weights, threshold),
             "heldout_source_family": _evaluate(test_family, transform, weights, threshold),
             "heldout_overlap_width": _evaluate(test_acoustics, transform, weights, threshold),
+            "heldout_relative_levels": _evaluate(test_levels, transform, weights, threshold),
         }
 
     return {
@@ -225,6 +246,7 @@ def run_audit(output_dir: str | Path, train_scenarios: int = 80,
             "paired_scenarios": train_scenarios,
             "examples": len(train),
             "source_families": ["harmonic", "noise"],
+            "secondary_source_level_offsets_db": [-12.0, -6.0, 0.0, 6.0],
             "audio_features_only": True,
             "source_count_and_renderer_metadata_excluded_from_features": True,
             "seed_offset": seed_offset,
@@ -250,7 +272,7 @@ def run_audit(output_dir: str | Path, train_scenarios: int = 80,
             "automatic_abstention_enabled": False,
             "scores_are_probabilities": False,
             "limitations": [
-                "the renderer uses equal per-source gains; relative-level robustness is not tested",
+                "relative source levels are varied in training, validation, and a separate held-out extreme-level test; broader real-world level distributions remain untested",
                 "procedural source families do not represent the diversity of real recordings",
                 "two-source construction labels do not establish perceptual source count",
                 "a single acoustic mixture can be non-identifiable from the available stereo features",

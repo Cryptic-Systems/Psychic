@@ -89,7 +89,8 @@ def _validate(c: SceneConfig) -> None:
         raise ValueError("reverb_decay_s must be in [0, 4]")
     if not 20 <= c.source_spacing_hz <= 2000:
         raise ValueError("source_spacing_hz must be in [20, 2000]")
-    base_frequency = 180.0 + random.Random(c.seed).uniform(-15.0, 15.0)
+    source_seed = c.seed if c.source_seed is None else c.source_seed
+    base_frequency = 180.0 + random.Random(source_seed).uniform(-15.0, 15.0)
     for sid in range(c.source_count):
         frequency = (base_frequency + c.source_frequency_offsets_hz[sid]
                      if c.source_frequency_offsets_hz

@@ -54,6 +54,8 @@ def _complete_condition(rng: random.Random, count: int) -> dict:
     extra_levels = [rng.choice(gain_levels) for _ in range(count - 2)]
     return {
         **base, "extra_pans": extra_pans,
+        "frequency_offset": rng.choice((0.0, 35.0, 170.0, 260.0)),
+        "level_offset": rng.choice(gain_levels),
         "extra_freqs": extra_freqs, "extra_levels": extra_levels,
     }
 

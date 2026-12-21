@@ -138,3 +138,10 @@ The movement-region holdout now has three additional controlled datasets. Each f
 - `source_kind`: harmonic, percussive, and noise source recipes vary with all other settings fixed.
 
 Each dataset retains the same movement-region split (train 0.0–0.12, validation 0.12–0.17, test 0.17–0.22), fits only on training construction truth, selects the univariate calibration on validation, and evaluates once on untouched test. A matched tiered-ridge report is retained as a comparator. These are diagnostic renderer-setting experiments, not perceptual labels or evidence of real-recording generalization. Audio remains ephemeral in the CI runner; only split audits and metadata metrics are uploaded.
+
+
+### Condition-aware movement experiment
+
+The mixed-condition movement-region holdout now includes a predeclared interaction model. It uses only audio-derived pan-trajectory, inter-channel, and mid/side measurements. It expands pan-trajectory proxies with interactions against measured acoustic-context proxies, fits on training construction truth only, selects ridge strength on validation MAE, and evaluates the untouched higher-movement test split once. A matched global audio-feature ridge baseline is evaluated on the same partitions.
+
+Generator configuration and nuisance strata (including source recipe and width bands) are explicitly excluded from model inputs; strata are retained only for post-hoc subgroup reporting. The experiment is a bounded test of whether observable acoustic context can condition the movement calibration. It is not human-perception validation. If it does not materially improve held-out error and subgroup consistency, do not keep expanding this interaction model; improve the measurements and acquire independently reviewed Gold data instead.

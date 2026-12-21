@@ -130,6 +130,7 @@ class SpatialHumanDatasetContractTests(unittest.TestCase):
         first = record()
         second = record("r2", "rec-b", "group-b", "validation")
         second["label_origin"] = "silver"
+        second["provenance"]["recording_sha256"] = "b" * 64
         errors, summary = self.validate_rows([first, second])
         self.assertEqual(errors, [])
         self.assertEqual(summary["records"], 2)

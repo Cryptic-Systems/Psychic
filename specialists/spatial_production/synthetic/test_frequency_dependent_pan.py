@@ -32,7 +32,8 @@ class FrequencyDependentPanTests(unittest.TestCase):
                     data = struct.unpack("<" + "h" * wf.getnframes() * 2, wf.readframes(wf.getnframes()))
                 summed = [a+b for a,b in zip(summed, data)]
             self.assertLessEqual(max(abs(a-b) for a,b in zip(mixed, summed)), 4)
-            self.assertEqual(manifest["schema_version"], 2)
+            self.assertEqual(manifest["schema_version"], 3)
+            self.assertEqual(manifest["sources"][0]["source_level_offset_db"], 0.0)
 
     def test_frequency_pan_controls_must_be_paired_and_sized(self):
         with self.assertRaises(ValueError):

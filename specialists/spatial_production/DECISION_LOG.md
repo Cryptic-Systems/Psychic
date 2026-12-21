@@ -99,3 +99,19 @@ Each experiment varied one nuisance dimension while retaining the movement-regio
 - This will compare a simple movement-specific calibration with the existing tiered ridge under identical full-range scene splits. No generator settings or nuisance labels are estimator inputs.
 - The calibration result is pending the next successful Spatial workflow run. The current branch has not yet been verified after this workflow change.
 
+### Full-range movement model comparison (workflow run 71)
+
+- The ordinary mixed-nuisance sweep samples movement extent across [0.0, 0.22] in all partitions, with 300 train, 100 validation, and 100 untouched test scenes. The split audit confirms 500 unique configurations/seeds and zero cross-split overlap.
+- Feature schema 0.5.0 tiered ridge: test MAE 0.0271521, RMSE 0.0345363, R² 0.733111.
+- The predeclared one-feature affine calibration selected `pan_position_std` using validation MAE only. On the untouched test it achieved MAE 0.0270734, RMSE 0.0337035, R² 0.745827. Its validation MAE was 0.0260968 and R² 0.672736.
+- The affine calibration is only marginally better than ridge on this split (MAE improvement about 0.3%, R² improvement about 0.013). Do not call this a breakthrough; it is a second viable baseline with comparable performance.
+- The result confirms useful in-range synthetic renderer-setting recovery and reinforces that the catastrophic region-holdout score is an extrapolation-specific stress result. It does not show the model can extrapolate or infer human-perceived movement.
+- Decision: keep both baselines; run independent full-range seed replications before choosing one or increasing model complexity.
+
+### Independent replication and artifact hygiene (workflow update pending)
+
+- Added non-negative `--seed-offset` to parameter sweeps. It offsets each split's deterministic seed and is audited in the split report. Tests check repeatability at a fixed offset and disjoint configuration signatures from the default sweep.
+- Added two independent full-range 300/100/100 replications at offsets 100000 and 200000. Each evaluates tiered ridge and validation-selected affine calibration on a fresh untouched test partition.
+- Tightened workflow artifact paths to explicit aggregate split audits and metrics. The previous broad ablation JSON glob also captured per-scene generator sidecars (no WAV audio); future artifacts now explicitly exclude manifests, per-scene sidecars, and feature matrices.
+- These changes are pending CI and Spatial workflow verification.
+

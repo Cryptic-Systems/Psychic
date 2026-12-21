@@ -136,6 +136,13 @@ jobs:
               --dataset-condition "single_nuisance_${nuisance}"
             python -c "import json, pathlib; p=pathlib.Path('${output}'); print(json.dumps({'ablation': '${nuisance}', 'calibration': json.load(open(p/'calibration-metrics.json'))['selected_candidate']['test'], 'ridge': json.load(open(p/'tiered-metrics.json'))['metrics_by_target']['movement_extent_setting']['test']['metrics']}, indent=2, sort_keys=True))"
           done
+      - name: Evaluate condition-aware movement interactions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python specialists/spatial_production/synthetic/condition_aware_movement.py \
+            --features /tmp/psychic-spatial-movement-holdout/features.jsonl \
+            --output /tmp/psychic-spatial-movement-holdout/condition-aware-metrics.json
       - name: Retain metadata-only metrics and split audits
         uses: actions/upload-artifact@v4
         with:

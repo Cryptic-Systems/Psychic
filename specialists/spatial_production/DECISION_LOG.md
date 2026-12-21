@@ -74,3 +74,13 @@ Each experiment varied one nuisance dimension while retaining the movement-regio
 - Decision: do not train or promote a new movement estimator merely because the feature schema expanded. First complete the 0.5.0 benchmark, inspect feature stability and subgroup behaviour, and compare against the frozen 0.4.0 baseline on identical splits. Keep all new results metadata-only.
 
 - Follow-up test coverage added after that run: a controlled harmonic-versus-noise comparison checks that zero-crossing rate and coarse spectral flatness respond in the expected direction, and a repeat-render test checks deterministic feature output. These latest test edits have not yet been executed in a fresh CI run; they are not marked verified.
+
+### Source-content feature schema 0.5.0 benchmark (workflow run 68)
+
+- The 0.5.0 feature schema completed the synthetic Spatial workflow on commit `c90368d6b5ff3cc34904e4e874a2063611b3a0d4`; the workflow's Spatial synthetic test suite and benchmark/report steps succeeded.
+- On the ordinary mixed-scene test split, movement-setting recovery was MAE 0.02715 and R² 0.7331. The prior 0.4.0 ordinary-split movement R² was approximately 0.7112: a modest improvement, not a step-change.
+- On the untouched higher-movement mixed-condition holdout, movement-setting recovery remained poor: MAE 0.06919 and R² -23.4136. The prior 0.4.0 result was approximately MAE 0.06985 and R² -23.9143. The small change does not solve extrapolation.
+- On the 0.5.0 movement-holdout test split, source-content descriptor correlations with the movement construction target were weak: crest factor about +0.190, RMS-envelope CV +0.151, transient ratio +0.156, while zero-crossing rate +0.036, spectral flatness +0.038, and centroid +0.039. These are correlations, not causal evidence or source labels.
+- The result supports a narrow conclusion: content descriptors add modest value in the ordinary synthetic regime but do not restore movement observability in the harder mixed-condition extrapolation regime. The current feature set is not sufficient for reliable movement estimation there.
+- Decision: do not train another condition-aware regressor from schema 0.5.0 on the same failed holdout. Keep the new descriptors as diagnostic inputs; next isolate whether content descriptors remain stable under level variation and characterize ambiguity under source mixtures/width before proposing any estimator. Use a fresh test split for any future model comparison.
+- A further test was added after workflow run 68 to check descriptor stability across a controlled source-level change. It remains pending a fresh CI execution and is not covered by run 68.

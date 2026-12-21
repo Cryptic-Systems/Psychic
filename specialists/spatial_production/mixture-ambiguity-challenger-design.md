@@ -106,4 +106,6 @@ The relative-level control improved the experiment and established a narrow leve
 
 The next useful improvement is broader domain randomization during training—include all three procedural source families and varied spatial/frequency conditions, then test held-out combinations of those known factors on independent seeds. Keep the model and threshold selection separated from test data, and continue reporting both false alarms and missed mixtures. This is still synthetic construction discrimination, not perceptual source separation or real-recording validation.
 
-The newer validation run also includes the source-seed validation correction and refreshed source-reference schema assertion; its full report is pending. No production threshold or abstention policy is enabled.
+The newer validation workflow run 13 completed successfully on commit `5cd5e9e0f3b7948197fea5908befad330ac0a45f`, including the source-seed validation correction and refreshed source-reference schema assertion. Its primary and independent reports exactly reproduced the run 9 metrics above. No production threshold or abstention policy is enabled.
+
+Broad CI run 1981 on the same code/test state passed Linux, Windows, Android NDK, Flutter FFI, and model dataset-contract validation; macOS was skipped by the workflow. The Gold/Silver learning workflow rerun passed the full Spatial synthetic test suite and its baseline/full-range benchmark stages; the remaining movement stress stages were still running when this note was updated.

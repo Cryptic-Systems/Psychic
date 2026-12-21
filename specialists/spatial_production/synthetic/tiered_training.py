@@ -80,6 +80,8 @@ def build_tiered_rows(features_path: str | Path) -> list[dict]:
             "split": split,
             "feature_schema_version": FEATURE_SCHEMA_VERSION,
             "features": row["features"],
+            # Audit-only nuisance metadata; never passed to the feature vector.
+            "strata": row.get("strata", {}),
             "gold_targets": gold,
             "silver_targets": silver,
         })

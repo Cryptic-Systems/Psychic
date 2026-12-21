@@ -5,9 +5,7 @@ from pathlib import Path
 
 from .feature_extraction import FEATURE_NAMES, FEATURE_SCHEMA_VERSION
 from .baseline_training import TARGET_NAMES
-from .movement_calibration import (
-    CANDIDATE_FEATURES, run_movement_calibration,
-)
+from .movement_calibration import CANDIDATE_FEATURES, run_movement_calibration
 
 
 def make_row(index, split):
@@ -15,7 +13,6 @@ def make_row(index, split):
         0.12 + 0.0005 * index if split == "validation" else 0.17 + 0.0005 * index
     )
     features = {name: 0.0 for name in FEATURE_NAMES}
-    # Exact monotonic proxy for the chosen target; distractors are weaker.
     features["pan_position_p90_p10_range"] = target * 2.0 + 0.03
     features["pan_position_std"] = target * 3.0 + 0.1
     features["pan_total_variation"] = target * 1.5 + (index % 3) * 0.02
@@ -40,7 +37,9 @@ class MovementCalibrationTests(unittest.TestCase):
             rows += [make_row(i + 12, "test") for i in range(4)]
             source = root / "features.jsonl"
             source.write_text("".join(json.dumps(row) + "\n" for row in rows))
-            result = run_movement_calibration(\n                source, root / "metrics.json", "mixed_condition_movement_holdout"\n            )
+            result = run_movement_calibration(
+                source, root / "metrics.json", "mixed_condition_movement_holdout"
+            )
             self.assertEqual(result["candidate_features"], list(CANDIDATE_FEATURES))
             expected = min(
                 result["candidate_validation_metrics"],
@@ -52,7 +51,9 @@ class MovementCalibrationTests(unittest.TestCase):
             self.assertEqual(result["selected_candidate"]["test"]["n"], 4)
             self.assertLess(result["selected_candidate"]["test"]["mae"], 1e-10)
             self.assertEqual(result["tiered_ridge_comparator"]["test"]["n"], 4)
-            self.assertFalse(result["human_gold_present"])\n            self.assertEqual(result["dataset_condition"],\n                             "mixed_condition_movement_holdout")
+            self.assertFalse(result["human_gold_present"])
+            self.assertEqual(result["dataset_condition"],
+                             "mixed_condition_movement_holdout")
             self.assertEqual(json.loads((root / "metrics.json").read_text()), result)
 
     def test_rejects_insufficient_partition(self):

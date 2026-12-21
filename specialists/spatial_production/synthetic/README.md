@@ -68,3 +68,30 @@ The temporal probe also reports per-source windowed ILD trajectories, adjacent-w
 - Audio is written only to caller-selected runtime paths.
 - No audio assets, commercial recordings, or third-party samples are bundled.
 - Seed holdout and coarse procedural-family holdout are separate axes. The dedicated recipe split uses harmonic/train, percussive/validation, and noise/test cases; mixed-family cases are excluded. This narrow synthetic-family test is not evidence of real-world generalization.
+
+
+## Gold/Silver training pipeline (synthetic phase)
+
+The Spatial pipeline reuses the established Bass Gold/Silver *workflow mechanics* rather than cloning its data/training system:
+
+1. Render controlled WAV scenes with `generator.py` / `parameter_sweep.py` into a local temporary directory.
+2. Extract the versioned audio-only feature schema with `feature_extraction.py`.
+3. Run `tiered_training.py` to build a tiered experiment and fit a confidence-weighted ridge baseline.
+4. Evaluate validation and test partitions using construction-truth Gold only; Silver never enters evaluation.
+5. Keep scene WAVs, sidecars, feature JSONL, and model outputs local and disposable. Commit code and aggregate reports only.
+
+Example from the repository root:
+
+```bash
+python specialists/spatial_production/synthetic/parameter_sweep.py --help
+python specialists/spatial_production/synthetic/feature_extraction.py --help
+python specialists/spatial_production/synthetic/tiered_training.py --help
+```
+
+Tier semantics are intentionally explicit:
+
+- `gold` / `synthetic_construction`: exact generator construction parameters. This is machine-known truth for the renderer, **not human-reviewed Gold** and not a perceptual label.
+- `silver` / `dsp_proxy`: bounded signal-derived proxy suggestions, confidence-weighted at 0.20 of Gold. They are training-only and are never used in validation or test.
+- Future `human_gold`: reserved for independently reviewed human judgements under the rights-cleared annotation contract. It is not currently present.
+
+This first tiered baseline predicts only the three existing renderer-setting targets (base pan, movement extent, synthetic width transform). It does not claim to learn depth, ambience, perceptual source separation, or human-perceived spatial placement. Those dimensions remain unscored/abstaining until independent measurements and human labels justify them.

@@ -91,6 +91,14 @@ jobs:
       - name: Print movement-isolation metrics only
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-isolation/tiered-metrics.json')), indent=2, sort_keys=True))"
+      - name: Calibrate movement proxy using train and validation only
+        run: |
+          python specialists/spatial_production/synthetic/movement_calibration.py \
+            --features /tmp/psychic-spatial-movement-isolation/features.jsonl \
+            --output /tmp/psychic-spatial-movement-isolation/calibration-metrics.json
+      - name: Print movement calibration report only
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-isolation/calibration-metrics.json')), indent=2, sort_keys=True))"
       - name: Retain metadata-only metrics and split audits
         uses: actions/upload-artifact@v4
         with:
@@ -102,5 +110,6 @@ jobs:
             /tmp/psychic-spatial-movement-holdout/tiered-metrics.json
             /tmp/psychic-spatial-movement-isolation/split_audit.json
             /tmp/psychic-spatial-movement-isolation/tiered-metrics.json
+            /tmp/psychic-spatial-movement-isolation/calibration-metrics.json
           if-no-files-found: error
           retention-days: 30

@@ -29,6 +29,12 @@ class PairedEnvelopeEstimatorAuditTests(unittest.TestCase):
             "longest_invalid_run_windows",
             report["profile_metrics"]["front_decay"]["by_source_kind"]["harmonic"]["error_support_associations"],
         )
+        # The strong-decay stress case must not produce numerically explosive
+        # renderer-setting predictions from an audio-derived feature outlier.
+        self.assertLess(
+            report["profile_metrics"]["strong_decay"]["movement_metrics"]["mae"],
+            1.0,
+        )
         self.assertNotIn("scene_predictions", report)
         for profile in ("flat", "front_decay", "late_ramp"):
             row = report["profile_metrics"][profile]

@@ -145,6 +145,32 @@ CASES = {
         "source_movement_extents": (0.0,),
         "source_pan_low_offsets": (-0.7,), "source_pan_high_offsets": (0.7,),
     },
+    "single_frequency_panned_matched_control": {
+        "source_count": 1, "source_pan_offsets": (0.0,),
+        "source_movement_extents": (0.0,),
+        "source_pan_low_offsets": (-0.45,), "source_pan_high_offsets": (0.45,),
+        "frequency_pan_crossover_hz": 250.0,
+    },
+    "mixture_exact_frequency_overlap": {
+        "source_count": 2, "source_pan_offsets": (-0.45, 0.45),
+        "source_movement_extents": (0.0, 0.0),
+        "source_frequency_offsets_hz": (0.0, 0.0),
+    },
+    "mixture_near_frequency_overlap": {
+        "source_count": 2, "source_pan_offsets": (-0.45, 0.45),
+        "source_movement_extents": (0.0, 0.0),
+        "source_frequency_offsets_hz": (0.0, 30.0),
+    },
+    "mixture_partial_harmonic_overlap": {
+        "source_count": 2, "source_pan_offsets": (-0.45, 0.45),
+        "source_movement_extents": (0.0, 0.0),
+        "source_frequency_offsets_hz": (0.0, 180.0),
+    },
+    "mixture_spectrally_separated": {
+        "source_count": 2, "source_pan_offsets": (-0.45, 0.45),
+        "source_movement_extents": (0.0, 0.0),
+        "source_frequency_offsets_hz": (0.0, 600.0),
+    },
 }
 
 
@@ -178,6 +204,10 @@ def run_probe(output_dir: str | Path, scenes_per_case: int = 12,
                 if "source_pan_low_offsets" in settings:
                     config_values["source_pan_low_offsets"] = settings["source_pan_low_offsets"]
                     config_values["source_pan_high_offsets"] = settings["source_pan_high_offsets"]
+                if "source_frequency_offsets_hz" in settings:
+                    config_values["source_frequency_offsets_hz"] = settings["source_frequency_offsets_hz"]
+                if "frequency_pan_crossover_hz" in settings:
+                    config_values["frequency_pan_crossover_hz"] = settings["frequency_pan_crossover_hz"]
                 config = SceneConfig(**config_values)
                 wav = work / f"{case_index:02d}-{index:04d}.wav"
                 render_scene(config, wav)
@@ -219,6 +249,7 @@ def run_probe(output_dir: str | Path, scenes_per_case: int = 12,
         "thresholds_calibrated": False,
         "human_gold_present": False,
         "scope": "synthetic measurement diagnostic only; not source separation, perceptual localization, or real-recording validation",
+        "counterfactual_extension": "matched harmonic source-frequency overlap sweep and single-source frequency-panned control; construction settings are never estimator inputs",
         "groups": summaries,
         "audio_retention": "WAVs temporary and deleted; aggregate metrics only",
     }

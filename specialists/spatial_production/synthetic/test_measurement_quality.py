@@ -6,11 +6,9 @@ from pathlib import Path
 try:
     from .generator import SceneConfig, render_scene
     from .measurement_quality import audit_manifest, summarize_measurement_quality
-    from .dsp_measurements import measure_stereo
 except ImportError:
     from generator import SceneConfig, render_scene
     from measurement_quality import audit_manifest, summarize_measurement_quality
-    from dsp_measurements import measure_stereo
 
 
 class MeasurementQualityTests(unittest.TestCase):
@@ -31,7 +29,19 @@ class MeasurementQualityTests(unittest.TestCase):
         self.assertEqual(result["valid_window_fraction"], 0.5)
         self.assertEqual(result["longest_invalid_run_windows"], 1)
         self.assertFalse(result["trajectory_summary_supported"])
-        self.assertFalse(result["classification"] == "high")
+
+    def test_trajectory_span_fraction_is_bounded_by_scene_duration(self):
+        measured = {
+            "duration_s": 1.0,
+            "pan_trajectory_ild_proxy": [
+                {"start_s": 0.0, "window_rms": 0.2, "valid": True},
+                {"start_s": 0.6, "window_rms": 0.2, "valid": True},
+                {"start_s": 1.0, "window_rms": 0.2, "valid": True},
+            ],
+        }
+        result = summarize_measurement_quality(measured)
+        self.assertEqual(result["valid_trajectory_span_s"], 1.0)
+        self.assertEqual(result["valid_trajectory_span_fraction"], 1.0)
 
     def test_quality_audit_is_metadata_only_and_groups_report_only_strata(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -23,9 +23,9 @@ class MixtureAmbiguityDetectorTests(unittest.TestCase):
         })
         for name in ("heldout_source_family", "heldout_overlap_width"):
             metrics = report["reports"][name]["classification"]
-            self.assertEqual(metrics["n"], 16)
-            self.assertEqual(metrics["true_positive"] + metrics["false_negative"], 8)
-            self.assertEqual(metrics["false_positive"] + metrics["true_negative"], 8)
+            self.assertEqual(metrics["n"], 8)
+            self.assertEqual(metrics["true_positive"] + metrics["false_negative"], 4)
+            self.assertEqual(metrics["false_positive"] + metrics["true_negative"], 4)
 
     def test_rejects_too_small_splits(self):
         with tempfile.TemporaryDirectory() as tmp:

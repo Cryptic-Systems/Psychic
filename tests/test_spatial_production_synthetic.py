@@ -6,6 +6,7 @@ from specialists.spatial_production.synthetic.test_source_references import Sour
 from specialists.spatial_production.synthetic.test_source_diagnostics import SourceDiagnosticsTests
 from specialists.spatial_production.synthetic.test_temporal_diagnostics import TemporalDiagnosticsTests
 from specialists.spatial_production.synthetic.test_frequency_dependent_pan import FrequencyDependentPanTests
+from specialists.spatial_production.synthetic.test_frequency_resolved_spatial_ild import FrequencyResolvedSpatialIldTests
 from specialists.spatial_production.synthetic.test_parameter_sweep import ParameterSweepTests
 from specialists.spatial_production.synthetic.test_feature_extraction import FeatureExtractionTests
 from specialists.spatial_production.synthetic.test_measurement_quality import MeasurementQualityTests
@@ -29,7 +30,7 @@ from specialists.spatial_production.test_human_dataset_contract import SpatialHu
 __all__ = [
     "SyntheticGeneratorTests", "BenchmarkCatalogTests", "StereoMeasurementTests",
     "SourceReferenceTests", "SourceDiagnosticsTests", "TemporalDiagnosticsTests",
-    "FrequencyDependentPanTests", "ParameterSweepTests", "FeatureExtractionTests",
+    "FrequencyDependentPanTests", "FrequencyResolvedSpatialIldTests", "ParameterSweepTests", "FeatureExtractionTests",
     "MeasurementQualityTests", "MixtureAmbiguityTests", "MultiSourceMovementAuditTests",
     "MixtureAmbiguityDetectorTests", "MixtureAmbiguityDomainRandomizationTests", "MixtureAmbiguityThreeSourceTests", "MixtureAmbiguityFourSourceTests", "QualityErrorAuditTests",
     "EnvelopeCounterfactualTests", "PairedEnvelopeEstimatorAuditTests",

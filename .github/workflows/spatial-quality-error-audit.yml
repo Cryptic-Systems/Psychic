@@ -44,14 +44,14 @@ jobs:
         run: |
           python specialists/spatial_production/synthetic/feature_extraction.py \
             --manifest /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/manifest.jsonl \
-            --audio-root /tmp/psychic-spatial-quality-error \
+            --audio-root /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }} \
             --output /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/features.jsonl
       - name: Audit untouched test errors against signal support
         run: |
           python specialists/spatial_production/synthetic/quality_error_audit.py \
             --features /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/features.jsonl \
             --manifest /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/manifest.jsonl \
-            --audio-root /tmp/psychic-spatial-quality-error \
+            --audio-root /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }} \
             --output /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }}/report.json
       - name: Retain aggregate metadata only
         uses: actions/upload-artifact@v4

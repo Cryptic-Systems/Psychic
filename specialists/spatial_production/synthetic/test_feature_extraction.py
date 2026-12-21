@@ -155,9 +155,15 @@ class FeatureExtractionTests(unittest.TestCase):
             for name in (
                 "content_zero_crossing_rate", "content_crest_factor_db",
                 "content_rms_envelope_cv", "content_transient_ratio",
-                "content_spectral_flatness", "content_spectral_centroid_hz",
+                "content_spectral_flatness",
             ):
                 self.assertAlmostEqual(quiet[name], loud[name], delta=0.01, msg=name)
+            # Centroid is reported in Hz; allow a small PCM16 quantization delta.
+            self.assertAlmostEqual(
+                quiet["content_spectral_centroid_hz"],
+                loud["content_spectral_centroid_hz"], delta=0.05,
+                msg="content_spectral_centroid_hz",
+            )
 
 
 if __name__ == "__main__":

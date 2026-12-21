@@ -156,6 +156,8 @@ jobs:
             /tmp/psychic-spatial-movement-isolation/tiered-metrics.json
             /tmp/psychic-spatial-movement-isolation/calibration-metrics.json
             /tmp/psychic-spatial-movement-holdout/frozen-transfer-metrics.json
-            /tmp/psychic-spatial-movement-holdout/mixed-calibration-metrics.json\n            /tmp/psychic-spatial-movement-ablation-*/*.json
+            /tmp/psychic-spatial-movement-holdout/mixed-calibration-metrics.json
+            /tmp/psychic-spatial-movement-holdout/condition-aware-metrics.json
+            /tmp/psychic-spatial-movement-ablation-*/*.json
           if-no-files-found: error
           retention-days: 30

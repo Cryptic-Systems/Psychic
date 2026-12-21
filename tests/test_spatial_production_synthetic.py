@@ -17,4 +17,4 @@ __all__ = ["SyntheticGeneratorTests", "BenchmarkCatalogTests",
            "SourceDiagnosticsTests", "TemporalDiagnosticsTests",
            "FrequencyDependentPanTests", "ParameterSweepTests",
            "FeatureExtractionTests", "BaselineTrainingTests",
-           "SpatialHumanDatasetContractTests"]
+           "SpatialHumanDatasetContractTests", "SpatialTieredTrainingTests"]

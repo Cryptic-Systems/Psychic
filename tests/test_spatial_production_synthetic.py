@@ -10,6 +10,7 @@ from specialists.spatial_production.synthetic.test_parameter_sweep import Parame
 from specialists.spatial_production.synthetic.test_feature_extraction import FeatureExtractionTests
 from specialists.spatial_production.synthetic.test_baseline_training import BaselineTrainingTests
 from specialists.spatial_production.synthetic.test_tiered_training import SpatialTieredTrainingTests
+from specialists.spatial_production.synthetic.test_movement_evidence import MovementEvidenceTests
 from specialists.spatial_production.test_human_dataset_contract import SpatialHumanDatasetContractTests
 
 __all__ = ["SyntheticGeneratorTests", "BenchmarkCatalogTests",
@@ -17,4 +18,4 @@ __all__ = ["SyntheticGeneratorTests", "BenchmarkCatalogTests",
            "SourceDiagnosticsTests", "TemporalDiagnosticsTests",
            "FrequencyDependentPanTests", "ParameterSweepTests",
            "FeatureExtractionTests", "BaselineTrainingTests",
-           "SpatialHumanDatasetContractTests", "SpatialTieredTrainingTests"]
+           "SpatialHumanDatasetContractTests", "SpatialTieredTrainingTests", "MovementEvidenceTests"]

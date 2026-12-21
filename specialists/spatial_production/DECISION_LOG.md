@@ -84,3 +84,18 @@ Each experiment varied one nuisance dimension while retaining the movement-regio
 - The result supports a narrow conclusion: content descriptors add modest value in the ordinary synthetic regime but do not restore movement observability in the harder mixed-condition extrapolation regime. The current feature set is not sufficient for reliable movement estimation there.
 - Decision: do not train another condition-aware regressor from schema 0.5.0 on the same failed holdout. Keep the new descriptors as diagnostic inputs; next isolate whether content descriptors remain stable under level variation and characterize ambiguity under source mixtures/width before proposing any estimator. Use a fresh test split for any future model comparison.
 - A further test was added after workflow run 68 to check descriptor stability across a controlled source-level change. It remains pending a fresh CI execution and is not covered by run 68.
+
+### Full-range movement coverage (workflow run 68; reconfirmed by run 70)
+
+- The ordinary mixed-nuisance parameter sweep already samples movement extent across [0.0, 0.22] independently in train, validation, and test. It uses 300/100/100 scenes, 500 unique configuration signatures and render seeds, and zero cross-split overlap. Thus this is an in-range generalization test, unlike the deliberate movement-region extrapolation split.
+- With feature schema 0.5.0, the full-range tiered ridge achieved movement-setting test MAE 0.02715 and R² 0.73311. Its validation R² was 0.68625. The untouched test movement targets ranged from 0.000226 to 0.219371.
+- On the same feature schema, the deliberate higher-movement holdout achieved MAE 0.06919 and R² -23.41359. This large difference supports the conclusion that withholding the upper movement range was a major cause of the catastrophic score. It does not establish that coverage is the only cause or that the model is perceptually accurate.
+- Test subgroup results on the full-range split were positive across the reported source-kind and stereo-width groups, but percussive sources were harder (R² 0.594) than harmonic/noise (R² about 0.833). This remains a synthetic, single-source renderer benchmark.
+- Decision: treat full-range training as the correct primary evaluation for the intended operating domain; retain the region holdout as a separate extrapolation stress test, not as the primary score.
+
+### Full-range affine calibration follow-up (workflow update pending)
+
+- Added a predeclared one-feature affine calibration run to the full-range mixed-nuisance dataset. It fits on train, selects among the existing candidates by validation MAE, and evaluates the selected candidate once on untouched test.
+- This will compare a simple movement-specific calibration with the existing tiered ridge under identical full-range scene splits. No generator settings or nuisance labels are estimator inputs.
+- The calibration result is pending the next successful Spatial workflow run. The current branch has not yet been verified after this workflow change.
+

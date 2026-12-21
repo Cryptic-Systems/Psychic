@@ -15,7 +15,7 @@ try:
 except ImportError:
     from dsp_measurements import measure_stereo
 
-FEATURE_SCHEMA_VERSION = "0.2.0"
+FEATURE_SCHEMA_VERSION = "0.3.0"
 FEATURE_NAMES = (
     "mid_side_energy_ratio_db",
     "interchannel_correlation",
@@ -52,11 +52,12 @@ def _percentile(values, fraction):
 
 
 def _summarize_trajectory(points):
+    points = [point for point in points if point.get("valid", True)]
     values = [float(point["ild_db"]) for point in points]
     pan_positions = [_ild_to_equal_power_pan(value) for value in values]
     times = [float(point["start_s"]) for point in points]
-    if not values:
-        raise ValueError("measurement returned an empty ILD trajectory")
+    if len(values) < 3:
+        raise ValueError("fewer than three valid-energy windows for ILD trajectory")
     mean_value = _mean(values)
     variance = _mean([(x - mean_value) ** 2 for x in values])
     steps = [abs(b - a) for a, b in zip(values, values[1:])]

@@ -22,6 +22,7 @@ from specialists.spatial_production.synthetic.test_paired_envelope_estimator_aud
 from specialists.spatial_production.synthetic.test_baseline_training import BaselineTrainingTests
 from specialists.spatial_production.synthetic.test_tiered_training import SpatialTieredTrainingTests
 from specialists.spatial_production.synthetic.test_movement_evidence import MovementEvidenceTests
+from specialists.spatial_production.synthetic.test_time_frequency_spatial_cues import TimeFrequencySpatialCueTests
 from specialists.spatial_production.synthetic.test_movement_calibration import MovementCalibrationTests
 from specialists.spatial_production.synthetic.test_movement_transfer_evaluation import MovementTransferEvaluationTests
 from specialists.spatial_production.synthetic.test_condition_aware_movement import ConditionAwareMovementTests
@@ -37,5 +38,5 @@ __all__ = [
     "BaselineTrainingTests", "SpatialHumanDatasetContractTests",
     "SpatialTieredTrainingTests", "MovementEvidenceTests",
     "MovementCalibrationTests", "MovementTransferEvaluationTests",
-    "ConditionAwareMovementTests",
+    "ConditionAwareMovementTests", "TimeFrequencySpatialCueTests",
 ]

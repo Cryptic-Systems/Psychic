@@ -46,7 +46,7 @@ def _predict(rows: list[dict], feature: str, slope: float, intercept: float) -> 
     return [slope * float(row["features"][feature]) + intercept for row in rows]
 
 
-def run_movement_calibration(features_path: str | Path, output_path: str | Path) -> dict:
+def run_movement_calibration(\n    features_path: str | Path, output_path: str | Path,\n    dataset_condition: str = "controlled_movement_isolation",\n) -> dict:
     rows = build_tiered_rows(features_path)
     train = [row for row in rows if row["split"] == "train"]
     validation = [row for row in rows if row["split"] == "validation"]
@@ -112,7 +112,7 @@ def run_movement_calibration(features_path: str | Path, output_path: str | Path)
             "train": len(train), "validation": len(validation), "test": len(test),
         },
         "human_gold_present": False,
-        "scope": "controlled synthetic renderer-setting extrapolation only; not human movement perception or real-recording generalization",
+        "dataset_condition": dataset_condition,\n        "scope": (\n            "synthetic renderer-setting extrapolation under " + dataset_condition\n            + "; not human movement perception or real-recording generalization"\n        ),
     }
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)

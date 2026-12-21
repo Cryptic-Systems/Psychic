@@ -154,3 +154,42 @@ These are synthetic construction-setting results only. They do not establish per
 - Spatial Quality Error Association Audit run `50794545871`: both seed jobs successful.
 - Spatial Synthetic Gold/Silver Learning run `50794545949`: full benchmark successful, including full-range replications, movement-region holdout, controlled isolation, calibration transfer, nuisance ablations, and condition-aware interaction comparison.
 - Broad CI run `50794545939`: Linux, Windows, Android NDK, Flutter FFI, and model dataset contract all passed. macOS was skipped by workflow configuration and is not counted as a pass.
+
+
+## Paired envelope counterfactual results
+
+- Workflow: Spatial Envelope Counterfactual run 2 (`50797035190`).
+- Commit tested: `0d9673e12ee8b1ff2b519cd008bd1e73225a148f`.
+- Dataset: 72 base scenes (24 each harmonic, noise, percussive), each transformed into flat, front-decay, and late-ramp variants.
+- Pairing: every variant derives from the exact same rendered stereo scene. A shared per-sample gain is applied to left and right channels, preserving the underlying source waveform and spatial path; only temporal amplitude support changes.
+- No model was fitted. Aggregate JSON only was retained; WAVs remained runner-local and ephemeral.
+- Unit tests passed for exact flat identity, shared-channel ratio preservation (within PCM quantization), bounded profile gains, and late-ramp endpoints.
+
+### Results
+
+| Source kind | Profile | Median valid-window fraction | Median valid trajectory span | Median RMS p95/p05 range (dB) | Median absolute pan-std change vs flat |
+|---|---|---:|---:|---:|---:|
+| Harmonic | Flat | 1.00 | 1.00 | 10.60 | 0.00000 |
+| Harmonic | Front decay | 0.65 | 0.65 | 25.43 | 0.01149 |
+| Harmonic | Late ramp | 1.00 | 1.00 | 19.01 | 0.00063 |
+| Noise | Flat | 1.00 | 1.00 | 14.31 | 0.00000 |
+| Noise | Front decay | 0.65 | 0.65 | 26.22 | 0.00979 |
+| Noise | Late ramp | 1.00 | 1.00 | 20.93 | 0.00065 |
+| Percussive | Flat | 0.45 | 0.45 | 27.54 | 0.00000 |
+| Percussive | Front decay | 0.30 | 0.30 | 25.28 | 0.00218 |
+| Percussive | Late ramp | 0.60 | 0.60 | 27.44 | 0.00824 |
+
+The pan-std column is the median of per-scene absolute changes from that scene's flat variant. The corresponding median absolute pan p90–p10 range changes were: harmonic 0.02930 (front decay) and 0.00067 (late ramp); noise 0.02232 and 0.00062; percussive 0.00570 and 0.02064. Median absolute total-variation changes were also non-zero: harmonic 0.07451/0.00971, noise 0.06979/0.00991, and percussive 0.02680/0.05681 (front decay/late ramp).
+
+### Interpretation and decision
+
+This is a strong controlled demonstration that temporal amplitude support can change the measured broadband movement features even when the constructed spatial trajectory is held exactly constant. Front decay reduces support for harmonic/noise scenes to 65% and percussive scenes to 30%; pan-trajectory feature changes are measurable under the same fixed movement construction. Late ramp affects percussive scenes more strongly than harmonic/noise scenes, illustrating source-envelope interaction.
+
+This does **not** yet show that a model's prediction error changes by the same amount; no estimator was fitted in this experiment. Nor does it establish a perceptual relationship. It isolates a measurement mechanism: valid-window selection and trajectory summarization are sensitive to time-varying amplitude support.
+
+1. Keep quality indicators separate from model inputs and avoid universal thresholds.
+2. Next, evaluate the existing frozen movement estimator on these paired variants, with training and validation restricted to flat-profile scenes and test variants paired by base-scene ID. Report paired error deltas within each source recipe, and do not treat the three variants as independent observations.
+3. Add a reciprocal control that matches temporal support across source recipes before comparing source-character effects.
+4. Preserve abstention for insufficient or ambiguous trajectories; do not tune the estimator on the counterfactual test variants.
+
+All conclusions remain synthetic measurement-mechanism evidence only, not human perceptual validation, calibrated confidence, or real-recording performance.

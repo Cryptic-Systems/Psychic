@@ -148,3 +148,15 @@ The score-margin selective-risk curve is not a dependable universal abstention s
 Domain randomization improves training diversity but does not solve composition generalization. Do not enable automatic mixture classification, confidence gating, or abstention. Do not feed the score into the movement estimator. Keep the challenger report-only.
 
 The next experiment should include all two-source family combinations in training, then test genuinely new mixture complexity (three-source mixtures) and held-out acoustic combinations. This distinguishes pair-composition coverage from the ability to recognize more complex mixtures. Continue reporting false alarms, missed mixtures, and selective risk by condition. All results remain synthetic source-count discrimination, not perceptual source separation or real-recording validation.
+
+
+## Next gate: generalize from two-source training to three-source mixtures
+
+Because the domain-randomized challenger still missed many unseen two-source pair combinations, the next experiment includes all nine ordered two-source source-family pairs in training and validation. It then freezes the model and tests single-source controls against three-source mixtures, where source count three is absent from training.
+
+The three held-out tests cover:
+- general three-source combinations with randomized spatial/frequency/level settings;
+- a joint three-source acoustic corner excluded from the two-source training distribution;
+- extreme secondary/tertiary source-level combinations.
+
+The experiment retains validation-only threshold selection, source-triplet and level-stratified error reporting, and the report-only selective-risk curve. No source count, triplet label, or renderer metadata enters the feature vector. Dedicated unit tests and two independent procedural runs are pending. This is a test of synthetic source-count generalization, not perceptual source separation.

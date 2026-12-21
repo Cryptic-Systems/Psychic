@@ -271,3 +271,44 @@ Decision update:
 4. Add further paired seeds and increase test scenes before considering any confidence calibration. Preserve the no-per-scene artifact policy.
 
 All results remain synthetic renderer-setting evidence. No human Gold, perceptual validity, or real-recording generalization is established.
+
+
+## Larger paired estimator replication (60 scenes per source kind)
+
+- Workflow: Spatial Envelope Counterfactual run 6 (`50800848159`).
+- Commit tested: `7f07864e6f37149e6419341743ca96c5a001310f`.
+- Two independent seeds: 61027 and 161027.
+- Each seed: 60 scenes per source kind, split per kind into 36 train, 12 validation, 12 untouched test. Totals: 108 train, 36 validation, 36 test base scenes per seed.
+- Movement estimator remains trained only on flat-profile train scenes; validation is flat-only; each held-out test scene is evaluated under paired flat/front-decay/late-ramp transforms. No model selection uses test data. No abstentions occurred.
+- Both seed experiments and their tests passed. Artifacts contain only aggregate JSON.
+
+| Seed | Profile | Test MAE | RMSE | R² | Median valid-window coverage |
+|---:|---|---:|---:|---:|---:|
+| 61027 | Flat | 0.01138 | 0.01456 | 0.9180 | 1.000 |
+| 61027 | Front decay | 0.01575 | 0.01959 | 0.8515 | 0.650 |
+| 61027 | Late ramp | 0.01140 | 0.01404 | 0.9238 | 1.000 |
+| 161027 | Flat | 0.01180 | 0.01524 | 0.8917 | 1.000 |
+| 161027 | Front decay | 0.01706 | 0.02145 | 0.7857 | 0.650 |
+| 161027 | Late ramp | 0.01367 | 0.01680 | 0.8685 | 0.975 |
+
+Paired absolute-error deltas versus flat:
+- Seed 61027 front decay: mean +0.00437, median +0.00670; error increased in 21/36 paired scenes.
+- Seed 161027 front decay: mean +0.00526, median +0.00827; error increased in 21/36 paired scenes.
+- Seed 61027 late ramp: mean +0.00002, median +0.00555; error increased in 21/36.
+- Seed 161027 late ramp: mean +0.00187, median +0.00583; error increased in 23/36.
+
+Source-kind MAE (flat -> front-decay):
+- Seed 61027: harmonic 0.00777 -> 0.01210; noise 0.00883 -> 0.01237; percussive 0.01755 -> 0.02279.
+- Seed 161027: harmonic 0.01086 -> 0.00860; noise 0.00966 -> 0.01385; percussive 0.01487 -> 0.02873.
+
+Interpretation: with twice the per-source sample size of the first paired study, both independent seeds again show front-decay coverage falling from 1.00 to 0.65 and pooled MAE rising. The paired median error delta is positive in both seeds and errors rise in 21 of 36 scenes in each. The source-specific effect remains heterogeneous: percussive and noise worsen in both seeds, while harmonic improves slightly in the second seed. This reinforces that a pooled support indicator cannot be assumed to explain every source family.
+
+Late-ramp pooled mean error change is small, but the paired median is positive and more than half the scenes worsen. Means can hide heterogeneous per-scene effects; do not infer that late ramp is harmless.
+
+Decision:
+1. The front-decay stress effect is replicated across two independent seeds and a larger paired test set.
+2. Do not deploy fixed thresholds, source labels, or automatic correction from this evidence.
+3. Next add post-fit associations between absolute error and the available audio-only support indicators (coverage, valid span, within-scene RMS range, invalid-run length), both pooled and within source-kind strata. These remain diagnostics; only then consider a validation-fitted reliability challenger tested on independent held-out scenes.
+4. Preserve the unchanged reference estimator and report selective risk/coverage before any abstention policy is promoted.
+
+Scope remains synthetic renderer-setting recovery only. No human perceptual labels, calibrated confidence, or real-recording generalization is established.

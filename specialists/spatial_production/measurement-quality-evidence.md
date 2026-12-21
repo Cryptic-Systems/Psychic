@@ -312,3 +312,26 @@ Decision:
 4. Preserve the unchanged reference estimator and report selective risk/coverage before any abstention policy is promoted.
 
 Scope remains synthetic renderer-setting recovery only. No human perceptual labels, calibrated confidence, or real-recording generalization is established.
+
+
+## Paired test support–error associations
+
+- Workflow: Spatial Envelope Counterfactual run 8 (`50801905863`).
+- Commit tested: `c481a52d0c10e763de3e6ce3ab009cf1a5ea0cf9`.
+- Two independent seeds, each with 36 paired held-out test base scenes (12 per source kind).
+- Added post-fit Pearson and Spearman associations between absolute movement-setting error and four audio-only support diagnostics: valid-window fraction, valid trajectory span fraction, valid-window RMS p95/p05 range, and longest invalid run. Diagnostics are reported pooled and within source kind. They do not enter either estimator, and no thresholds or confidence scores are fitted.
+
+### Front-decay support associations
+
+| Seed | Scope | Coverage vs absolute error (Pearson / Spearman) | RMS range vs absolute error (Pearson / Spearman) |
+|---:|---|---:|---:|
+| 61027 | Pooled | -0.419 / -0.210 | -0.140 / -0.037 |
+| 161027 | Pooled | -0.629 / -0.495 | -0.118 / -0.360 |
+
+The pooled coverage relationship repeats in both seeds. However, within-source results are not consistent and often undefined because coverage is constant within a source/profile group (for example, harmonic scenes often retain full coverage). Where there is variance, associations are weak or change direction. RMS-range associations are also inconsistent: the percussive front-decay group has a strong positive association in seed 61027 (Pearson +0.657) but a weak negative association in seed 161027 (Pearson -0.110). This is not a stable within-source reliability law.
+
+### Decision
+
+The support indicators can flag broad population-level shifts in these controlled experiments, but pooled correlations are not sufficient to predict which individual scenes will fail, and source-stratified associations are too sparse/unstable. The invalid-run and coverage/span diagnostics are also partly redundant in this fixed-duration setup.
+
+Do not fit or deploy a reliability predictor yet. Next, run a within-source envelope dose-response experiment with several decay strengths applied to the same base scenes. Measure whether coverage, span, RMS range, and invalid-run indicators change monotonically with estimator error inside each source family, and repeat across independent seeds. Only indicators that show stable within-source dose-response should be candidates for a validation-fitted reliability challenger. Keep all indicators report-only until that evidence exists.

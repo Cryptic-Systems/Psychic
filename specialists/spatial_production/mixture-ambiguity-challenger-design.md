@@ -14,7 +14,7 @@ Each scenario renders two WAVs from matched construction settings:
 
 The primary source seed, source recipe, pan, movement, width, sample rate and duration are matched within each pair. The mixture adds a second procedural source. Audio-only features from the existing versioned extractor are the only model inputs. Construction source count is the binary training/evaluation label only.
 
-The current first experiment uses:
+The first experiment uses:
 - training and validation source families: harmonic and noise;
 - held-out source-family test: percussive primary sources with harmonic/noise secondary sources;
 - held-out acoustic-condition test: changed pan separation, width, movement, and near-overlapping source-frequency offsets;
@@ -24,9 +24,32 @@ The current first experiment uses:
 
 Test scenes never select features, weights, or threshold. All WAVs are temporary and deleted. Only aggregate metadata reports are retained.
 
+## Completed first experiment and independent replication
+
+Dedicated workflow run 1 completed successfully. Unit tests, the primary held-out experiment, the independent seed-offset replication, aggregate reporting, and metadata-only artifact retention all passed. The reports contain 48 paired scenarios (96 examples) in each held-out test condition per run, with 48 single-source and 48 mixture examples.
+
+Validation was perfect in both seed sets (balanced accuracy 1.0, ROC AUC 1.0) and selected threshold 0.5. This did not transfer reliably:
+
+| Held-out condition | Seed set | ROC AUC | Balanced accuracy at validation threshold | Single-source false-alarm rate | Mixture miss rate |
+|---|---|---:|---:|---:|---:|
+| Unseen percussive source family | Primary | 0.1185 | 0.4896 | 1.000 | 0.0208 |
+| Unseen percussive source family | Independent 100k | 1.0000 | 0.7500 | 0.000 | 0.500 |
+| Held-out overlap/width/pan conditions | Primary | 1.0000 | 0.5000 | 1.000 | 0.000 |
+| Held-out overlap/width/pan conditions | Independent 100k | 1.0000 | 0.7500 | 0.500 | 0.000 |
+
+The source-family test is especially revealing: its AUC reverses from 0.1185 to 1.0 across independent seeds. Even where ranking is strong, the validation-selected 0.5 threshold has substantial domain-shift errors. In the held-out acoustic test, the detector ranks the two classes perfectly in both runs, yet labels half or all single-source scenes as mixtures at the selected threshold.
+
+### Interpretation and decision
+
+This challenger is not suitable as a mixture detector, a confidence estimator, or an abstention gate. Perfect validation scores were misleading. The current feature/model combination is highly condition-sensitive; the observed source-family reversal and threshold transfer failure are incompatible with production use.
+
+Do not enable automatic mixture classification or abstention. Do not pass this score into the movement estimator as confidence. Keep the model research-only and preserve the existing explicit mixture ambiguity state.
+
+The experiment has also clarified the next improvement: the renderer's equal per-source gains leave a major nuisance factor untested. Add controlled per-source relative-level variation, and train/validate across source-family and acoustic-condition diversity rather than relying on one validation threshold. Then repeat independent held-out tests and report both ranking and threshold-transfer behavior. Any future threshold must be assessed for false abstention cost and calibration drift; do not assume AUC alone is sufficient.
+
 ## Limitations and safeguards
 
-- Equal per-source gains are used by the current renderer path; robustness to source-relative level is not tested.
+- Equal per-source gains are used by this first detector experiment; robustness to source-relative level is not tested yet.
 - Procedural source families are not recordings and do not represent real-world source diversity.
 - A two-source construction label is not a human perceptual source-count label.
 - Stereo observations can be non-identifiable: different physical/source constructions can yield similar aggregate features.
@@ -38,11 +61,11 @@ Test scenes never select features, weights, or threshold. All WAVs are temporary
 ## Decision gates
 
 1. Unit tests and the dedicated workflow must pass.
-2. Both independent seed runs must report held-out performance and both error types.
+2. Independent seed runs must report held-out performance and both error types.
 3. Source-family and acoustic-condition transfer must be assessed separately; a strong aggregate score cannot hide a failed subgroup.
-4. A future challenger must add relative-level and more varied overlap tests before any operational threshold is considered.
+4. Relative source levels and broader overlap/content variation must be included before any operational threshold is considered.
 5. A candidate may remain report-only even if it performs well; production integration requires independent evidence and explicit selective-risk/false-abstention analysis.
 
 ## Status
 
-Implementation is committed on `research/psychoacoustic-foundation`. Dedicated workflow execution and evidence review are pending.
+The initial implementation and research evidence are committed on `research/psychoacoustic-foundation`. The dedicated workflow passed. Broad repository CI is checked separately; this experiment alone does not qualify the detector for production.

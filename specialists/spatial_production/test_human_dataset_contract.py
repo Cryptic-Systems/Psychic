@@ -114,6 +114,18 @@ class SpatialHumanDatasetContractTests(unittest.TestCase):
         errors, _ = self.validate_rows([first, second])
         self.assertTrue(any("duplicate recording_sha256" in error for error in errors))
 
+    def test_malformed_container_types_report_errors_not_exceptions(self):
+        row = record()
+        row["split"] = []
+        row["label_origin"] = {}
+        row["provenance"]["consent_status"] = []
+        errors = validate_record(row)
+        self.assertTrue(any("split must be" in error for error in errors))
+        self.assertTrue(any("label_origin" in error for error in errors))
+        self.assertTrue(any("consent_status" in error for error in errors))
+        errors, _ = self.validate_rows([row])
+        self.assertTrue(errors)
+
     def test_reports_dimension_coverage_and_origins(self):
         first = record()
         second = record("r2", "rec-b", "group-b", "validation")

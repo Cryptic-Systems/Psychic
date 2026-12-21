@@ -19,6 +19,9 @@ class ParameterSweepTests(unittest.TestCase):
             self.assertEqual(audit["unique_render_seeds"], 22)
             self.assertEqual(audit["cross_split_configuration_overlap"], 0)
             self.assertEqual(audit["cross_split_render_seed_overlap"], 0)
+            self.assertEqual(audit["seed_offset"], 0)
+            self.assertEqual(audit["split_seeds"], {
+                "train": 17011, "validation": 27011, "test": 37011})
             self.assertEqual(list(Path(tmp).glob("*.wav")), [])
             saved = [json.loads(line) for line in
                      (Path(tmp) / "manifest.jsonl").read_text().splitlines()]

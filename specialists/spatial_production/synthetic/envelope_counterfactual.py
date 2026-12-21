@@ -26,7 +26,7 @@ except ImportError:
     from dsp_measurements import measure_stereo
     from feature_extraction import extract_audio_features
 
-PROFILES = ("flat", "front_decay", "late_ramp")
+PROFILES = ("flat", "mild_decay", "moderate_decay", "front_decay", "strong_decay", "late_ramp")
 SOURCE_KINDS = ("harmonic", "noise", "percussive")
 
 
@@ -34,8 +34,14 @@ def _gain(profile: str, t_fraction: float) -> float:
     t = min(1.0, max(0.0, t_fraction))
     if profile == "flat":
         return 1.0
-    if profile == "front_decay":
-        return math.exp(-6.0 * t)
+    decay_rates = {
+        "mild_decay": 1.5,
+        "moderate_decay": 3.0,
+        "front_decay": 6.0,
+        "strong_decay": 9.0,
+    }
+    if profile in decay_rates:
+        return math.exp(-decay_rates[profile] * t)
     if profile == "late_ramp":
         return min(1.0, t / 0.35)
     raise ValueError(f"unknown envelope profile: {profile}")
@@ -167,9 +173,18 @@ def run_counterfactual(output_dir: str | Path, scenes_per_kind: int = 24,
         ),
         "profile_definitions": {
             "flat": "constant gain 1",
+            "mild_decay": "exp(-1.5*t/duration), peak-normalized at scene start",
+            "moderate_decay": "exp(-3*t/duration), peak-normalized at scene start",
             "front_decay": "exp(-6*t/duration), peak-normalized at scene start",
+            "strong_decay": "exp(-9*t/duration), peak-normalized at scene start",
             "late_ramp": "linear rise to unity over first 35% of scene",
         },
+        "decay_dose_order": [
+            {"profile": "mild_decay", "exponent": 1.5},
+            {"profile": "moderate_decay", "exponent": 3.0},
+            {"profile": "front_decay", "exponent": 6.0},
+            {"profile": "strong_decay", "exponent": 9.0},
+        ],
         "summaries": summaries,
         "audio_retention": "runtime-only; report contains aggregate metadata only",
         "quality_thresholds_calibrated": False,

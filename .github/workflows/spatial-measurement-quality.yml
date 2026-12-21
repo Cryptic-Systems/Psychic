@@ -1,0 +1,53 @@
+name: Spatial Measurement Quality Audit
+
+on:
+  push:
+    branches:
+      - research/psychoacoustic-foundation
+    paths:
+      - specialists/spatial_production/synthetic/measurement_quality.py
+      - specialists/spatial_production/synthetic/test_measurement_quality.py
+      - specialists/spatial_production/synthetic/dsp_measurements.py
+      - .github/workflows/spatial-measurement-quality.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measurement-quality-audit:
+    name: Audit synthetic movement measurement support
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/psychoacoustic-foundation
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run measurement quality tests
+        run: |
+          python -m unittest specialists.spatial_production.synthetic.test_measurement_quality -v
+      - name: Render full-range synthetic scenes locally
+        run: |
+          python specialists/spatial_production/synthetic/parameter_sweep.py \
+            --output-dir /tmp/psychic-spatial-quality-audit \
+            --train 300 --validation 100 --test 100 --render
+      - name: Produce metadata-only measurement quality report
+        run: |
+          python specialists/spatial_production/synthetic/measurement_quality.py \
+            --manifest /tmp/psychic-spatial-quality-audit/manifest.jsonl \
+            --audio-root /tmp/psychic-spatial-quality-audit \
+            --output /tmp/psychic-spatial-quality-audit/measurement-quality-report.json
+      - name: Print aggregate quality diagnostics only
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-quality-audit/measurement-quality-report.json')), indent=2, sort_keys=True))"
+      - name: Retain metadata-only report
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-measurement-quality-${{ github.run_number }}
+          path: /tmp/psychic-spatial-quality-audit/measurement-quality-report.json
+          if-no-files-found: error
+          retention-days: 30

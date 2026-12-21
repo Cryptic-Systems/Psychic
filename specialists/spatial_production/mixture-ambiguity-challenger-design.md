@@ -226,3 +226,27 @@ The four-source relative-level failures motivated a targeted revision to the fou
 - The regression test explicitly renders these extreme cases and verifies the generator bounds.
 
 The first run of the revised stress test used +30/+36 dB offsets and correctly failed the renderer's declared +24 dB upper bound. The experiment was corrected to use legal, more strongly attenuated sources instead; the renderer's safety limits were not weakened. After rerunning the affected jobs against the current branch, the four-source unit tests passed and the tiered synthetic suite passed its test stage. The revised full experiments and the broader tiered benchmark remain in progress. No revised performance result is claimed yet.
+
+
+## Symmetric relative-gain experiment results
+
+The revised four-source challenger completed both full runs after expanding training to symmetric per-source relative gains from -24 dB to +24 dB and matching each single-source control to the paired mixture's primary-source gain. The held-out four-source scenes remained unseen during training; thresholds were selected on validation only. Both run jobs, tests, and metadata-only artifact retention succeeded.
+
+| Held-out four-source condition | Seed set | ROC AUC | Balanced accuracy | Single-source false-alarm rate | Four-source miss rate |
+|---|---|---:|---:|---:|---:|
+| General | Primary | 0.911 | 0.900 | 0.100 | 0.100 |
+| General | Independent 100k | 0.922 | 0.825 | 0.025 | 0.325 |
+| Joint acoustic corner | Primary | 1.000 | 0.625 | 0.750 | 0.000 |
+| Joint acoustic corner | Independent 100k | 1.000 | 0.725 | 0.550 | 0.000 |
+| Extreme relative levels | Primary | 0.609 | 0.475 | 0.675 | 0.375 |
+| Extreme relative levels | Independent 100k | 0.849 | 0.625 | 0.000 | 0.750 |
+
+The symmetric gain augmentation did not produce a robust improvement. General-condition performance remained reasonably ranked but threshold behavior differed across seeds. The acoustic-corner AUC was 1.0 in both seeds, yet false-alarm rates were 55–75%, showing severe operating-threshold transfer failure. The extreme-level condition remained unstable: the primary seed generated many false alarms and misses; the independent seed generated no false alarms but missed three quarters of the mixtures. This is not a safe detector.
+
+### Decision
+
+Reject promotion of this revision. Keep the detector research-only; do not enable automatic mixture classification, confidence-based abstention, or movement-estimator gating. Do not infer a reliable source-count signal from ROC AUC or general-condition accuracy alone. The gain augmentation can remain as an experiment setting, but no claim of improved relative-level robustness is supported. Further work should investigate whether the current aggregate audio features contain enough information to separate source-count effects from source recipe, spatial layout, and interference, rather than continuing to widen gain ranges or tune the threshold. All results are synthetic construction discrimination only; no human Gold, perceptual source-count validation, or real-recording evidence is present.
+
+The corresponding experiment artifact is from the completed four-source workflow rerun; its reports contain aggregate metrics only. The paired full-range Spatial tiered benchmark also completed: standard movement-setting test R² was 0.73396, with independent seed-offset replications 0.73762 and 0.72377. The withheld movement-region test remained R² -23.3633. These scores are renderer-setting recovery, not perceptual performance.
+
+Broad CI run 2010 on branch commit 407e3424c17cae7249406cebc0392a7cf99a2a17 passed Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation/tests, and model dataset contract validation. macOS was skipped by workflow configuration and is not counted as a pass.

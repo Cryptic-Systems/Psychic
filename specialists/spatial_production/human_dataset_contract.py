@@ -109,7 +109,8 @@ def validate_record(row: Any, prefix: str = "record") -> list[str]:
             errors.append(f"{prefix}: permitted_uses must be a list of non-empty strings")
         elif not REQUIRED_USES.issubset(set(uses)):
             errors.append(f"{prefix}: permitted_uses must include {sorted(REQUIRED_USES)}")
-        if (not isinstance(provenance.get("consent_status"), str)\n                or provenance.get("consent_status") not in {"verified", "not_required"}):
+        if (not isinstance(provenance.get("consent_status"), str)
+                or provenance.get("consent_status") not in {"verified", "not_required"}):
             errors.append(f"{prefix}: consent_status must be verified or not_required")
 
     features = row.get("features")
@@ -227,7 +228,8 @@ def validate_dataset(path: Path, require_all_splits: bool = False) -> tuple[list
         if isinstance(judgements, dict):
             for dimension in DIMENSIONS.intersection(judgements):
                 item = judgements[dimension]
-                if (isinstance(item, dict) and isinstance(item.get("status"), str)\n                        and item.get("status") in dimensions[dimension]):
+                if (isinstance(item, dict) and isinstance(item.get("status"), str)
+                        and item.get("status") in dimensions[dimension]):
                     dimensions[dimension][item["status"]] += 1
 
     if records == 0:

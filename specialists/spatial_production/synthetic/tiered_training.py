@@ -38,9 +38,9 @@ def silver_proxy_targets(features: dict) -> dict:
     width_db = float(features["mid_side_energy_ratio_db"])
     width = _clamp((width_db + 24.0) / 36.0)
     return {
-        "base_pan_setting": _clamp((pan + 1.0) * 0.5),
+        "base_pan_setting": _clamp(pan, -1.0, 1.0),
         "movement_extent_setting": _clamp(movement),
-        "stereo_width_transform_setting": width,
+        "stereo_width_transform_setting": _clamp(width, 0.0, 0.9),
     }
 
 

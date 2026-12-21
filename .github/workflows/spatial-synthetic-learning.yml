@@ -1,12 +1,14 @@
-name: Spatial Synthetic Learning Run
+name: Spatial Synthetic Gold Silver Learning
 
 on:
   push:
     branches:
       - research/spatial-production-stage-a
-      - research/spatial-production-stage-b\n      - research/psychoacoustic-foundation
+      - research/spatial-production-stage-b
+      - research/psychoacoustic-foundation
     paths:
       - specialists/spatial_production/synthetic/*.py
+      - .github/workflows/spatial-synthetic-learning.yml
   workflow_dispatch:
 
 permissions:
@@ -14,15 +16,19 @@ permissions:
 
 jobs:
   synthetic-setting-baseline:
-    name: Generate, extract, and fit synthetic baseline
+    name: Render, extract, and fit tiered synthetic baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4\n        with:\n          ref: research/psychoacoustic-foundation
+      - uses: actions/checkout@v4
+        with:
+          ref: research/psychoacoustic-foundation
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Run spatial synthetic tests
+        run: python -m unittest discover -s tests -p 'test_spatial_production_synthetic.py' -v
       - name: Generate local synthetic scenes
         run: |
           python specialists/spatial_production/synthetic/parameter_sweep.py \
@@ -41,7 +47,7 @@ jobs:
             --output /tmp/psychic-spatial-sweep/tiered-metrics.json
       - name: Print aggregate metrics only
         run: |
-          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-sweep/metrics.json')), indent=2, sort_keys=True))"
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-sweep/tiered-metrics.json')), indent=2, sort_keys=True))"
       - name: Generate movement-region holdout scenes
         run: |
           python specialists/spatial_production/synthetic/parameter_sweep.py \
@@ -56,10 +62,20 @@ jobs:
             --output /tmp/psychic-spatial-movement-holdout/features.jsonl
       - name: Fit movement-region Gold Silver baseline
         run: |
-          python specialists/spatial_production/synthetic/baseline_training.py \
+          python specialists/spatial_production/synthetic/tiered_training.py \
             --features /tmp/psychic-spatial-movement-holdout/features.jsonl \
             --output /tmp/psychic-spatial-movement-holdout/tiered-metrics.json
       - name: Print movement-region holdout metrics only
         run: |
-          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-holdout/metrics.json')), indent=2, sort_keys=True))"
-\n      - name: Retain metadata-only metrics and split audits\n        uses: actions/upload-artifact@v4\n        with:\n          name: psychic-spatial-tiered-report-${{ github.run_number }}\n          path: |\n            /tmp/psychic-spatial-sweep/split_audit.json\n            /tmp/psychic-spatial-sweep/metrics.json\n            /tmp/psychic-spatial-movement-holdout/split_audit.json\n            /tmp/psychic-spatial-movement-holdout/metrics.json\n          if-no-files-found: error\n          retention-days: 30\n
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-holdout/tiered-metrics.json')), indent=2, sort_keys=True))"
+      - name: Retain metadata-only metrics and split audits
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-tiered-report-${{ github.run_number }}
+          path: |
+            /tmp/psychic-spatial-sweep/split_audit.json
+            /tmp/psychic-spatial-sweep/tiered-metrics.json
+            /tmp/psychic-spatial-movement-holdout/split_audit.json
+            /tmp/psychic-spatial-movement-holdout/tiered-metrics.json
+          if-no-files-found: error
+          retention-days: 30

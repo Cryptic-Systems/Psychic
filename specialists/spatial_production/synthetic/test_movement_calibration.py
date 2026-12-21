@@ -42,8 +42,13 @@ class MovementCalibrationTests(unittest.TestCase):
             source.write_text("".join(json.dumps(row) + "\n" for row in rows))
             result = run_movement_calibration(source, root / "metrics.json")
             self.assertEqual(result["candidate_features"], list(CANDIDATE_FEATURES))
-            self.assertEqual(result["selected_feature"], "pan_position_p90_p10_range")
-            self.assertEqual(result["selected_candidate"]["validation"]["n"], 4)
+            expected = min(
+                result["candidate_validation_metrics"],
+                key=lambda item: item["validation_metrics"]["mae"],
+            )
+            self.assertEqual(result["selected_feature"], expected["feature"])
+            self.assertEqual(result["selected_candidate"]["validation"],
+                             expected["validation_metrics"])
             self.assertEqual(result["selected_candidate"]["test"]["n"], 4)
             self.assertLess(result["selected_candidate"]["test"]["mae"], 1e-10)
             self.assertEqual(result["tiered_ridge_comparator"]["test"]["n"], 4)

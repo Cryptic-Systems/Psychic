@@ -11,6 +11,11 @@ on:
       - specialists/spatial_production/synthetic/dsp_measurements.py
       - specialists/spatial_production/synthetic/measurement_quality.py
       - specialists/spatial_production/synthetic/feature_extraction.py
+      - specialists/spatial_production/synthetic/paired_envelope_estimator_audit.py
+      - specialists/spatial_production/synthetic/test_paired_envelope_estimator_audit.py
+      - specialists/spatial_production/synthetic/tiered_training.py
+      - specialists/spatial_production/synthetic/baseline_training.py
+      - tests/test_spatial_production_synthetic.py
       - .github/workflows/spatial-envelope-counterfactual.yml
   workflow_dispatch:
 
@@ -21,7 +26,7 @@ jobs:
   paired-envelope-audit:
     name: Run paired envelope support counterfactuals
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,10 +44,21 @@ jobs:
             --output-dir /tmp/psychic-spatial-envelope-counterfactual \
             --scenes-per-kind 24 --seed 41021 \
             --report /tmp/psychic-spatial-envelope-counterfactual/report.json
+      - name: Run frozen estimator paired audit tests
+        run: |
+          python -m unittest specialists.spatial_production.synthetic.test_paired_envelope_estimator_audit -v
+      - name: Evaluate frozen flat-trained estimator on paired test variants
+        run: |
+          python specialists/spatial_production/synthetic/paired_envelope_estimator_audit.py \
+            --output-dir /tmp/psychic-spatial-paired-estimator-audit \
+            --scenes-per-kind 30 --seed 61027 \
+            --report /tmp/psychic-spatial-paired-estimator-audit/report.json
       - name: Retain aggregate report only
         uses: actions/upload-artifact@v4
         with:
           name: psychic-spatial-envelope-counterfactual-${{ github.run_number }}
-          path: /tmp/psychic-spatial-envelope-counterfactual/report.json
+          path: |
+            /tmp/psychic-spatial-envelope-counterfactual/report.json
+            /tmp/psychic-spatial-paired-estimator-audit/report.json
           if-no-files-found: error
           retention-days: 30

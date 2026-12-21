@@ -25,6 +25,7 @@ from specialists.spatial_production.synthetic.test_movement_evidence import Move
 from specialists.spatial_production.synthetic.test_time_frequency_spatial_cues import TimeFrequencySpatialCueTests
 from specialists.spatial_production.synthetic.test_time_frequency_counterfactual_audit import TimeFrequencyCounterfactualAuditTests
 from specialists.spatial_production.synthetic.test_source_dominance_counterfactual_audit import SourceDominanceCounterfactualAuditTests
+from specialists.spatial_production.synthetic.test_frame_local_trajectory_audit import FrameLocalTrajectoryAuditTests
 from specialists.spatial_production.synthetic.test_movement_calibration import MovementCalibrationTests
 from specialists.spatial_production.synthetic.test_movement_transfer_evaluation import MovementTransferEvaluationTests
 from specialists.spatial_production.synthetic.test_condition_aware_movement import ConditionAwareMovementTests
@@ -41,5 +42,5 @@ __all__ = [
     "SpatialTieredTrainingTests", "MovementEvidenceTests",
     "MovementCalibrationTests", "MovementTransferEvaluationTests",
     "ConditionAwareMovementTests", "TimeFrequencySpatialCueTests", "TimeFrequencyCounterfactualAuditTests",
-    "SourceDominanceCounterfactualAuditTests",
+    "SourceDominanceCounterfactualAuditTests", "FrameLocalTrajectoryAuditTests",
 ]

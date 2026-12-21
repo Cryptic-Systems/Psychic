@@ -18,6 +18,10 @@ permissions:
 jobs:
   quality-error-association:
     name: Audit held-out movement error against signal support
+    strategy:
+      fail-fast: false
+      matrix:
+        seed_offset: [100000, 200000]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -34,8 +38,8 @@ jobs:
       - name: Generate full-range synthetic scenes locally
         run: |
           python specialists/spatial_production/synthetic/parameter_sweep.py \
-            --output-dir /tmp/psychic-spatial-quality-error \
-            --train 300 --validation 100 --test 100 --render
+            --output-dir /tmp/psychic-spatial-quality-error-${{ matrix.seed_offset }} \
+            --train 300 --validation 100 --test 100 --seed-offset ${{ matrix.seed_offset }} --render
       - name: Extract audio-only features
         run: |
           python specialists/spatial_production/synthetic/feature_extraction.py \
@@ -52,7 +56,7 @@ jobs:
       - name: Retain aggregate metadata only
         uses: actions/upload-artifact@v4
         with:
-          name: psychic-spatial-quality-error-audit-${{ github.run_number }}
+          name: psychic-spatial-quality-error-audit-${{ github.run_number }}-${{ matrix.seed_offset }}
           path: /tmp/psychic-spatial-quality-error/report.json
           if-no-files-found: error
           retention-days: 30

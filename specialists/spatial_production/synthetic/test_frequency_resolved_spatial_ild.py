@@ -40,6 +40,10 @@ class FrequencyResolvedSpatialIldTests(unittest.TestCase):
         self.assertFalse(report["estimator_fitted"])
         self.assertFalse(report["thresholds_calibrated"])
         self.assertFalse(report["human_gold_present"])
+        family = report["spectral_overlap_family"]
+        self.assertEqual(family["mixture_source_recipe"], ["harmonic", "harmonic"])
+        self.assertEqual(family["single_source_control_recipe"], ["harmonic"])
+        self.assertEqual(family["frequency_offsets_hz"], [0.0, 30.0, 180.0, 600.0])
         self.assertEqual(set(report["groups"]), {
             "colocated_static_pair", "separated_static_pair",
             "separated_equal_movers", "single_moving_source",

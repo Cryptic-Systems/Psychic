@@ -14,6 +14,7 @@ from specialists.spatial_production.synthetic.test_multisource_movement_audit im
 from specialists.spatial_production.synthetic.test_mixture_ambiguity_detector import MixtureAmbiguityDetectorTests
 from specialists.spatial_production.synthetic.test_mixture_ambiguity_domain_randomization import MixtureAmbiguityDomainRandomizationTests
 from specialists.spatial_production.synthetic.test_mixture_ambiguity_three_source import MixtureAmbiguityThreeSourceTests
+from specialists.spatial_production.synthetic.test_mixture_ambiguity_four_source import MixtureAmbiguityFourSourceTests
 from specialists.spatial_production.synthetic.test_quality_error_audit import QualityErrorAuditTests
 from specialists.spatial_production.synthetic.test_envelope_counterfactual import EnvelopeCounterfactualTests
 from specialists.spatial_production.synthetic.test_paired_envelope_estimator_audit import PairedEnvelopeEstimatorAuditTests
@@ -30,7 +31,7 @@ __all__ = [
     "SourceReferenceTests", "SourceDiagnosticsTests", "TemporalDiagnosticsTests",
     "FrequencyDependentPanTests", "ParameterSweepTests", "FeatureExtractionTests",
     "MeasurementQualityTests", "MixtureAmbiguityTests", "MultiSourceMovementAuditTests",
-    "MixtureAmbiguityDetectorTests", "MixtureAmbiguityDomainRandomizationTests", "MixtureAmbiguityThreeSourceTests", "QualityErrorAuditTests",
+    "MixtureAmbiguityDetectorTests", "MixtureAmbiguityDomainRandomizationTests", "MixtureAmbiguityThreeSourceTests", "MixtureAmbiguityFourSourceTests", "QualityErrorAuditTests",
     "EnvelopeCounterfactualTests", "PairedEnvelopeEstimatorAuditTests",
     "BaselineTrainingTests", "SpatialHumanDatasetContractTests",
     "SpatialTieredTrainingTests", "MovementEvidenceTests",

@@ -21,13 +21,14 @@ from specialists.spatial_production.synthetic.test_movement_transfer_evaluation 
 from specialists.spatial_production.synthetic.test_condition_aware_movement import ConditionAwareMovementTests
 from specialists.spatial_production.test_human_dataset_contract import SpatialHumanDatasetContractTests
 
-__all__ = ["SyntheticGeneratorTests", "BenchmarkCatalogTests",
-           "StereoMeasurementTests", "SourceReferenceTests",
-           "SourceDiagnosticsTests", "TemporalDiagnosticsTests",
-           "FrequencyDependentPanTests", "ParameterSweepTests",
-           "FeatureExtractionTests", "MeasurementQualityTests",
-           "MixtureAmbiguityTests", "QualityErrorAuditTests", "EnvelopeCounterfactualTests",\n           "PairedEnvelopeEstimatorAuditTests",
-           "BaselineTrainingTests", "SpatialHumanDatasetContractTests",
-           "SpatialTieredTrainingTests", "MovementEvidenceTests",
-           "MovementCalibrationTests", "MovementTransferEvaluationTests",
-           "ConditionAwareMovementTests"]
+__all__ = [
+    "SyntheticGeneratorTests", "BenchmarkCatalogTests", "StereoMeasurementTests",
+    "SourceReferenceTests", "SourceDiagnosticsTests", "TemporalDiagnosticsTests",
+    "FrequencyDependentPanTests", "ParameterSweepTests", "FeatureExtractionTests",
+    "MeasurementQualityTests", "MixtureAmbiguityTests", "QualityErrorAuditTests",
+    "EnvelopeCounterfactualTests", "PairedEnvelopeEstimatorAuditTests",
+    "BaselineTrainingTests", "SpatialHumanDatasetContractTests",
+    "SpatialTieredTrainingTests", "MovementEvidenceTests",
+    "MovementCalibrationTests", "MovementTransferEvaluationTests",
+    "ConditionAwareMovementTests",
+]

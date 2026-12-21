@@ -47,6 +47,55 @@ def _median(values: list[float]) -> float | None:
     return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
 
 
+def _pearson(left: list[float], right: list[float]) -> float | None:
+    if len(left) != len(right) or len(left) < 2:
+        return None
+    lm, rm = sum(left) / len(left), sum(right) / len(right)
+    lc, rc = [x - lm for x in left], [x - rm for x in right]
+    denom = math.sqrt(sum(x*x for x in lc) * sum(x*x for x in rc))
+    return sum(x*y for x, y in zip(lc, rc)) / denom if denom > 1e-12 else None
+
+
+def _ranks(values: list[float]) -> list[float]:
+    order = sorted(range(len(values)), key=lambda i: values[i])
+    ranks = [0.0] * len(values)
+    start = 0
+    while start < len(order):
+        end = start + 1
+        while end < len(order) and values[order[end]] == values[order[start]]:
+            end += 1
+        rank = (start + 1 + end) / 2.0
+        for position in range(start, end):
+            ranks[order[position]] = rank
+        start = end
+    return ranks
+
+
+def _support_error_associations(results: list[dict]) -> dict:
+    indicators = (
+        "valid_window_fraction",
+        "valid_trajectory_span_fraction",
+        "valid_window_rms_p95_p05_range_db",
+        "longest_invalid_run_windows",
+    )
+    errors = [float(row["absolute_error"]) for row in results]
+    associations = {}
+    for indicator in indicators:
+        pairs = [
+            (float(row["quality"][indicator]), float(row["absolute_error"]))
+            for row in results
+            if row["quality"].get(indicator) is not None
+        ]
+        x = [pair[0] for pair in pairs]
+        y = [pair[1] for pair in pairs]
+        associations[indicator] = {
+            "n": len(pairs),
+            "pearson_r": _pearson(x, y),
+            "spearman_r": _pearson(_ranks(x), _ranks(y)) if len(pairs) >= 2 else None,
+        }
+    return associations
+
+
 def _scene_config(kind: str, seed: int, movement: float) -> SceneConfig:
     return SceneConfig(
         seed=seed, source_seed=seed, sample_rate=12000, duration_s=2.0,
@@ -179,12 +228,19 @@ def run_paired_estimator_audit(output_dir: str | Path,
                         "signed_error": error,
                         "prediction": prediction,
                     }
-                    by_profile[profile].append({
-                        "actual": scene["movement"], "predicted": prediction,
-                    })
-                    by_kind[kind][profile].append({
-                        "actual": scene["movement"], "predicted": prediction,
-                    })
+                    scored_row = {
+                        "actual": scene["movement"],
+                        "predicted": prediction,
+                        "absolute_error": abs(error),
+                        "quality": {
+                            "valid_window_fraction": quality["valid_window_fraction"],
+                            "valid_trajectory_span_fraction": quality["valid_trajectory_span_fraction"],
+                            "valid_window_rms_p95_p05_range_db": quality["valid_window_rms_p95_p05_range_db"],
+                            "longest_invalid_run_windows": quality["longest_invalid_run_windows"],
+                        },
+                    }
+                    by_profile[profile].append(scored_row)
+                    by_kind[kind][profile].append(scored_row)
                 scene_results[profile] = result
 
             flat_result = scene_results["flat"]
@@ -213,12 +269,14 @@ def run_paired_estimator_audit(output_dir: str | Path,
             "abstention_fraction": (total_test - scored) / total_test,
             "movement_metrics": summarize(by_profile[profile]),
             "median_valid_window_fraction": _median(support_by_profile[profile]),
+            "error_support_associations": _support_error_associations(by_profile[profile]),
             "by_source_kind": {
                 kind: {
                     "test_scene_count": len(paired_test[kind]),
                     "scored_count": len(by_kind[kind][profile]),
                     "abstention_count": len(paired_test[kind]) - len(by_kind[kind][profile]),
                     "movement_metrics": summarize(by_kind[kind][profile]),
+                    "error_support_associations": _support_error_associations(by_kind[kind][profile]),
                 } for kind in KINDS
             },
         }
@@ -265,6 +323,7 @@ def run_paired_estimator_audit(output_dir: str | Path,
         "interpretation_limits": [
             "synthetic renderer-setting recovery only",
             "no human perceptual validation or real-recording claim",
+            "support-error associations are exploratory post-fit diagnostics, not calibrated confidence",
             "no quality thresholds or calibrated confidence",
             "paired test variants are not independent samples",
             "abstentions are reported and are not scored as zero error",

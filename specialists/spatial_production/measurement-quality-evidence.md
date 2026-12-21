@@ -335,3 +335,22 @@ The pooled coverage relationship repeats in both seeds. However, within-source r
 The support indicators can flag broad population-level shifts in these controlled experiments, but pooled correlations are not sufficient to predict which individual scenes will fail, and source-stratified associations are too sparse/unstable. The invalid-run and coverage/span diagnostics are also partly redundant in this fixed-duration setup.
 
 Do not fit or deploy a reliability predictor yet. Next, run a within-source envelope dose-response experiment with several decay strengths applied to the same base scenes. Measure whether coverage, span, RMS range, and invalid-run indicators change monotonically with estimator error inside each source family, and repeat across independent seeds. Only indicators that show stable within-source dose-response should be candidates for a validation-fitted reliability challenger. Keep all indicators report-only until that evidence exists.
+
+
+## Dose-response stress test exposed an unbounded feature
+
+- Workflow: Spatial Envelope Counterfactual run 11 (`50802881308`).
+- Commit tested: `b4d22798c52725004c63715ed87c001126d9bf66`.
+- The six-profile experiment included flat, four exponential decay strengths (1.5, 3, 6, 9), and late ramp, with 60 scenes per source kind and two independent seeds.
+- The strongest decay produced catastrophic movement-estimator errors: pooled MAE approximately 314,837 (seed 61027) and 364,085 (seed 161027), almost entirely driven by percussive scenes (MAE approximately 944,511 and 1,092,254 respectively). Median valid-window coverage was 0.45.
+- Inspection identified an unbounded feature candidate: `content_transient_ratio` was computed as RMS p95 divided by RMS p50 with a denominator floor of `1e-12`. Strongly decayed percussive audio can have a zero/near-zero median frame, making this ratio enormous and destabilizing standardized ridge inference. This is a feature-numerics failure, not evidence that the target itself is inherently unpredictable at that magnitude.
+
+### Corrective change
+
+- `content_transient_ratio` now uses a one-PCM16-LSB denominator floor (`1/32768`) and `log1p` compression. Given normalized PCM16 samples, the descriptor is bounded above by `log1p(32768)`.
+- Feature schema is bumped from `0.5.0` to `0.6.0`; old feature matrices are not schema-compatible and must not be mixed.
+- Added a regression test applying strong decay to a percussive scene and checking the transient descriptor and feature vector remain bounded.
+- Added a paired-estimator regression guard that rejects a catastrophic strong-decay MAE.
+- This is a measurement-feature robustness correction only. It does not introduce clipping of model predictions, source labels, confidence thresholds, or production behavior.
+
+The graded dose-response experiment must be rerun on schema 0.6.0 before interpreting decay-strength trends. The prior extreme result is retained as the bug-discovery evidence, not as a valid estimator-performance score.

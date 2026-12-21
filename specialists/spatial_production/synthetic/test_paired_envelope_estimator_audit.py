@@ -18,6 +18,14 @@ class PairedEnvelopeEstimatorAuditTests(unittest.TestCase):
         self.assertIn("late_ramp", report["paired_absolute_error_deltas"])
         self.assertFalse(report["training"]["human_gold_present"])
         self.assertEqual(report["audio_retention"], "runtime-only; aggregate report only")
+        self.assertIn(
+            "valid_window_fraction",
+            report["profile_metrics"]["front_decay"]["error_support_associations"],
+        )
+        self.assertIn(
+            "longest_invalid_run_windows",
+            report["profile_metrics"]["front_decay"]["by_source_kind"]["harmonic"]["error_support_associations"],
+        )
         self.assertNotIn("scene_predictions", report)
         for profile in ("flat", "front_decay", "late_ramp"):
             row = report["profile_metrics"][profile]

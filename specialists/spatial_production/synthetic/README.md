@@ -59,7 +59,7 @@ The temporal probe also reports per-source windowed ILD trajectories, adjacent-w
 
 ### Low-energy window handling
 
-The DSP measurement stage marks ILD windows invalid when combined stereo RMS falls below 3% of the peak window RMS in that scene. Feature extraction excludes those windows before computing pan-trajectory summaries and requires at least three valid windows. This reduces tail/noise-floor domination in the broadband ILD proxy; it does not solve source-content confounding or create perceptual movement labels. The feature schema is versioned `0.3.0` because this changes measurement semantics.
+The DSP measurement stage marks ILD windows invalid when combined stereo RMS falls below 3% of the peak window RMS in that scene. Feature extraction excludes those windows before computing pan-trajectory summaries and requires at least three valid windows. This reduces tail/noise-floor domination in the broadband ILD proxy; it does not solve source-content confounding or create perceptual movement labels. The feature schema is versioned `0.4.0` because this changes measurement semantics. It also records pan-path total variation, directional consistency, direction reversals, and bounded autocorrelation evidence (maximum lag 256 windows). These remain broadband single-source proxies, not calibrated movement or perceptual labels.
 
 ## DSP measurements
 

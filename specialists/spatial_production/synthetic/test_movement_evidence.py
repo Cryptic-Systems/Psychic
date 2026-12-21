@@ -65,6 +65,14 @@ class MovementEvidenceTests(unittest.TestCase):
         self.assertIsNone(shape["strongest_autocorrelation"])
         self.assertIsNone(shape["strongest_autocorrelation_lag_windows"])
 
+    def test_autocorrelation_search_has_a_fixed_lag_bound_for_long_tracks(self):
+        import math
+        ild = [3.0 * math.sin(2.0 * math.pi * i / 40.0) for i in range(2000)]
+        result = summarize_movement_evidence(self.make_track(ild))
+        shape = result["spatial_change_evidence"]["trajectory_shape"]
+        self.assertEqual(shape["autocorrelation_search_limit_windows"], 256)
+        self.assertLessEqual(shape["strongest_autocorrelation_lag_windows"], 256)
+
     def test_diagnostic_always_abstains_until_thresholds_are_validated(self):
         result = summarize_movement_evidence(
             self.make_track([0.0, -2.0, -4.0, -2.0, 0.0])

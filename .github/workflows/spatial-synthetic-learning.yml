@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - research/spatial-production-stage-a
-      - research/spatial-production-stage-b
+      - research/spatial-production-stage-b\n      - research/psychoacoustic-foundation
     paths:
       - specialists/spatial_production/synthetic/*.py
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4\n        with:\n          ref: research/psychoacoustic-foundation
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -34,11 +34,11 @@ jobs:
             --manifest /tmp/psychic-spatial-sweep/manifest.jsonl \
             --audio-root /tmp/psychic-spatial-sweep \
             --output /tmp/psychic-spatial-sweep/features.jsonl
-      - name: Fit and evaluate baseline
+      - name: Fit and evaluate Gold Silver tiered baseline
         run: |
-          python specialists/spatial_production/synthetic/baseline_training.py \
+          python specialists/spatial_production/synthetic/tiered_training.py \
             --features /tmp/psychic-spatial-sweep/features.jsonl \
-            --output /tmp/psychic-spatial-sweep/metrics.json
+            --output /tmp/psychic-spatial-sweep/tiered-metrics.json
       - name: Print aggregate metrics only
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-sweep/metrics.json')), indent=2, sort_keys=True))"
@@ -54,11 +54,12 @@ jobs:
             --manifest /tmp/psychic-spatial-movement-holdout/manifest.jsonl \
             --audio-root /tmp/psychic-spatial-movement-holdout \
             --output /tmp/psychic-spatial-movement-holdout/features.jsonl
-      - name: Fit movement-region holdout baseline
+      - name: Fit movement-region Gold Silver baseline
         run: |
           python specialists/spatial_production/synthetic/baseline_training.py \
             --features /tmp/psychic-spatial-movement-holdout/features.jsonl \
-            --output /tmp/psychic-spatial-movement-holdout/metrics.json
+            --output /tmp/psychic-spatial-movement-holdout/tiered-metrics.json
       - name: Print movement-region holdout metrics only
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-holdout/metrics.json')), indent=2, sort_keys=True))"
+\n      - name: Retain metadata-only metrics and split audits\n        uses: actions/upload-artifact@v4\n        with:\n          name: psychic-spatial-tiered-report-${{ github.run_number }}\n          path: |\n            /tmp/psychic-spatial-sweep/split_audit.json\n            /tmp/psychic-spatial-sweep/metrics.json\n            /tmp/psychic-spatial-movement-holdout/split_audit.json\n            /tmp/psychic-spatial-movement-holdout/metrics.json\n          if-no-files-found: error\n          retention-days: 30\n

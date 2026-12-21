@@ -133,6 +133,30 @@ class ParameterSweepTests(unittest.TestCase):
                 self.assertLessEqual(max(movement["validation"]), 0.17)
                 self.assertGreaterEqual(min(movement["test"]), 0.17)
 
+    def test_seed_offset_creates_independent_reproducible_splits(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            rows_a, audit_a = build_parameter_sweep(
+                first, {"train": 12, "validation": 5, "test": 5}, seed_offset=100000)
+            rows_b, audit_b = build_parameter_sweep(
+                second, {"train": 12, "validation": 5, "test": 5}, seed_offset=100000)
+            rows_default, _ = build_parameter_sweep(
+                str(Path(first) / "default"), {"train": 12, "validation": 5, "test": 5})
+            signatures_a = {row["configuration_signature_sha256"] for row in rows_a}
+            signatures_default = {row["configuration_signature_sha256"] for row in rows_default}
+            self.assertEqual(rows_a, rows_b)
+            self.assertEqual(audit_a, audit_b)
+            self.assertEqual(audit_a["seed_offset"], 100000)
+            self.assertTrue(signatures_a.isdisjoint(signatures_default))
+            self.assertEqual(audit_a["cross_split_configuration_overlap"], 0)
+            self.assertEqual(audit_a["cross_split_render_seed_overlap"], 0)
+            self.assertEqual(audit_a["split_seeds"], {
+                "train": 117011, "validation": 127011, "test": 137011})
+
+    def test_rejects_negative_seed_offset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                build_parameter_sweep(tmp, seed_offset=-1)
+
     def test_parameter_sweep_is_reproducible(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             rows_a, audit_a = build_parameter_sweep(

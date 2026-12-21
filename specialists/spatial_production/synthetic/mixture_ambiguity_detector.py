@@ -192,6 +192,12 @@ def _evaluate(rows: list[dict], transform, weights, threshold: float) -> dict:
         indices = [i for i, row in enumerate(rows) if row["condition"] == condition]
         groups[condition] = _confusion([labels[i] for i in indices],
                                        [scores[i] for i in indices], threshold)
+    level_groups = {}
+    for level in sorted({row["secondary_level_offset_db"] for row in rows}):
+        indices = [i for i, row in enumerate(rows)
+                   if row["secondary_level_offset_db"] == level]
+        level_groups[str(level)] = _confusion(
+            [labels[i] for i in indices], [scores[i] for i in indices], threshold)
     margins = [abs(score - threshold) for score in scores]
     return {
         "classification": _confusion(labels, scores, threshold),
@@ -204,6 +210,7 @@ def _evaluate(rows: list[dict], transform, weights, threshold: float) -> dict:
             "median_absolute_threshold_margin": statistics.median(margins),
         },
         "by_condition": groups,
+        "by_secondary_level_offset_db": level_groups,
     }
 
 
@@ -262,6 +269,7 @@ def run_audit(output_dir: str | Path, train_scenarios: int = 80,
             "examples_per_condition": test_scenarios * 2,
             "source_family_test": "percussive primary with harmonic/noise secondary; unseen source family",
             "acoustic_test": "held-out pan separation, width, movement and near-overlapping frequency offsets",
+            "relative_level_test": "unseen secondary-source gain offsets of -24, -18, +12 and +18 dB, with matched single-source controls",
             "test_data_used_for_threshold_or_model_selection": False,
         },
         "reports": reports,

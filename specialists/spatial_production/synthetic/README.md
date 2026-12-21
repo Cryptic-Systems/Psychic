@@ -26,7 +26,7 @@ The audit checks unique render seeds and exact configuration signatures across p
 
 ### Controlled movement isolation
 
-Use `--movement-region-holdout --movement-isolation` together to test movement extent while keeping all other scene variables fixed: one harmonic source, 2.0 seconds, centered start pan, one movement cycle, zero stereo-width transform, dry signal, and -6 dB source level. Only movement extent varies. The train, validation, and test ranges remain [0.0, 0.12], [0.12, 0.17], and [0.17, 0.22], respectively. Render seeds remain unique, and configuration signatures are audited across splits.
+Use `--movement-region-holdout --movement-isolation` together to test movement extent while keeping all other scene variables fixed: one harmonic source realization (fixed source seed), 2.0 seconds, centered start pan, one movement cycle, zero stereo-width transform, dry signal, and -6 dB source level. Unique scene IDs/seeds remain separate from the fixed source seed, so the underlying generated waveform is held constant and only the movement trajectory changes. The train, validation, and test ranges remain [0.0, 0.12], [0.12, 0.17], and [0.17, 0.22], respectively. Render seeds remain unique, and configuration signatures are audited across splits.
 
 This is a controlled **synthetic renderer-setting** ablation. It can help distinguish movement-feature failure from nuisance-variable interference in this generator; it cannot establish human movement perception, real-world generalization, or calibrated perceptual accuracy. The normal mixed-nuisance sweep remains unchanged and should be compared with this isolation condition.
 

@@ -30,6 +30,10 @@ class QualityErrorAuditTests(unittest.TestCase):
                 group["scene_count"] for group in report["coverage_quartiles"].values()
             ), 8)
             self.assertIn("pearson_r", report["absolute_error_vs_valid_window_fraction"])
+            self.assertIn("within_source_error_associations",
+                          report["source_kind_report_only"]["harmonic"])
+            self.assertIn("absolute_error_vs_valid_window_fraction",
+                          report["source_kind_report_only"]["harmonic"]["within_source_error_associations"])
             self.assertNotIn("per_scene_records", report)
 
 

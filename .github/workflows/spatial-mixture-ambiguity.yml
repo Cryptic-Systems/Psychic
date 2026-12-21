@@ -11,6 +11,8 @@ on:
       - specialists/spatial_production/synthetic/feature_extraction.py
       - specialists/spatial_production/synthetic/tiered_training.py
       - specialists/spatial_production/synthetic/parameter_sweep.py
+      - specialists/spatial_production/synthetic/baseline_training.py
+      - specialists/spatial_production/synthetic/generator.py
       - specialists/spatial_production/synthetic/test_mixture_ambiguity.py
       - .github/workflows/spatial-mixture-ambiguity.yml
   workflow_dispatch:

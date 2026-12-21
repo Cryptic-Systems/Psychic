@@ -29,7 +29,8 @@ def render_source_references(config: SceneConfig, output_dir: str | Path) -> dic
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     n = int(round(config.duration_s * config.sample_rate))
-    rng = random.Random(config.seed)
+    source_seed = config.seed if config.source_seed is None else config.source_seed
+    rng = random.Random(source_seed)
     base_frequency = 180.0 + rng.uniform(-15.0, 15.0)
     source_gain = 10 ** (config.source_level_db / 20.0)
     tracks: list[tuple[list[float], list[float]]] = []
@@ -37,12 +38,16 @@ def render_source_references(config: SceneConfig, output_dir: str | Path) -> dic
     sum_r = [0.0] * n
 
     for sid in range(config.source_count):
-        source_rng = random.Random(config.seed + 1009 * (sid + 1))
+        source_rng = random.Random(source_seed + 1009 * (sid + 1))
         phase = source_rng.uniform(-math.pi, math.pi)
         freq = source_frequency_hz(config, base_frequency, sid)
         kind = config.source_kinds[sid] if config.source_kinds else "harmonic"
         mono = [_source(i, config.sample_rate, config.duration_s, freq, phase,
                         source_rng, kind) for i in range(n)]
+        per_source_gain = source_gain * 10 ** (
+            (config.source_level_offsets_db[sid]
+             if config.source_level_offsets_db else 0.0) / 20.0
+        )
         left, right = [0.0] * n, [0.0] * n
         low_state = 0.0
         alpha = 1.0 - math.exp(-2.0 * math.pi * config.frequency_pan_crossover_hz / config.sample_rate)
@@ -61,12 +66,12 @@ def render_source_references(config: SceneConfig, output_dir: str | Path) -> dic
                 high_pan = max(-1.0, min(1.0, pan + config.source_pan_high_offsets[sid]))
                 low_angle = (low_pan + 1.0) * math.pi / 4.0
                 high_angle = (high_pan + 1.0) * math.pi / 4.0
-                left[i] = source_gain * (low_state * math.cos(low_angle) + high_component * math.cos(high_angle))
-                right[i] = source_gain * (low_state * math.sin(low_angle) + high_component * math.sin(high_angle))
+                left[i] = per_source_gain * (low_state * math.cos(low_angle) + high_component * math.cos(high_angle))
+                right[i] = per_source_gain * (low_state * math.sin(low_angle) + high_component * math.sin(high_angle))
             else:
                 angle = (pan + 1.0) * math.pi / 4.0
-                left[i] = sample * source_gain * math.cos(angle)
-                right[i] = sample * source_gain * math.sin(angle)
+                left[i] = sample * per_source_gain * math.cos(angle)
+                right[i] = sample * per_source_gain * math.sin(angle)
             sum_l[i] += left[i]
             sum_r[i] += right[i]
         tracks.append((left, right))
@@ -90,6 +95,8 @@ def render_source_references(config: SceneConfig, output_dir: str | Path) -> dic
         files.append({
             "source_index": sid,
             "file": name,
+            "source_level_offset_db": (config.source_level_offsets_db[sid]
+                                       if config.source_level_offsets_db else 0.0),
             "recipe": config.source_kinds[sid] if config.source_kinds else "harmonic",
             "pan_offset": config.source_pan_offsets[sid] if config.source_pan_offsets else 0.0,
             "movement_extent": (config.source_movement_extents[sid]
@@ -98,7 +105,7 @@ def render_source_references(config: SceneConfig, output_dir: str | Path) -> dic
         })
 
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
         "reference_semantics": "dry pre-width and pre-reverb spatialized source references",
         "sum_semantics": "references sum to the dry spatialized mixture within PCM quantization",
         "frequency_dependent_pan_semantics": "one-pole low/high two-band synthetic panning when configured; not perceptual ground truth",

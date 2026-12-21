@@ -18,6 +18,12 @@ def make_row(index, split):
         "split": split,
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
         "features": features,
+        "strata": {
+            "source_kind": ("harmonic", "percussive", "noise")[index % 3],
+            "stereo_width_band": ("narrow", "medium", "wide")[index % 3],
+            "movement_cycles_band": ("slow", "fast")[index % 2],
+            "source_level_band": ("quiet", "medium", "loud")[index % 3],
+        },
         "targets": {
             name: {"value": float(index) / 10.0}
             for name in TARGET_NAMES
@@ -66,7 +72,12 @@ class SpatialTieredTrainingTests(unittest.TestCase):
                     self.assertEqual(report["evaluation_tier"], "gold_only")
                     self.assertEqual(report["metrics"]["n"], 4)
                     self.assertIn("pan_total_variation", report["diagnostics"]["feature_target_pearson_r"])
-                    self.assertIn("source_kind", report["diagnostics"]["nuisance_group_metrics"])
+                    groups = report["diagnostics"]["nuisance_group_metrics"]
+                    self.assertIn("source_kind", groups)
+                    self.assertNotEqual(set(groups["source_kind"]), {"unknown"})
+                    for field in ("source_kind", "stereo_width_band",
+                                  "movement_cycles_band", "source_level_band"):
+                        self.assertEqual(sum(item["n"] for item in groups[field].values()), 4)
             saved = json.loads((root / "metrics.json").read_text())
             self.assertEqual(saved, result)
 

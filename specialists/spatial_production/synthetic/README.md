@@ -57,6 +57,10 @@ These are construction-level engineering proxies. They are not psychoacoustic ma
 
 The temporal probe also reports per-source windowed ILD trajectories, adjacent-window spectral similarity, and RMS as separate spatial/content-change indicators. Paired benchmark cases hold pan fixed while source recipes vary, and vary pan while harmonic recipes remain stable. This supports confound testing but does not identify causality or justify a perceptual movement label.
 
+### Low-energy window handling
+
+The DSP measurement stage marks ILD windows invalid when combined stereo RMS falls below 3% of the peak window RMS in that scene. Feature extraction excludes those windows before computing pan-trajectory summaries and requires at least three valid windows. This reduces tail/noise-floor domination in the broadband ILD proxy; it does not solve source-content confounding or create perceptual movement labels. The feature schema is versioned `0.3.0` because this changes measurement semantics.
+
 ## DSP measurements
 
 `dsp_measurements.py` reports M/S side-to-mid energy ratio (width proxy), inter-channel correlation and channel balance, and windowed ILD trajectory (placement/movement proxy). It explicitly marks depth, ambience, and source separation as not observable from this limited measurement set.

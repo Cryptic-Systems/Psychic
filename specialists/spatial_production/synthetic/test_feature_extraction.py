@@ -1,4 +1,5 @@
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,12 +10,14 @@ try:
     from .feature_extraction import (
         FEATURE_NAMES, extract_audio_features, extract_feature_dataset,
     )
+    from .envelope_counterfactual import apply_envelope_counterfactual
 except ImportError:
     from generator import SceneConfig, render_scene
     from parameter_sweep import build_parameter_sweep
     from feature_extraction import (
         FEATURE_NAMES, extract_audio_features, extract_feature_dataset,
     )
+    from envelope_counterfactual import apply_envelope_counterfactual
 
 
 class FeatureExtractionTests(unittest.TestCase):
@@ -28,7 +31,7 @@ class FeatureExtractionTests(unittest.TestCase):
             for value in result["features"].values():
                 if value is not None:
                     self.assertTrue(abs(value) < float("inf"))
-            self.assertEqual(result["feature_schema_version"], "0.5.0")
+            self.assertEqual(result["feature_schema_version"], "0.6.0")
             self.assertGreaterEqual(result["features"]["content_zero_crossing_rate"], 0.0)
             self.assertLessEqual(result["features"]["content_zero_crossing_rate"], 1.0)
             self.assertGreaterEqual(result["features"]["content_spectral_flatness"], 0.0)
@@ -67,7 +70,30 @@ class FeatureExtractionTests(unittest.TestCase):
             result = extract_audio_features(wav)
             self.assertTrue(all(abs(value) < float("inf")
                                 for value in result["features"].values()))
-            self.assertEqual(result["feature_schema_version"], "0.5.0")
+            self.assertEqual(result["feature_schema_version"], "0.6.0")
+
+    def test_transient_descriptor_stays_bounded_under_strong_percussive_decay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "percussive.wav"
+            decayed = root / "percussive-decayed.wav"
+            render_scene(SceneConfig(
+                seed=771, sample_rate=12000, duration_s=2.0,
+                source_count=1, placement_pan=0.0, movement_extent=0.12,
+                movement_cycles=1.0, stereo_width=0.0,
+                reverb_decay_s=0.0, source_level_db=-6.0,
+                source_kinds=("percussive",),
+            ), base)
+            apply_envelope_counterfactual(base, decayed, "strong_decay")
+            features = extract_audio_features(decayed)["features"]
+            self.assertLessEqual(
+                features["content_transient_ratio"],
+                math.log1p(32768.0) + 1e-12,
+            )
+            self.assertTrue(all(
+                value is None or abs(value) < 1e4
+                for value in features.values()
+            ))
 
     def test_dataset_extraction_keeps_targets_separate_and_drops_config(self):
         with tempfile.TemporaryDirectory() as tmp:

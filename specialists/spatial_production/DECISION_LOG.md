@@ -108,10 +108,23 @@ Each experiment varied one nuisance dimension while retaining the movement-regio
 - The result confirms useful in-range synthetic renderer-setting recovery and reinforces that the catastrophic region-holdout score is an extrapolation-specific stress result. It does not show the model can extrapolate or infer human-perceived movement.
 - Decision: keep both baselines; run independent full-range seed replications before choosing one or increasing model complexity.
 
-### Independent replication and artifact hygiene (workflow update pending)
+### Independent full-range seed replications (workflow run 75)
 
-- Added non-negative `--seed-offset` to parameter sweeps. It offsets each split's deterministic seed and is audited in the split report. Tests check repeatability at a fixed offset and disjoint configuration signatures from the default sweep.
-- Added two independent full-range 300/100/100 replications at offsets 100000 and 200000. Each evaluates tiered ridge and validation-selected affine calibration on a fresh untouched test partition.
-- Tightened workflow artifact paths to explicit aggregate split audits and metrics. The previous broad ablation JSON glob also captured per-scene generator sidecars (no WAV audio); future artifacts now explicitly exclude manifests, per-scene sidecars, and feature matrices.
-- These changes are pending CI and Spatial workflow verification.
+- Added and verified non-negative `--seed-offset` support in the parameter sweep. Offsets are reflected in split-seed audit metadata; tests verify reproducibility at a fixed offset, separation from default configurations, and unchanged default seed mapping.
+- Ran two independent full-range replications at offsets 100000 and 200000. Each uses 300 train, 100 validation, and 100 untouched test scenes, spans movement [0.0, 0.22] in every split, and reports zero cross-split configuration and render-seed overlap.
+- Tiered ridge movement test results:
+  - Default seeds: MAE 0.0271521, RMSE 0.0345363, R² 0.733111.
+  - Offset 100000: MAE 0.0279466, RMSE 0.0345605, R² 0.736266.
+  - Offset 200000: MAE 0.0260630, RMSE 0.0334360, R² 0.724065.
+- Validation-selected affine calibration:
+  - Default seeds selected `pan_position_std`: MAE 0.0270734, R² 0.745827.
+  - Offset 100000 selected `pan_position_std`: MAE 0.0259205, R² 0.740765.
+  - Offset 200000 selected `pan_position_p90_p10_range`: MAE 0.0274720, R² 0.683230.
+- The affine candidate wins test MAE by a negligible margin on the default split and by a modest margin on offset 100000, but loses on offset 200000. Candidate selection also changes across replications. Decision: do not replace the ridge baseline with affine calibration; retain ridge as the stable reference and keep affine as a comparison baseline only. Do not add model complexity based on these results.
+- Artifact inspection confirms the run retained only aggregate split audits and metric JSON reports. No WAV files, per-scene generator sidecars, manifests, or feature matrices were included.
 
+### Verification status (commit 88e9de259ab2f2a3635122b3ab2ad246c7e432c9)
+
+- Spatial Synthetic Gold/Silver Learning workflow run 75 completed successfully, including the full Spatial synthetic tests, default full-range benchmark, both independent replications, movement holdout/isolation diagnostics, and metadata-only report steps.
+- Broad CI run 1883 on this exact commit passed Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation/tests, and model dataset contract validation. macOS was skipped by workflow configuration; it is not counted as a pass.
+- This is a verified research-branch checkpoint only. No production promotion or merge is implied.

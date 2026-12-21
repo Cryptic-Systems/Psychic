@@ -177,3 +177,8 @@ The first run (Spatial Envelope Counterfactual workflow run 2, commit `0d9673e12
 `paired_envelope_estimator_audit.py` fits the existing confidence-weighted ridge movement estimator on flat-profile training scenes only, then evaluates the exact same unseen test renders under flat, front-decay, and late-ramp gain profiles. Validation is flat-only and kept separate. Silver proxies are generated from flat training features and remain low-weight training-only evidence. Test variants are paired by base scene; unsupported trajectories are counted as abstentions, not assigned zero error. Reports retain only aggregate metrics.
 
 The workflow now runs two independent seeds with 60 scenes per source kind per seed (harmonic, noise, percussive). It reports profile metrics, paired absolute-error changes versus flat, and source-kind breakdowns. This is a synthetic estimator stress test, not perceptual validation, calibrated confidence, or real-recording generalization. The unchanged reference estimator is not modified by the audit.
+
+
+### Graded envelope dose response
+
+The paired envelope suite includes four exponential decay doses, with shared-channel gain profiles exp(-a·t) for a = 1.5, 3, 6, and 9, plus flat and late-ramp controls. The frozen estimator is trained only on flat scenes and tested on paired variants of unseen base scenes. Support/error associations are post-fit report-only diagnostics, pooled and within source family. The workflow uses two independent seeds and 60 scenes per source kind per seed. No source labels or renderer settings enter the estimator or support diagnostics.

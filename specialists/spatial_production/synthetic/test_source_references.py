@@ -19,10 +19,12 @@ class SourceReferenceTests(unittest.TestCase):
             config = SceneConfig(duration_s=0.25, source_count=3,
                 source_pan_offsets=(-0.6, 0.0, 0.6),
                 source_movement_extents=(0.0, 0.3, 0.0),
-                source_kinds=("harmonic", "percussive", "noise"))
+                source_kinds=("harmonic", "percussive", "noise"),
+                source_level_offsets_db=(0.0, -9.0, 3.0))
             manifest = render_source_references(config, tmp)
             self.assertEqual(len(manifest["sources"]), 3)
             self.assertEqual(manifest["sources"][2]["recipe"], "noise")
+            self.assertEqual(manifest["sources"][1]["source_level_offset_db"], -9.0)
             for row in manifest["sources"]:
                 with wave.open(str(Path(tmp) / row["file"]), "rb") as wf:
                     self.assertEqual(wf.getnchannels(), 2)
@@ -43,7 +45,8 @@ class SourceReferenceTests(unittest.TestCase):
             config = SceneConfig(seed=22, duration_s=0.3, source_count=3,
                 source_pan_offsets=(-0.6, 0.0, 0.6),
                 source_movement_extents=(0.0, 0.25, 0.0),
-                source_kinds=("harmonic", "percussive", "noise"))
+                source_kinds=("harmonic", "percussive", "noise"),
+                source_level_offsets_db=(0.0, -18.0, 6.0), source_seed=90210)
             mix = Path(tmp) / "mix.wav"
             refs = Path(tmp) / "refs"
             render_scene(config, mix)

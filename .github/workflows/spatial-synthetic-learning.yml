@@ -117,6 +117,25 @@ jobs:
       - name: Print mixed-condition calibration report only
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-holdout/mixed-calibration-metrics.json')), indent=2, sort_keys=True))"
+      - name: Run one-factor movement nuisance ablations
+        shell: bash
+        run: |
+          set -euo pipefail
+          for nuisance in placement_pan stereo_width source_kind; do
+            output="/tmp/psychic-spatial-movement-ablation-${nuisance}"
+            python specialists/spatial_production/synthetic/parameter_sweep.py \
+              --output-dir "${output}" --train 300 --validation 100 --test 100 \
+              --movement-region-holdout --movement-ablation "${nuisance}" --render
+            python specialists/spatial_production/synthetic/feature_extraction.py \
+              --manifest "${output}/manifest.jsonl" --audio-root "${output}" \
+              --output "${output}/features.jsonl"
+            python specialists/spatial_production/synthetic/tiered_training.py \
+              --features "${output}/features.jsonl" --output "${output}/tiered-metrics.json"
+            python specialists/spatial_production/synthetic/movement_calibration.py \
+              --features "${output}/features.jsonl" --output "${output}/calibration-metrics.json" \
+              --dataset-condition "single_nuisance_${nuisance}"
+            python -c "import json, pathlib; p=pathlib.Path('${output}'); print(json.dumps({'ablation': '${nuisance}', 'calibration': json.load(open(p/'calibration-metrics.json'))['selected_candidate']['test'], 'ridge': json.load(open(p/'tiered-metrics.json'))['metrics_by_target']['movement_extent_setting']['test']['metrics']}, indent=2, sort_keys=True))"
+          done
       - name: Retain metadata-only metrics and split audits
         uses: actions/upload-artifact@v4
         with:
@@ -130,6 +149,6 @@ jobs:
             /tmp/psychic-spatial-movement-isolation/tiered-metrics.json
             /tmp/psychic-spatial-movement-isolation/calibration-metrics.json
             /tmp/psychic-spatial-movement-holdout/frozen-transfer-metrics.json
-            /tmp/psychic-spatial-movement-holdout/mixed-calibration-metrics.json
+            /tmp/psychic-spatial-movement-holdout/mixed-calibration-metrics.json\n            /tmp/psychic-spatial-movement-ablation-*/*.json
           if-no-files-found: error
           retention-days: 30

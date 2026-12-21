@@ -110,3 +110,10 @@ Tier semantics are intentionally explicit:
 - Future `human_gold`: reserved for independently reviewed human judgements under the rights-cleared annotation contract. It is not currently present.
 
 This first tiered baseline predicts only the three existing renderer-setting targets (base pan, movement extent, synthetic width transform). It does not claim to learn depth, ambience, perceptual source separation, or human-perceived spatial placement. Those dimensions remain unscored/abstaining until independent measurements and human labels justify them.
+
+
+### Movement-only calibration ablation
+
+The controlled movement-isolation workflow also runs `movement_calibration.py`. It fits a small predeclared set of one-feature affine calibrations using training rows only, selects the candidate with lowest validation MAE, then evaluates that selected candidate once on the untouched higher-movement test partition. The existing confidence-weighted tiered ridge is reported as a comparator on the same partitions.
+
+This tests whether a compact monotonic proxy-to-setting calibration extrapolates better than the multivariate ridge model when nuisance variables are fixed. Candidate features and selection policy are fixed in code; test labels are not used for fitting or selection. The result remains synthetic renderer-setting recovery only. It does not establish a human movement-perception model or justify deployment.

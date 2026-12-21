@@ -30,6 +30,8 @@ See:
 - [Original reviewer sheet](annotations/pilot_review_sheet.md) — retained for possible later review.
 - [Learning-run readiness plan](synthetic/LEARNING_RUN_PLAN.md) — gates for follow-up experiments and model promotion.
 - [Experiment log](EXPERIMENT_LOG.md) — first 500-scene synthetic ridge baseline and per-target results.
+- [Rights-cleared human audio learning contract](../../docs/RIGHTS_CLEARED_HUMAN_AUDIO_LEARNING_CONTRACT.md) — future recording intake, consent, annotation provenance, leakage-resistant splits, and withdrawal requirements.
+- [Human dataset contract validator](human_dataset_contract.py) — validates future derived-only human annotation records; no raw audio is accepted.
 
 ## Development sequence
 

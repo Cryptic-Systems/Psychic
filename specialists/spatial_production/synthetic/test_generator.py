@@ -110,6 +110,34 @@ class SyntheticGeneratorTests(unittest.TestCase):
                     source_frequency_offsets_hz=(3820.0,)),
                     Path(tmp) / "source_seed_nyquist.wav")
 
+    def test_envelope_modulation_requires_complete_controls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cases = (
+                SceneConfig(source_count=1, source_envelope_modulation_depths=(0.5,)),
+                SceneConfig(source_count=1, source_envelope_modulation_rates_hz=(1.0,)),
+                SceneConfig(source_count=1, source_envelope_modulation_phases_rad=(0.0,)),
+            )
+            for index, config in enumerate(cases):
+                with self.subTest(index=index), self.assertRaises(ValueError):
+                    render_scene(config, Path(tmp) / f"incomplete_{index}.wav")
+
+    def test_envelope_modulation_bounds_are_enforced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cases = (
+                SceneConfig(source_count=1, source_envelope_modulation_depths=(0.96,),
+                    source_envelope_modulation_rates_hz=(1.0,),
+                    source_envelope_modulation_phases_rad=(0.0,)),
+                SceneConfig(source_count=1, source_envelope_modulation_depths=(0.5,),
+                    source_envelope_modulation_rates_hz=(20.1,),
+                    source_envelope_modulation_phases_rad=(0.0,)),
+                SceneConfig(source_count=1, source_envelope_modulation_depths=(0.5,),
+                    source_envelope_modulation_rates_hz=(1.0,),
+                    source_envelope_modulation_phases_rad=(7.0,)),
+            )
+            for index, config in enumerate(cases):
+                with self.subTest(index=index), self.assertRaises(ValueError):
+                    render_scene(config, Path(tmp) / f"out_of_range_{index}.wav")
+
 
 if __name__ == "__main__":
     unittest.main()

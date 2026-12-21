@@ -17,7 +17,7 @@ except ImportError:
     from dsp_measurements import measure_stereo
     from content_characterization import extract_content_features
 
-FEATURE_SCHEMA_VERSION = "0.5.0"
+FEATURE_SCHEMA_VERSION = "0.6.0"
 FEATURE_NAMES = (
     "mid_side_energy_ratio_db",
     "interchannel_correlation",
@@ -129,7 +129,7 @@ def extract_audio_features(audio_path: str | Path, window_s: float = 0.05) -> di
         "sample_rate_hz": measured["sample_rate_hz"],
         "duration_s": measured["duration_s"],
         "features": features,
-        "feature_semantics": "audio-derived engineering proxies; content descriptors are coarse source-character cues, equal-power pan inversion assumes a single mono source without width or content confounds; not source identities or perceptual judgments",
+        "feature_semantics": "audio-derived engineering proxies; content descriptors are coarse source-character cues; transient ratio is log-compressed with a PCM16-LSB floor; equal-power pan inversion assumes a single mono source without width or content confounds; not source identities or perceptual judgments",
     }
 
 

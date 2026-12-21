@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 from pathlib import Path
 
 try:
@@ -46,7 +45,13 @@ def _predict(rows: list[dict], feature: str, slope: float, intercept: float) -> 
     return [slope * float(row["features"][feature]) + intercept for row in rows]
 
 
-def run_movement_calibration(\n    features_path: str | Path, output_path: str | Path,\n    dataset_condition: str = "controlled_movement_isolation",\n) -> dict:
+def run_movement_calibration(
+    features_path: str | Path,
+    output_path: str | Path,
+    dataset_condition: str = "controlled_movement_isolation",
+) -> dict:
+    if not dataset_condition or not isinstance(dataset_condition, str):
+        raise ValueError("dataset_condition must be a non-empty string")
     rows = build_tiered_rows(features_path)
     train = [row for row in rows if row["split"] == "train"]
     validation = [row for row in rows if row["split"] == "validation"]
@@ -67,14 +72,11 @@ def run_movement_calibration(\n    features_path: str | Path, output_path: str |
             "intercept": intercept,
             "validation_metrics": _metrics(actual, predicted),
         })
-    # Stable tie-break: declared candidate order. Test data is not read here.
     selected = min(candidates, key=lambda item: item["validation_metrics"]["mae"])
     selected_feature = selected["feature"]
     test_actual = [row["gold_targets"][TARGET]["value"] for row in test]
     test_predicted = _predict(test, selected_feature, selected["slope"], selected["intercept"])
 
-    # Matched existing tiered ridge comparator, trained on exactly the same
-    # training partition and evaluated against the same construction truth.
     transform = _fit_transform(train)
     ridge_weights = _fit_weighted_ridge(train, TARGET, transform)
     ridge_test_predicted = [
@@ -92,8 +94,12 @@ def run_movement_calibration(\n    features_path: str | Path, output_path: str |
         "version": 1,
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
         "target": TARGET,
+        "dataset_condition": dataset_condition,
         "candidate_features": list(CANDIDATE_FEATURES),
-        "selection_policy": "fit each one-feature affine calibration on train; select lowest validation MAE; evaluate selected candidate once on untouched test",
+        "selection_policy": (
+            "fit each one-feature affine calibration on train; select lowest "
+            "validation MAE; evaluate selected candidate once on untouched test"
+        ),
         "selected_feature": selected_feature,
         "selected_parameters": {
             "slope": selected["slope"],
@@ -112,7 +118,10 @@ def run_movement_calibration(\n    features_path: str | Path, output_path: str |
             "train": len(train), "validation": len(validation), "test": len(test),
         },
         "human_gold_present": False,
-        "dataset_condition": dataset_condition,\n        "scope": (\n            "synthetic renderer-setting extrapolation under " + dataset_condition\n            + "; not human movement perception or real-recording generalization"\n        ),
+        "scope": (
+            "synthetic renderer-setting extrapolation under " + dataset_condition
+            + "; not human movement perception or real-recording generalization"
+        ),
     }
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -124,8 +133,11 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--features", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--dataset-condition", default="controlled_movement_isolation")
     args = parser.parse_args(argv)
-    print(json.dumps(run_movement_calibration(args.features, args.output), indent=2, sort_keys=True))
+    print(json.dumps(run_movement_calibration(
+        args.features, args.output, args.dataset_condition
+    ), indent=2, sort_keys=True))
     return 0
 
 

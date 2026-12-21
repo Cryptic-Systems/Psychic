@@ -69,3 +69,18 @@ The experiment has also clarified the next improvement: the renderer's equal per
 ## Status
 
 The initial implementation and research evidence are committed on `research/psychoacoustic-foundation`. The dedicated workflow passed. Broad repository CI is checked separately; this experiment alone does not qualify the detector for production.
+
+
+## Follow-up improvement: relative source-level counterfactuals
+
+The first detector experiment used equal per-source gains. Its held-out threshold transfer and source-family behavior failed, so the next iteration expands the renderer rather than treating the first detector score as useful confidence.
+
+Generator v0.5.0 adds optional `source_level_offsets_db` per source, bounded to [-60, 24] dB relative to the scene's base source level. Per-source gains are applied before summation, while a shared scene peak scale preserves their relative balance. The source-reference exporter now applies the same per-source gains and honors explicit `source_seed`, so references reconstruct the same dry mix. Generator and source-reference tests cover metadata, bounds, and reconstruction.
+
+The detector challenger now:
+- varies secondary-source offsets from -12 to +6 dB during training and validation;
+- tests unseen extremes (-24, -18, +12, +18 dB) in a separate held-out condition;
+- also includes relative-level variation in the unseen-source-family and held-out acoustic-condition tests;
+- reports false alarms and missed mixtures by secondary-source level, in addition to aggregate and condition-level results.
+
+This follow-up remains synthetic construction discrimination. The new run is pending; no production threshold or abstention policy is enabled.

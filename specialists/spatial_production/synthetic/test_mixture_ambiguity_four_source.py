@@ -1,0 +1,48 @@
+import tempfile
+import unittest
+
+try:
+    from .mixture_ambiguity_four_source import run_audit
+except ImportError:
+    from mixture_ambiguity_four_source import run_audit
+
+
+class MixtureAmbiguityFourSourceTests(unittest.TestCase):
+    def test_one_to_three_source_training_is_evaluated_on_four_source_mixtures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = run_audit(tmp, train_scenarios=4,
+                               validation_scenarios=4, test_scenarios=4)
+        self.assertEqual(report["training"]["source_counts_seen_in_training"], [1, 2, 3])
+        self.assertFalse(report["heldout_tests"]["source_count_four_seen_in_training"])
+        self.assertEqual(report["heldout_tests"]["source_counts_seen_in_test"], [1, 4])
+        self.assertTrue(report["training"]["audio_features_only"])
+        self.assertTrue(report["training"]["source_count_and_renderer_metadata_excluded_from_features"])
+        self.assertFalse(report["heldout_tests"]["test_data_used_for_threshold_or_model_selection"])
+        self.assertFalse(report["interpretation"]["threshold_is_production_calibrated"])
+        self.assertFalse(report["interpretation"]["automatic_abstention_enabled"])
+        self.assertTrue(report["interpretation"]["selective_risk_is_report_only"])
+        self.assertEqual(set(report["reports"]), {
+            "validation", "heldout_four_source_generalization",
+            "heldout_four_source_acoustic_corner",
+            "heldout_four_source_relative_levels",
+        })
+        for name in ("heldout_four_source_generalization",
+                     "heldout_four_source_acoustic_corner",
+                     "heldout_four_source_relative_levels"):
+            metrics = report["reports"][name]["classification"]
+            self.assertEqual(metrics["n"], 8)
+            self.assertEqual(metrics["true_positive"] + metrics["false_negative"], 4)
+            self.assertEqual(metrics["false_positive"] + metrics["true_negative"], 4)
+            self.assertEqual([row["coverage"] for row in
+                              report["reports"][name]["selective_risk_curve"]],
+                             [0.25, 0.5, 0.75, 1.0])
+
+    def test_rejects_too_small_splits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                run_audit(tmp, train_scenarios=3,
+                          validation_scenarios=4, test_scenarios=4)
+
+
+if __name__ == "__main__":
+    unittest.main()

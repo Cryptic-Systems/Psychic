@@ -1,0 +1,51 @@
+import tempfile
+import unittest
+
+try:
+    from .frequency_resolved_spatial_ild import measure_frequency_resolved_ild, run_probe
+    from .generator import SceneConfig, render_scene
+except ImportError:
+    from frequency_resolved_spatial_ild import measure_frequency_resolved_ild, run_probe
+    from generator import SceneConfig, render_scene
+
+
+class FrequencyResolvedSpatialIldTests(unittest.TestCase):
+    def test_measurement_is_finite_and_has_fixed_bands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = f"{tmp}/scene.wav"
+            render_scene(SceneConfig(seed=19, duration_s=0.5), wav)
+            result = measure_frequency_resolved_ild(wav)
+        self.assertEqual(set(result["band_summaries"]),
+                         {"low", "low_mid", "high_mid", "high"})
+        self.assertGreater(result["frame_count"], 0)
+        self.assertGreaterEqual(result["frames_with_two_or_more_valid_bands_fraction"], 0.0)
+        self.assertLessEqual(result["frames_with_two_or_more_valid_bands_fraction"], 1.0)
+        for band in result["band_summaries"].values():
+            self.assertGreaterEqual(band["valid_frame_fraction"], 0.0)
+            self.assertLessEqual(band["valid_frame_fraction"], 1.0)
+
+    def test_frequency_panned_source_is_measurable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = f"{tmp}/frequency-panned.wav"
+            render_scene(SceneConfig(seed=20, duration_s=0.5, source_count=1,
+                source_pan_low_offsets=(-0.7,), source_pan_high_offsets=(0.7,)), wav)
+            result = measure_frequency_resolved_ild(wav)
+        self.assertIsNotNone(result["mean_band_ild_spread_db"])
+        self.assertGreaterEqual(result["mean_band_ild_spread_db"], 0.0)
+
+    def test_probe_reports_all_counterfactual_cases_without_fitting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = run_probe(tmp, scenes_per_case=4)
+        self.assertEqual(report["record_count"], 20)
+        self.assertFalse(report["estimator_fitted"])
+        self.assertFalse(report["thresholds_calibrated"])
+        self.assertFalse(report["human_gold_present"])
+        self.assertEqual(set(report["groups"]), {
+            "colocated_static_pair", "separated_static_pair",
+            "separated_equal_movers", "single_moving_source",
+            "single_frequency_panned_source",
+        })
+
+
+if __name__ == "__main__":
+    unittest.main()

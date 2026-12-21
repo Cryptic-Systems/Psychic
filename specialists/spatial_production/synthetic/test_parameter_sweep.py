@@ -80,7 +80,7 @@ class ParameterSweepTests(unittest.TestCase):
                 config = row["config"]
                 for key, value in expected.items():
                     if key == "source_kind":
-                        self.assertEqual(config["source_kinds"], [value])
+                        self.assertEqual(config["source_kinds"], (value,))
                     else:
                         self.assertEqual(config[key], value)
                 self.assertEqual(row["experiment_condition"],

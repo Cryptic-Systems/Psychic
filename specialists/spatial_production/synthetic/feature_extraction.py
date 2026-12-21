@@ -15,7 +15,7 @@ try:
 except ImportError:
     from dsp_measurements import measure_stereo
 
-FEATURE_SCHEMA_VERSION = "0.3.0"
+FEATURE_SCHEMA_VERSION = "0.4.0"
 FEATURE_NAMES = (
     "mid_side_energy_ratio_db",
     "interchannel_correlation",
@@ -27,6 +27,11 @@ FEATURE_NAMES = (
     "ild_linear_slope_db_per_s",
     "pan_position_std",
     "pan_position_p90_p10_range",
+    "pan_total_variation",
+    "pan_directional_consistency",
+    "pan_direction_reversals",
+    "pan_autocorrelation_peak",
+    "pan_autocorrelation_peak_lag_windows",
 )
 
 
@@ -65,6 +70,20 @@ def _summarize_trajectory(points):
     denom = sum((t - mean_time) ** 2 for t in times)
     slope = (sum((t - mean_time) * (v - mean_value)
                  for t, v in zip(times, values)) / denom) if denom > 1e-15 else 0.0
+    pan_steps = [b - a for a, b in zip(pan_positions, pan_positions[1:])]
+    total_variation = sum(abs(step) for step in pan_steps)
+    net_displacement = pan_positions[-1] - pan_positions[0]
+    directions = [1 if step > 1e-4 else -1 for step in pan_steps if abs(step) > 1e-4]
+    reversals = sum(a != b for a, b in zip(directions, directions[1:]))
+    centered = [value - _mean(pan_positions) for value in pan_positions]
+    best_corr, best_lag = None, None
+    if sum(value * value for value in centered) > 1e-12:
+        for lag in range(2, min(len(centered) // 2, 256) + 1):
+            left, right = centered[:-lag], centered[lag:]
+            denom_corr = math.sqrt(sum(x*x for x in left) * sum(x*x for x in right))
+            corr = sum(a*b for a, b in zip(left, right)) / denom_corr if denom_corr > 1e-12 else None
+            if corr is not None and (best_corr is None or corr > best_corr):
+                best_corr, best_lag = corr, lag
     return {
         "ild_mean_db": mean_value,
         "ild_std_db": math.sqrt(variance),
@@ -73,6 +92,11 @@ def _summarize_trajectory(points):
         "ild_linear_slope_db_per_s": slope,
         "pan_position_std": math.sqrt(_mean([(x - _mean(pan_positions)) ** 2 for x in pan_positions])),
         "pan_position_p90_p10_range": _percentile(pan_positions, 0.9) - _percentile(pan_positions, 0.1),
+        "pan_total_variation": total_variation,
+        "pan_directional_consistency": abs(net_displacement) / total_variation if total_variation > 1e-12 else 0.0,
+        "pan_direction_reversals": float(reversals),
+        "pan_autocorrelation_peak": best_corr,
+        "pan_autocorrelation_peak_lag_windows": float(best_lag) if best_lag is not None else None,
     }
 
 

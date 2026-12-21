@@ -157,3 +157,16 @@ The workflow evaluates both the confidence-weighted tiered ridge baseline and th
 ### Independent full-range replications
 
 The full-range movement benchmark can be repeated with `--seed-offset`, which offsets all three deterministic split seeds while preserving the same sampling policy and target range. This creates a genuinely separate set of scene configurations rather than rerunning the same manifest. The research workflow runs two additional 300/100/100 replications (offsets 100000 and 200000) and compares the tiered ridge with the train/validation-selected affine calibration on each untouched test set. Aggregate reports only are retained; per-scene manifests, sidecars, feature matrices, and WAVs remain ephemeral in the runner.
+
+
+### Paired envelope counterfactual (measurement stress test)
+
+`envelope_counterfactual.py` renders 24 scenes for each of the harmonic, noise, and percussive source recipes, then applies three gain profiles to each exact same stereo render:
+
+- `flat`: constant gain.
+- `front_decay`: exponential decay across the scene.
+- `late_ramp`: gain rises to unity over the first 35% of the scene.
+
+The gain is shared sample-by-sample across left and right channels. Within each matched scene, source waveform, source recipe, movement construction, pan path, and stereo image are held fixed. Only temporal amplitude support changes. The script reports aggregate valid-window/span statistics and changes in audio-derived pan trajectory features relative to the flat version. It does not fit a model or retain per-scene results. This is a synthetic measurement stress test, not perceptual evidence or calibrated confidence.
+
+The first run (Spatial Envelope Counterfactual workflow run 2, commit `0d9673e12ee8b1ff2b519cd008bd1e73225a148f`) found that front-decay reduced median valid coverage to 0.65 for harmonic and noise scenes, and to 0.30 for percussive scenes (whose flat baseline was already 0.45). Median absolute pan-position standard-deviation changes versus flat were 0.01149, 0.00979, and 0.00218 respectively. Thus temporal support can change the measured movement proxy even when the spatial trajectory is identical. These results motivate condition-aware support diagnostics and abstention research, not new thresholds or estimator inputs.

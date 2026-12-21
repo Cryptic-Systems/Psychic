@@ -109,3 +109,19 @@ The next useful improvement is broader domain randomization during training—in
 The newer validation workflow run 13 completed successfully on commit `5cd5e9e0f3b7948197fea5908befad330ac0a45f`, including the source-seed validation correction and refreshed source-reference schema assertion. Its primary and independent reports exactly reproduced the run 9 metrics above. No production threshold or abstention policy is enabled.
 
 Broad CI run 1981 on the same code/test state passed Linux, Windows, Android NDK, Flutter FFI, and model dataset-contract validation; macOS was skipped by the workflow. The Gold/Silver learning workflow rerun passed the full Spatial synthetic test suite and its baseline/full-range benchmark stages; the remaining movement stress stages were still running when this note was updated.
+
+
+## Next challenger: domain-randomized training and selective-risk audit
+
+The first detector learned across relative source levels but remained unstable under held-out source-family and spatial/frequency conditions. The next challenger changes the data design before changing model complexity:
+
+- Training and validation now include harmonic, noise, and percussive source families, with seven ordered source-pair combinations.
+- Every paired single/mix example matches the primary source seed and construction settings.
+- Training/validation randomize primary/secondary pan, width, movement, secondary frequency offset, and relative level.
+- Two source-pair compositions are withheld entirely from training and validation.
+- A joint acoustic corner is excluded from training/validation while each of its marginal factor values remains represented elsewhere.
+- Relative-level extremes remain a separate held-out condition.
+- Test conditions are evaluated using a threshold selected on validation only, with false-alarm and missed-mixture rates reported by source pair and relative level.
+- A report-only selective-risk curve checks whether examples farther from the validation threshold are actually more reliable. The score margin is not called a probability and does not activate automatic abstention.
+
+The new implementation is `synthetic/mixture_ambiguity_domain_randomization.py`, with a dedicated test and workflow. Its tests and two independent full experiments are pending. This is still synthetic source-count discrimination, not perceptual source separation or real-recording validation.

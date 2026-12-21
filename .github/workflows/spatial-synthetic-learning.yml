@@ -60,6 +60,25 @@ jobs:
       - name: Print full-range movement calibration report only
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-sweep/movement-calibration-metrics.json')), indent=2, sort_keys=True))"
+      - name: Repeat full-range movement benchmark on independent seeds
+        shell: bash
+        run: |
+          set -euo pipefail
+          for offset in 100000 200000; do
+            output="/tmp/psychic-spatial-full-range-rep-${offset}"
+            python specialists/spatial_production/synthetic/parameter_sweep.py \
+              --output-dir "${output}" --train 300 --validation 100 --test 100 \
+              --seed-offset "${offset}" --render
+            python specialists/spatial_production/synthetic/feature_extraction.py \
+              --manifest "${output}/manifest.jsonl" --audio-root "${output}" \
+              --output "${output}/features.jsonl"
+            python specialists/spatial_production/synthetic/tiered_training.py \
+              --features "${output}/features.jsonl" --output "${output}/tiered-metrics.json"
+            python specialists/spatial_production/synthetic/movement_calibration.py \
+              --features "${output}/features.jsonl" --output "${output}/movement-calibration-metrics.json" \
+              --dataset-condition "mixed_condition_full_range_seed_offset_${offset}"
+            python -c "import json, pathlib; p=pathlib.Path('${output}'); ridge=json.load(open(p/'tiered-metrics.json'))['metrics_by_target']['movement_extent_setting']['test']['metrics']; cal=json.load(open(p/'movement-calibration-metrics.json')); print(json.dumps({'seed_offset': ${offset}, 'ridge_test': ridge, 'affine_selected_feature': cal['selected_feature'], 'affine_test': cal['selected_candidate']['test']}, indent=2, sort_keys=True))"
+          done
       - name: Generate movement-region holdout scenes
         run: |
           python specialists/spatial_production/synthetic/parameter_sweep.py \
@@ -168,6 +187,20 @@ jobs:
             /tmp/psychic-spatial-movement-holdout/frozen-transfer-metrics.json
             /tmp/psychic-spatial-movement-holdout/mixed-calibration-metrics.json
             /tmp/psychic-spatial-movement-holdout/condition-aware-metrics.json
-            /tmp/psychic-spatial-movement-ablation-*/*.json
+            /tmp/psychic-spatial-movement-ablation-placement_pan/split_audit.json
+            /tmp/psychic-spatial-movement-ablation-placement_pan/tiered-metrics.json
+            /tmp/psychic-spatial-movement-ablation-placement_pan/calibration-metrics.json
+            /tmp/psychic-spatial-movement-ablation-stereo_width/split_audit.json
+            /tmp/psychic-spatial-movement-ablation-stereo_width/tiered-metrics.json
+            /tmp/psychic-spatial-movement-ablation-stereo_width/calibration-metrics.json
+            /tmp/psychic-spatial-movement-ablation-source_kind/split_audit.json
+            /tmp/psychic-spatial-movement-ablation-source_kind/tiered-metrics.json
+            /tmp/psychic-spatial-movement-ablation-source_kind/calibration-metrics.json
+            /tmp/psychic-spatial-full-range-rep-100000/split_audit.json
+            /tmp/psychic-spatial-full-range-rep-100000/tiered-metrics.json
+            /tmp/psychic-spatial-full-range-rep-100000/movement-calibration-metrics.json
+            /tmp/psychic-spatial-full-range-rep-200000/split_audit.json
+            /tmp/psychic-spatial-full-range-rep-200000/tiered-metrics.json
+            /tmp/psychic-spatial-full-range-rep-200000/movement-calibration-metrics.json
           if-no-files-found: error
           retention-days: 30

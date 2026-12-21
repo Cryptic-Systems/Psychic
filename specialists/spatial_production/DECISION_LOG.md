@@ -64,3 +64,11 @@ Each experiment varied one nuisance dimension while retaining the movement-regio
 
 - Spatial Synthetic Gold/Silver Learning workflow run 63 on commit `d69636410d14d579b69b88fcbf5298ae3feca0ab`: successful, including the full Spatial synthetic test suite and all experiment/report steps.
 - The broad CI run associated with that commit was cancelled; it is **not** recorded as green. A clean, non-cancelled CI run is still required before treating the branch as fully verified.
+
+### Source-content feature schema 0.5.0 (in progress)
+
+- Added six audio-derived descriptors to the feature schema: zero-crossing rate, crest factor, RMS-envelope coefficient of variation, transient ratio, coarse spectral flatness, and coarse spectral centroid.
+- The descriptors are computed from fixed 256-sample frames and a fixed set of 12 Goertzel frequency probes. They inspect rendered audio only; generator metadata and source-kind labels are not estimator inputs.
+- Updated the feature schema identifier to 0.5.0 and added finite/range/schema tests. The Spatial synthetic test-suite step passed in workflow run 67.
+- Interpretation boundary: these are coarse source-character engineering proxies, not source identities, perceptual labels, or a validated source classifier. The spectral summary is deliberately coarse and should not be mistaken for a full-band spectrum or psychoacoustic masking model.
+- Decision: do not train or promote a new movement estimator merely because the feature schema expanded. First complete the 0.5.0 benchmark, inspect feature stability and subgroup behaviour, and compare against the frozen 0.4.0 baseline on identical splits. Keep all new results metadata-only.

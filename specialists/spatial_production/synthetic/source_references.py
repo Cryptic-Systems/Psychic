@@ -19,8 +19,9 @@ except ImportError:
 
 
 def render_source_references(config: SceneConfig, output_dir: str | Path) -> dict:
-    """Write one stereo PCM16 reference per source with a shared linear gain.
+    """Write one stereo PCM16 reference per source with its configured gain.
 
+    Per-source level offsets are applied before a shared final peak scale.
     Each reference preserves the source's configured pan trajectory. References
     are before the mix-bus width and reverb stages, so they sum to the dry
     spatialized mix (within PCM quantization), not to the final effected mix.

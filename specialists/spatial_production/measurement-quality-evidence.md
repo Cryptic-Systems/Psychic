@@ -393,3 +393,26 @@ Decision:
 5. Next prioritize broader condition generalization and validation of the movement target itself. Current labels remain renderer movement settings; there is no human perceptual Gold and no real-recording evidence.
 
 These results are synthetic renderer-setting recovery only.
+
+
+## Latest full-range baseline and stress benchmark
+
+- Workflow rerun: Spatial Synthetic Gold/Silver Learning run 141 (50819807932); all experiment stages completed successfully, including synthetic tests, rendering, audio-only feature extraction, tiered fit, independent full-range replications, movement-region holdout, controlled movement isolation, calibration transfer, nuisance ablations, and condition-aware interaction comparison.
+- Feature schema: 0.6.0. Human Gold remains absent; all evaluation partitions use synthetic construction truth. Silver DSP proxies remain training-only.
+- The artifact contains aggregate metadata and metrics only. Procedural audio and extracted features were temporary runner-local data.
+
+| Dataset | Pan-setting test R² / MAE | Movement-setting test R² / MAE | Width-setting test R² / MAE |
+|---|---:|---:|---:|
+| Standard full-range | 0.82394 / 0.12609 | 0.73396 / 0.02712 | 0.39862 / 0.16901 |
+| Independent seed +100000 | 0.85001 / 0.14289 | 0.73762 / 0.02784 | 0.45266 / 0.16630 |
+| Independent seed +200000 | 0.83494 / 0.13475 | 0.72377 / 0.02607 | 0.47604 / 0.16207 |
+
+The full-range movement result is reasonably repeatable within this renderer: R² 0.724–0.738 and MAE 0.0261–0.0278 across the three test sets. It remains synthetic construction recovery only.
+
+The separate movement-region extrapolation stress test remains a severe failure: R² -23.3633 and MAE 0.06913. The controlled single-source isolation movement test gives R² 0.21318 and MAE 0.01337. The isolation test's restricted conditions are not representative of the mixed-condition benchmark. These results reinforce that the model does not generalize to unseen movement ranges and that condition changes materially affect its estimates.
+
+### Decision
+
+Keep the existing tiered ridge as the reference model; do not promote the one-feature affine comparator or the condition-aware interaction model. Do not describe the full-range score as perceptual spatial accuracy. The movement-region holdout remains a known extrapolation failure. Depth, ambience, and perceptual source separation remain unvalidated; human-reviewed Gold is absent.
+
+Broad CI run 2010 on code commit 407e3424c17cae7249406cebc0392a7cf99a2a17 passed Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation/tests, and model dataset contract validation. macOS was skipped by workflow configuration and is not counted as a pass. This CI run predates the documentation-only evidence commits that follow it.

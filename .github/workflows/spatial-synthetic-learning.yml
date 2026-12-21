@@ -51,6 +51,15 @@ jobs:
       - name: Print aggregate metrics only
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-sweep/tiered-metrics.json')), indent=2, sort_keys=True))"
+      - name: Calibrate movement proxy across the full movement range
+        run: |
+          python specialists/spatial_production/synthetic/movement_calibration.py \
+            --features /tmp/psychic-spatial-sweep/features.jsonl \
+            --output /tmp/psychic-spatial-sweep/movement-calibration-metrics.json \
+            --dataset-condition mixed_condition_full_range_coverage
+      - name: Print full-range movement calibration report only
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-sweep/movement-calibration-metrics.json')), indent=2, sort_keys=True))"
       - name: Generate movement-region holdout scenes
         run: |
           python specialists/spatial_production/synthetic/parameter_sweep.py \
@@ -150,6 +159,7 @@ jobs:
           path: |
             /tmp/psychic-spatial-sweep/split_audit.json
             /tmp/psychic-spatial-sweep/tiered-metrics.json
+            /tmp/psychic-spatial-sweep/movement-calibration-metrics.json
             /tmp/psychic-spatial-movement-holdout/split_audit.json
             /tmp/psychic-spatial-movement-holdout/tiered-metrics.json
             /tmp/psychic-spatial-movement-isolation/split_audit.json

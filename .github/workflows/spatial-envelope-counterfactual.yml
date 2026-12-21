@@ -47,18 +47,23 @@ jobs:
       - name: Run frozen estimator paired audit tests
         run: |
           python -m unittest specialists.spatial_production.synthetic.test_paired_envelope_estimator_audit -v
-      - name: Evaluate frozen flat-trained estimator on paired test variants
+      - name: Repeat frozen estimator paired audit on independent seeds
+        shell: bash
         run: |
-          python specialists/spatial_production/synthetic/paired_envelope_estimator_audit.py \
-            --output-dir /tmp/psychic-spatial-paired-estimator-audit \
-            --scenes-per-kind 30 --seed 61027 \
-            --report /tmp/psychic-spatial-paired-estimator-audit/report.json
+          set -euo pipefail
+          for seed in 61027 161027; do
+            output="/tmp/psychic-spatial-paired-estimator-audit-${seed}"
+            python specialists/spatial_production/synthetic/paired_envelope_estimator_audit.py \
+              --output-dir "${output}" --scenes-per-kind 30 --seed "${seed}" \
+              --report "${output}/report.json"
+          done
       - name: Retain aggregate report only
         uses: actions/upload-artifact@v4
         with:
           name: psychic-spatial-envelope-counterfactual-${{ github.run_number }}
           path: |
             /tmp/psychic-spatial-envelope-counterfactual/report.json
-            /tmp/psychic-spatial-paired-estimator-audit/report.json
+            /tmp/psychic-spatial-paired-estimator-audit-61027/report.json
+            /tmp/psychic-spatial-paired-estimator-audit-161027/report.json
           if-no-files-found: error
           retention-days: 30

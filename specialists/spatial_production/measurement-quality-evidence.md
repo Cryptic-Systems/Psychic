@@ -239,3 +239,35 @@ Decision:
 4. Keep synthetic construction truth, DSP proxies, and future human-reviewed Gold strictly separate.
 
 This remains synthetic renderer-setting evidence only. No human Gold is present; no calibrated confidence or real-recording performance is claimed.
+
+
+### Independent frozen-estimator replication
+
+- Workflow: Spatial Envelope Counterfactual run 4 (`50799888500`).
+- Commit tested: `14264522c4b9bcb2fca193c50738ba2fe7dbab88`.
+- Second seed: 161027, same 30 scenes per source kind and same flat-only train/validation plus paired held-out test protocol.
+- Both seed reports retained as aggregate JSON only; no audio or per-scene predictions retained.
+
+| Metric | Seed 61027 | Seed 161027 |
+|---|---:|---:|
+| Flat MAE | 0.00876 | 0.01198 |
+| Front-decay MAE | 0.02292 | 0.01541 |
+| Front-decay median valid-window coverage | 0.625 | 0.650 |
+| Flat median valid-window coverage | 1.000 | 1.000 |
+| Front-decay paired median absolute-error delta | +0.01367 | +0.00412 |
+| Front-decay paired mean absolute-error delta | +0.01416 | +0.00343 |
+| Front-decay scenes with increased error | 13/18 | 10/18 |
+
+Source-kind MAE (flat -> front-decay):
+- Seed 61027: harmonic 0.00563 -> 0.01290; noise 0.00777 -> 0.01634; percussive 0.01289 -> 0.03952.
+- Seed 161027: harmonic 0.00787 -> 0.00869; noise 0.00865 -> 0.00801; percussive 0.01942 -> 0.02955.
+
+Interpretation: both seeds show lower median coverage and higher pooled MAE under front decay, with positive paired median error deltas. The magnitude is seed-dependent, and the source-kind response is not uniform: percussive error rises in both replications; harmonic rises modestly in both; noise rises in one and slightly falls in the other. The percussive result is the most consistent subgroup signal, but only six paired test scenes per source kind per seed are available. No abstentions occurred in these small test samples, so the current minimum-window rule did not catch the degradation.
+
+Decision update:
+1. The front-decay envelope is now a replicated synthetic estimator stress case, not merely a feature-measurement counterexample.
+2. Do not promote a universal coverage threshold or source-kind-specific threshold from these small samples.
+3. Next build a conservative reliability challenger using a richer set of audio-only support indicators (coverage, span, within-scene level range, invalid-run length) and assess whether it can identify error-prone cases on independent held-out seeds without seeing source labels or generator settings. Compare selective risk/coverage against the unchanged reference estimator; abstain only when held-out evidence supports it.
+4. Add further paired seeds and increase test scenes before considering any confidence calibration. Preserve the no-per-scene artifact policy.
+
+All results remain synthetic renderer-setting evidence. No human Gold, perceptual validity, or real-recording generalization is established.

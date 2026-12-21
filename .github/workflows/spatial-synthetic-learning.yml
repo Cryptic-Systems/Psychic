@@ -108,6 +108,15 @@ jobs:
       - name: Print frozen transfer metrics only
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-holdout/frozen-transfer-metrics.json')), indent=2, sort_keys=True))"
+      - name: Calibrate independently on mixed-condition train and validation
+        run: |
+          python specialists/spatial_production/synthetic/movement_calibration.py \
+            --features /tmp/psychic-spatial-movement-holdout/features.jsonl \
+            --output /tmp/psychic-spatial-movement-holdout/mixed-calibration-metrics.json \
+            --dataset-condition mixed_condition_movement_region_holdout
+      - name: Print mixed-condition calibration report only
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-movement-holdout/mixed-calibration-metrics.json')), indent=2, sort_keys=True))"
       - name: Retain metadata-only metrics and split audits
         uses: actions/upload-artifact@v4
         with:
@@ -121,5 +130,6 @@ jobs:
             /tmp/psychic-spatial-movement-isolation/tiered-metrics.json
             /tmp/psychic-spatial-movement-isolation/calibration-metrics.json
             /tmp/psychic-spatial-movement-holdout/frozen-transfer-metrics.json
+            /tmp/psychic-spatial-movement-holdout/mixed-calibration-metrics.json
           if-no-files-found: error
           retention-days: 30

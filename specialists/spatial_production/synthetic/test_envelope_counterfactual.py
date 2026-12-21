@@ -26,10 +26,13 @@ class EnvelopeCounterfactualTests(unittest.TestCase):
         return list(zip(values[::2], values[1::2]))
 
     def test_profiles_are_explicit_and_bounded(self):
-        self.assertEqual(PROFILES, ("flat", "front_decay", "late_ramp"))
+        self.assertEqual(PROFILES, ("flat", "mild_decay", "moderate_decay", "front_decay", "strong_decay", "late_ramp"))
         for profile in PROFILES:
             gains = [_gain(profile, i / 100) for i in range(101)]
             self.assertTrue(all(0.0 <= gain <= 1.0 for gain in gains))
+        decay_profiles = ("mild_decay", "moderate_decay", "front_decay", "strong_decay")
+        terminal_gains = [_gain(profile, 1.0) for profile in decay_profiles]
+        self.assertEqual(terminal_gains, sorted(terminal_gains, reverse=True))
         with self.assertRaises(ValueError):
             _gain("unknown", 0.5)
 

@@ -46,12 +46,15 @@ class SyntheticGeneratorTests(unittest.TestCase):
             config = SceneConfig(duration_s=0.5, source_count=3,
                 source_pan_offsets=(-0.7, 0.0, 0.7),
                 source_movement_extents=(0.0, 0.4, 0.8),
-                source_kinds=("harmonic", "percussive", "noise"))
+                source_kinds=("harmonic", "percussive", "noise"),
+                source_level_offsets_db=(0.0, -12.0, 6.0))
             manifest = render_scene(config, path)
             self.assertEqual(manifest["construction_truth"]["source_pan_offsets"],
                              [-0.7, 0.0, 0.7])
             self.assertEqual(manifest["construction_truth"]["source_kinds"],
                              ["harmonic", "percussive", "noise"])
+            self.assertEqual(manifest["construction_truth"]["source_level_offsets_db"],
+                             [0.0, -12.0, 6.0])
             self.assertGreater(path.stat().st_size, 44)
 
     def test_explicit_frequency_offsets_allow_identical_sources(self):
@@ -69,6 +72,12 @@ class SyntheticGeneratorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render_scene(SceneConfig(source_count=2, source_pan_offsets=(0.1,)),
                              Path(tmp) / "bad_pan.wav")
+            with self.assertRaises(ValueError):
+                render_scene(SceneConfig(source_count=2,
+                    source_level_offsets_db=(0.0,)), Path(tmp) / "bad_level_count.wav")
+            with self.assertRaises(ValueError):
+                render_scene(SceneConfig(source_count=2,
+                    source_level_offsets_db=(0.0, 25.0)), Path(tmp) / "bad_level_range.wav")
             with self.assertRaises(ValueError):
                 render_scene(SceneConfig(source_count=2,
                     source_frequency_offsets_hz=(0.0,)), Path(tmp) / "bad_freq.wav")

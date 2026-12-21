@@ -127,3 +127,14 @@ After the controlled isolation calibration is selected, `movement_transfer_evalu
 ### Mixed-condition movement calibration
 
 The workflow now runs a second, independent calibration on the mixed-condition movement-region dataset. It fits candidate one-feature affine proxies on that dataset's training partition, selects only by its validation partition, and evaluates once on its untouched higher-movement test partition. This is distinct from the frozen-transfer check: frozen transfer measures portability of the isolation calibration, while mixed-condition recalibration measures whether the current feature candidates can learn a condition-aware mapping from mixed-condition training evidence. Both are synthetic renderer-setting experiments; neither establishes human perceptual accuracy. The report records its dataset condition explicitly.
+
+
+### One-factor movement nuisance ablations
+
+The movement-region holdout now has three additional controlled datasets. Each fixes the source waveform seed, duration, source count, source level, movement-cycle rate, reverb, and all but one scene property; the named property alone varies:
+
+- `placement_pan`: starting pan varies while stereo width remains zero.
+- `stereo_width`: stereo-width transform varies while starting pan remains centered.
+- `source_kind`: harmonic, percussive, and noise source recipes vary with all other settings fixed.
+
+Each dataset retains the same movement-region split (train 0.0–0.12, validation 0.12–0.17, test 0.17–0.22), fits only on training construction truth, selects the univariate calibration on validation, and evaluates once on untouched test. A matched tiered-ridge report is retained as a comparator. These are diagnostic renderer-setting experiments, not perceptual labels or evidence of real-recording generalization. Audio remains ephemeral in the CI runner; only split audits and metadata metrics are uploaded.

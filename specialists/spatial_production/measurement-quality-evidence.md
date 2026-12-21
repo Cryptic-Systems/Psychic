@@ -38,3 +38,47 @@ Split-level summaries are broadly similar, so the effect is not isolated to one 
 - Broad CI run 1892 on commit `5fd9c5259faba8c333db2a924b89fa253ee83d4a`: Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation/tests, and model dataset contract validation all passed. macOS was skipped by workflow configuration and is not counted as a pass.
 - The subsequent multi-source ambiguity probe workflow run 1 also succeeded, including its tests and metadata-only report.
 - Spatial Synthetic Gold/Silver Learning run 80 and the newer run 83 were still running when this note was updated. Broad CI run 1897 was also running on the newer multi-source test commit. Do not treat those later commits as fully verified until their runs complete.
+
+## Held-out quality–error association follow-up
+
+- Workflow: Spatial Quality–Error Audit run 1 (50790427746).
+- Commit tested: cbd43f01aebdf08872be9d02b179a1bca1afd9c5.
+- Model: existing confidence-weighted ridge movement estimator, fitted on training rows only.
+- Audit: 100 untouched synthetic test scenes; quality metrics were measured after prediction and excluded from model inputs.
+- Artifact: aggregate JSON only; no per-scene records, WAVs, feature matrices, or manifests retained.
+
+### Results
+
+Held-out movement-setting metrics: MAE 0.02715, RMSE 0.03454, R² 0.73311.
+
+| Coverage quartile | Scenes | Mean absolute error | Median absolute error |
+|---|---:|---:|---:|
+| Q1, lowest coverage | 25 | 0.03877 | 0.03348 |
+| Q2 | 25 | 0.02674 | 0.02389 |
+| Q3 | 25 | 0.01995 | 0.02090 |
+| Q4, full coverage | 25 | 0.02315 | 0.02187 |
+
+Absolute error associations:
+- Valid-window fraction: Pearson -0.4260; Spearman -0.2867.
+- Valid trajectory-span fraction: Pearson -0.4299; Spearman -0.2873.
+- Valid-window RMS p95/p05 range: Pearson +0.4167; Spearman +0.3691.
+
+By source recipe, percussive scenes (37) had median coverage 0.4286 and mean absolute error 0.03915. Harmonic (32) and noise (31) scenes had median coverage 1.0 and mean absolute errors 0.02086 and 0.01933 respectively.
+
+### Interpretation and decision
+
+The held-out results support a useful but limited engineering conclusion: poor temporal support and strongly varying within-scene signal level are associated with higher synthetic movement-setting error. The percussive subgroup is a particularly clear warning case. The quartile relationship is not perfectly monotonic (the full-coverage quartile is slightly worse than Q3), and this is one generated test set.
+
+Therefore:
+1. Keep coverage/span/level-variation metrics as post-fit diagnostics; do not add them to model inputs.
+2. Do not convert these correlations into confidence scores or hard rejection thresholds yet.
+3. Do not change the current three-valid-window mechanical minimum on the strength of this audit alone.
+4. Next, test whether the association replicates across independent seed offsets and controlled envelope/content counterfactuals. Predeclare the analysis and keep the test partitions untouched.
+5. Continue treating percussive and multi-source movement estimates as ambiguity-prone; abstention remains preferable to overconfident interpretation.
+
+This is synthetic construction-setting recovery evidence only. It does not establish perceptual validity, calibrated confidence, or performance on real recordings.
+
+## Latest verification
+
+- Spatial Quality–Error Audit run 1 (50790427746): successful.
+- Broad CI run 50790427376 on the same commit: Linux build/tests, Windows build/tests, Android NDK build, Flutter FFI validation, and model dataset contract validation all passed. macOS was skipped by workflow configuration and is not counted as a pass.

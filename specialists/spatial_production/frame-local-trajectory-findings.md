@@ -76,3 +76,77 @@ The following runs completed successfully on the exact verified commit:
 - Spatial Multi-source Ambiguity Probe: run `50991838380`; passed, including both 12-seed frame-local audit runs and metadata-only artifact upload.
 
 This verifies code, tests, and reproducibility of the synthetic experiment only.
+
+
+## Adversarial seven-family stress audit — measured outcome
+
+A follow-up stress audit was added in commit
+`dc8c22f1f14a06cd2e312f41b52a5083424425fe`. It ran seven conditions with
+eight scenes per condition in each of two independent seed sets (56 scenes per
+set; 112 total). Reports retain condition-level quantiles only; temporary WAVs
+and per-scene measurements were not retained.
+
+| Condition | Median sign agreement, seed set A | Median sign agreement, seed set B |
+|---|---:|---:|
+| Single moving reference | 1.000 | 1.000 |
+| Moving source with frequency-dependent panning | 0.667 | 0.667 |
+| Stationary sources, independent envelopes | 0.333 | 0.333 |
+| Stationary sources, reverb and width nuisance | 0.333 | 0.333 |
+| Stationary sources, near-same pan | 0.333 | 0.333 |
+| Moving plus stationary source | 0.333 | 0.333 |
+| Stationary sources, dominance crossover | 0.333 | 0.333 |
+
+The stationary and mixed-source families did not reproduce the moving-reference
+median in either seed set. The moving frequency-dependent-pan family had a
+lower median (0.667) than the simple moving reference (1.000), showing that
+the statistic is sensitive to frequency-dependent spatial transfer. This is a
+meaningful limitation, not a reason to tune a threshold around this particular
+renderer.
+
+All seven families had 100% valid-frame coverage and 279 usable transitions
+per scene. This is numerical support coverage only. The independent seed sets
+replicated the condition-level medians; they do not establish population-level
+error rates or generalization beyond the tested parameter ranges.
+
+The audit varies envelope depth/rate/phase, relative level, pan separation,
+frequency-dependent pan, stereo width, and synthetic feedback-delay
+reverberation. Source waveform correlation was **not explicitly controlled**:
+the generator uses deterministic independent source-index waveforms. Thus
+correlation remains an untested nuisance dimension. Frequency-dependent
+panning is a renderer stressor, not an HRTF or physical binaural model.
+
+### Decision after stress test
+
+The narrow synthetic separation survived this expanded set of stationary and
+mixed-source nuisance cases, so retain the statistic as a research candidate.
+Do not promote it to a general movement cue, add it to production features, fit
+a classifier, select a threshold, or change the current estimator. The
+frequency-dependent-pan result and uncontrolled source-correlation dimension
+are concrete reasons for another measurement-focused experiment.
+
+### Next experiment
+
+Build matched source-waveform counterfactuals that explicitly control
+inter-source correlation (identical, partially correlated, and independent
+waveform pairs) while holding source recipes, levels, and pan trajectories
+constant. Include moving-only, stationary-separated, and moving-plus-static
+conditions. Then vary reverberation and frequency-dependent pan independently
+rather than bundling nuisance settings. Report paired differences and
+condition distributions over independent seeds. Preserve an explicit
+no-evidence result for same-pan/near-same-pan cases. No model fitting or
+threshold selection until the correlation and transfer-function sensitivity
+are understood.
+
+### CI verification for the stress audit
+
+- Main CI run `50995846917`: passed on exact commit
+  `dc8c22f1f14a06cd2e312f41b52a5083424425fe`.
+- Spatial Multi-source Ambiguity Probe run `50995846895`: passed on the
+  same exact commit, including all tests, both independent seven-family stress
+  runs, and metadata-only artifact retention.
+- Spatial Synthetic Gold/Silver Learning run `50995769854`: passed on
+  commit `e7831da203afe34d67ac6d85667a162940f17ab5`; this is a separate
+  workflow revision and is not represented as running on `dc8c22f`.
+
+These runs verify software execution and synthetic experiment reproducibility,
+not human perceptual truth or real-recording performance.

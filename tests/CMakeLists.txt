@@ -612,6 +612,11 @@ else()
 endif()
 add_test(NAME psychoacoustic_tonality_features_tests
     COMMAND psychoacoustic_tonality_features_tests)
+if(MSVC)
+    target_compile_options(psychoacoustic_tonality_features_tests PRIVATE /UNDEBUG)
+else()
+    target_compile_options(psychoacoustic_tonality_features_tests PRIVATE -UNDEBUG)
+endif()
 
 
 # Research-only harmonic-comb evidence estimator. Not linked into dsp_engine.

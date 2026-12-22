@@ -102,15 +102,16 @@ def compare_scene_evidence(reference: dict, variant: dict, changed_parameter: st
 
 
 def summarize_counterfactual_matrix(results: list[dict]) -> dict:
-    """Summarize response/support counts without mixing feature units.
+    """Summarize repeated matched pairs without pooling unlike feature units.
 
-    Fractions use explicit denominators. This is a descriptive coverage report,
-    not a sensitivity score, perceptual metric, or cross-specialist correlation.
+    For each factor/specialist/feature, report median delta, median absolute
+    deviation, and sign consistency over valid matched observations. These are
+    descriptive repeatability diagnostics, not inferential statistics.
     """
     if not isinstance(results, list) or not results:
         raise ValueError("results must be a non-empty list of counterfactual comparisons")
 
-    factors = {}
+    grouped = {}
     for result in results:
         if not isinstance(result, dict) or result.get("fusion_performed") is not False:
             raise ValueError("every matrix result must be a no-fusion comparison")
@@ -118,50 +119,99 @@ def summarize_counterfactual_matrix(results: list[dict]) -> dict:
         specialists = result.get("specialists")
         if not isinstance(factor, str) or not factor or not isinstance(specialists, dict):
             raise ValueError("matrix result is missing factor or specialist summaries")
-        if factor in factors:
-            raise ValueError(f"duplicate counterfactual factor: {factor}")
+        factor_group = grouped.setdefault(factor, [])
+        factor_group.append(result)
+
+    factors = {}
+    for factor, replicates in grouped.items():
+        expected_specialists = set(replicates[0]["specialists"])
+        if not expected_specialists:
+            raise ValueError(f"{factor} has no participating specialists")
         factor_summary = {}
-        for specialist, summary in specialists.items():
-            features = summary.get("features")
-            if not isinstance(features, list) or not features:
-                raise ValueError(f"{factor}/{specialist} has no feature comparisons")
-            feature_count = len(features)
-            valid_count = 0
-            changed_count = 0
-            transition_count = 0
-            for feature in features:
-                if feature.get("delta") is not None:
-                    if not _finite(feature["delta"]):
-                        raise ValueError("feature deltas must be finite when present")
-                    valid_count += 1
-                    if feature["delta"] != 0:
-                        changed_count += 1
-                if feature.get("reference_status") != feature.get("variant_status"):
-                    transition_count += 1
-            if summary.get("feature_count") != feature_count:
-                raise ValueError("feature_count does not match feature comparison list")
+        for result in replicates:
+            if set(result["specialists"]) != expected_specialists:
+                raise ValueError(f"specialist participation changed across {factor} replicates")
+        for specialist in sorted(expected_specialists):
+            per_replicate = []
+            expected_names = None
+            for result in replicates:
+                summary = result["specialists"][specialist]
+                features = summary.get("features")
+                if not isinstance(features, list) or not features:
+                    raise ValueError(f"{factor}/{specialist} has no feature comparisons")
+                if summary.get("feature_count") != len(features):
+                    raise ValueError("feature_count does not match feature comparison list")
+                feature_map = {item.get("name"): item for item in features}
+                if None in feature_map or len(feature_map) != len(features):
+                    raise ValueError("feature names must be present and unique")
+                names = set(feature_map)
+                if expected_names is None:
+                    expected_names = names
+                elif names != expected_names:
+                    raise ValueError(f"feature set changed across {factor}/{specialist} replicates")
+                per_replicate.append(feature_map)
+
+            feature_summaries = []
+            for name in sorted(expected_names):
+                deltas = []
+                transitions = 0
+                for feature_map in per_replicate:
+                    feature = feature_map[name]
+                    delta = feature.get("delta")
+                    if delta is not None:
+                        if not _finite(delta):
+                            raise ValueError("feature deltas must be finite when present")
+                        deltas.append(float(delta))
+                    if feature.get("reference_status") != feature.get("variant_status"):
+                        transitions += 1
+                median_delta = None
+                mad = None
+                sign_consistency = None
+                if deltas:
+                    median_delta = statistics.median(deltas)
+                    mad = statistics.median(abs(value - median_delta) for value in deltas)
+                    if any(value != 0 for value in deltas):
+                        sign_consistency = max(
+                            sum(value > 0 for value in deltas),
+                            sum(value < 0 for value in deltas),
+                        ) / len([value for value in deltas if value != 0])
+                feature_summaries.append({
+                    "name": name,
+                    "valid_in_both_replicates": len(deltas),
+                    "changed_valid_replicates": sum(value != 0 for value in deltas),
+                    "status_transitions": transitions,
+                    "median_delta": median_delta,
+                    "median_absolute_deviation": mad,
+                    "nonzero_direction_consistency": sign_consistency,
+                })
+
+            total_features = len(expected_names) * len(replicates)
+            valid_total = sum(item["valid_in_both_replicates"] for item in feature_summaries)
+            changed_total = sum(item["changed_valid_replicates"] for item in feature_summaries)
+            transition_total = sum(item["status_transitions"] for item in feature_summaries)
             factor_summary[specialist] = {
-                "feature_count": feature_count,
-                "valid_in_both": valid_count,
-                "changed_valid_values": changed_count,
-                "status_transitions": transition_count,
-                "valid_fraction": valid_count / feature_count,
-                "changed_fraction_of_valid": (
-                    changed_count / valid_count if valid_count else None
-                ),
-                "status_transition_fraction": transition_count / feature_count,
+                "replicate_count": len(replicates),
+                "feature_count_per_replicate": len(expected_names),
+                "valid_in_both": valid_total,
+                "changed_valid_values": changed_total,
+                "status_transitions": transition_total,
+                "valid_fraction": valid_total / total_features,
+                "changed_fraction_of_valid": changed_total / valid_total if valid_total else None,
+                "status_transition_fraction": transition_total / total_features,
+                "features": feature_summaries,
             }
         factors[factor] = factor_summary
 
     return {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "factor_count": len(factors),
         "factors": factors,
         "fusion_performed": False,
         "interpretation": (
-            "Descriptive per-factor/per-specialist evidence coverage, value-change "
-            "and status-transition rates. Feature units are not pooled; no "
-            "cross-specialist correlation, perceptual sensitivity or correctness is inferred."
+            "Repeated-seed descriptive feature-level median deltas, median absolute "
+            "deviation, nonzero direction consistency, coverage and status transitions. "
+            "Units are never pooled; no statistical significance, perceptual sensitivity, "
+            "causal truth or cross-specialist agreement is inferred."
         ),
     }
 

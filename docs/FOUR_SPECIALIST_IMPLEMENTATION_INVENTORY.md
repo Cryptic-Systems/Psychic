@@ -83,3 +83,29 @@ The project has a common interchange contract and a first evidence-bundling oper
 6. rollback and drift-monitoring integration for any learned cooperative layer.
 
 Next, establish shared-scene analysis identity/time alignment, then define a small number of typed evidence relations grounded in measured semantics. Only after those are independently tested should a coordinator produce hypotheses or a cooperative model be trained. Independent specialist baselines remain the control group.
+
+
+## Shared-waveform smoke integration — 2026-12-22
+
+The branch now includes `specialists/shared/shared_scene_runner.py`, a first executable integration path for two specialists. It:
+
+1. Renders one deterministic procedural stereo PCM16 WAV using the existing Spatial synthetic generator.
+2. Computes SHA-256 over the exact WAV bytes and derives a common scene/analysis identity.
+3. Decodes a mono downmix from those same PCM bytes for the Rhythm extractor; the Spatial extractor reads the same WAV file.
+4. Serializes Rhythm measurements and Spatial DSP proxies into the shared evidence contract.
+5. Assembles both records against one scene manifest and reports absent specialists explicitly.
+6. Deletes the temporary audio and sidecar when the run exits; no WAV or raw audio is retained in the repository.
+
+The smoke test checks deterministic byte identity for a fixed seed, common-scene exchange, explicit missing-specialist reporting, and ephemeral artifact handling.
+
+**This is a two-specialist integration test, not a four-specialist runtime.** Bass currently consumes the existing C++ `TrackAnalysisSummary` interface; this runner does not manufacture that summary or bypass its actual analyzer. Tonal's current extractor remains test-side and has no approved runtime waveform adapter. They are honestly reported as missing rather than represented by placeholders. The synthetic renderer's construction settings are not passed into either extractor or evidence record.
+
+The smoke runner does not perform feature fusion, shared learning, perceptual validation, or real-time processing. Its purpose is to prove that two independent analysis paths can consume one exact identified artifact and exchange provenance-preserving evidence.
+
+### Stage 2 next gates
+
+1. Verify the runner and integration tests in the exact cross-platform CI run.
+2. Expose Bass through its genuine track-analysis pipeline so the same waveform can be scanned by the existing Bass analyzer; do not create a parallel Bass implementation.
+3. Define a safe, testable runtime boundary for the existing Tonal diagnostic extractor, including the unresolved PSD/window metadata contract.
+4. Add counterfactual shared-scene families and ensure independent specialist outputs remain independently scored.
+5. Only then introduce typed evidence relationships and evaluate whether cooperation improves held-out selective performance over independent baselines.

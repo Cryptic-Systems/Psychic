@@ -4,6 +4,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <limits>
 #include <vector>
@@ -25,6 +26,67 @@ std::size_t first_supported_band(const BarkBandMap& map) {
         if (map.bands[i].supported_below_nyquist) return i;
     return kBarkBandCount;
 }
+
+void radix2_fft(std::vector<std::complex<double>>& values) {
+    const std::size_t n = values.size();
+    for (std::size_t i = 1u, j = 0u; i < n; ++i) {
+        std::size_t bit = n >> 1u;
+        for (; (j & bit) != 0u; bit >>= 1u) j ^= bit;
+        j ^= bit;
+        if (i < j) std::swap(values[i], values[j]);
+    }
+    for (std::size_t length = 2u; length <= n; length <<= 1u) {
+        const double angle = -2.0 * 3.14159265358979323846 /
+                             static_cast<double>(length);
+        const std::complex<double> root(std::cos(angle), std::sin(angle));
+        for (std::size_t start = 0u; start < n; start += length) {
+            std::complex<double> factor(1.0, 0.0);
+            for (std::size_t offset = 0u; offset < length / 2u; ++offset) {
+                const auto even = values[start + offset];
+                const auto odd = values[start + offset + length / 2u] * factor;
+                values[start + offset] = even + odd;
+                values[start + offset + length / 2u] = even - odd;
+                factor *= root;
+            }
+        }
+    }
+}
+
+double time_domain_tone_prominence(std::size_t fft_size, double frequency_hz,
+                                   bool use_hann) {
+    std::vector<std::complex<double>> samples(fft_size);
+    for (std::size_t i = 0u; i < fft_size; ++i) {
+        const double phase = 2.0 * 3.14159265358979323846 * frequency_hz *
+                             static_cast<double>(i) / kRate;
+        const double window = use_hann
+            ? 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 *
+                                   static_cast<double>(i) /
+                                   static_cast<double>(fft_size))
+            : 1.0;
+        samples[i] = std::complex<double>(window * std::sin(phase), 0.0);
+    }
+    radix2_fft(samples);
+    std::vector<double> psd(fft_size / 2u + 1u, 0.0);
+    for (std::size_t bin = 0u; bin < psd.size(); ++bin)
+        psd[bin] = std::norm(samples[bin]);
+    BarkBandMap local_map{};
+    assert(make_bark_band_map(kRate, local_map));
+    TonalityPsdView local_view{psd.data(), psd.size(), fft_size, kRate};
+    TonalityFeatureFrame local_result{};
+    TonalityFeatureConfig local_config{};
+    assert(extract_bark_tonality_features(
+        local_view, local_map, local_config, local_result));
+    for (std::size_t i = 0u; i < kBarkBandCount; ++i) {
+        if (frequency_hz >= local_map.bands[i].lower_hz &&
+            frequency_hz < local_map.bands[i].usable_upper_hz) {
+            assert(local_result.bands[i].status == TonalityFeatureStatus::valid);
+            return local_result.bands[i].peak_prominence_db;
+        }
+    }
+    assert(false && "tone must be inside a supported Bark band");
+    return 0.0;
+}
+
 }
 
 int main() {
@@ -182,6 +244,42 @@ int main() {
         std::minmax_element(resolution_prominence.begin(),
                            resolution_prominence.end());
     assert(*maximum_prominence - *minimum_prominence > 0.5);
+
+
+    // Time-domain counterfactual: the same physical sinusoid is rendered
+    // through rectangular/Hann windows, at bin-centred and off-bin frequencies.
+    // This characterizes window leakage and FFT-grid interaction; it is not a
+    // claim that either window's output is perceptually correct.
+    const std::array<std::size_t, 3> time_fft_sizes{{4096u, 8192u, 16384u}};
+    std::array<double, 3> rectangular_off_bin{};
+    std::array<double, 3> hann_off_bin{};
+    for (std::size_t i = 0u; i < time_fft_sizes.size(); ++i) {
+        const std::size_t n = time_fft_sizes[i];
+        const double bin_width = kRate / static_cast<double>(n);
+        const double bin_centered = 1000.0;
+        const double off_bin = 1000.37;
+        rectangular_off_bin[i] =
+            time_domain_tone_prominence(n, off_bin, false);
+        hann_off_bin[i] =
+            time_domain_tone_prominence(n, off_bin, true);
+        const double rectangular_centered =
+            time_domain_tone_prominence(n, bin_centered, false);
+        const double hann_centered =
+            time_domain_tone_prominence(n, bin_centered, true);
+        assert(std::isfinite(rectangular_centered));
+        assert(std::isfinite(hann_centered));
+        assert(std::isfinite(rectangular_off_bin[i]));
+        assert(std::isfinite(hann_off_bin[i]));
+        (void)bin_width;
+    }
+    const auto [rect_min, rect_max] =
+        std::minmax_element(rectangular_off_bin.begin(),
+                           rectangular_off_bin.end());
+    const auto [hann_min, hann_max] =
+        std::minmax_element(hann_off_bin.begin(), hann_off_bin.end());
+    assert(*rect_max - *rect_min > 4.0);
+    assert(*hann_max - *hann_min > 1.0);
+    assert(std::abs(rectangular_off_bin[0] - hann_off_bin[0]) > 1.0);
 
     return 0;
 }

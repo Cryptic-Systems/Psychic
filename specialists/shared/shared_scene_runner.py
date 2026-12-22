@@ -156,7 +156,7 @@ def run_shared_scene(seed: int = 731, split: str = "diagnostic",
             tonal_frame = {
                 key: tonal_report[key] for key in (
                     "frame_index", "start_seconds", "end_seconds",
-                    "sample_rate_hz", "fft_size", "window_id",
+                    "sample_rate_hz", "fft_size", "hop_size", "window_id",
                     "psd_normalization", "psd_reference",
                 )
             }

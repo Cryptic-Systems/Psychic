@@ -202,7 +202,7 @@ def to_shared_evidence_record(
             raise ValueError("valid Rhythm result is missing features")
         units = {
             "rhythm_percussion.onset_density_hz": "events_per_second",
-            "rhythm_percussion.onset_strength_peak": "rms_per_frame",
+            "rhythm_percussion.onset_strength_peak": "rms_amplitude_change",
             "rhythm_percussion.envelope_rms_cv": "ratio",
             "rhythm_percussion.pulse_periodicity": "normalized_autocorrelation",
             "rhythm_percussion.pulse_rate_hz": "cycles_per_second",

@@ -52,10 +52,15 @@ The initial CMake include-path failure was corrected by adding `${CMAKE_SOURCE_D
 
 The shared-scene runner can accept an explicit `SceneConfig` and returns validated specialist evidence records for downstream diagnostics. The CTest injects both native bridge executables into the counterfactual runner and evaluates five one-factor pairs. The repository-wide dataset-contract job discovers Python tests without compiling native bridges, so the native matrix test is explicitly skipped there unless both bridge paths are supplied; the dedicated CTest remains strict because it supplies and checks both executable paths. This keeps broad Python discovery independent of native build artifacts. Five one-factor pairs are: stereo width, movement extent, source spacing, synthetic reverb decay and source-level balance. Every pair is run through Bass, Rhythm, Tonal and Spatial on the same exact WAV within each scene; the reference and variant have distinct hashes, while all non-target configuration fields remain fixed. The test checks participation, schema/status availability and no-fusion semantics, but deliberately does not assert that a particular feature must change or that a feature delta is perceptually correct. This is a controlled sensitivity harness, not yet a broad benchmark or proof of specialist utility.
 
+## Counterfactual response coverage summary
+
+`specialists/shared/counterfactual.py` now includes `summarize_counterfactual_matrix`, which aggregates each factor/specialist pair into explicit feature counts, valid-in-both coverage, changed-valid-value fraction and status-transition fraction. It rejects empty reports, duplicate factors, inconsistent feature counts and non-finite deltas. It deliberately does not pool feature units, produce a single sensitivity score, or calculate cross-specialist correlations. The dedicated native CTest checks that all five factor comparisons yield complete four-specialist coverage and that the summary retains no-fusion semantics. These are descriptive diagnostics over one fixed seed, not statistical estimates or evidence of perceptual sensitivity; multi-seed replication and human-reviewed evaluation remain necessary.
+
 ## Next implementation gates
 
-1. Expand and validate the initial matched-scene harness across movement, width, source spacing, level balance and synthetic reverb, including all four specialists.
-2. Quantify each specialist's response, support and abstention across those matched pairs; characterize cross-specialist correlations and failure cases without fusing evidence.
+1. Run the five-factor matrix over multiple deterministic seeds and summarize per-feature response distributions without pooling incompatible units.
+2. Characterize support/abstention and failure cases; only consider cross-specialist correlation after repeated scenes provide enough paired observations and feature semantics are compatible.
+3. Identify or define the canonical PSD producer and its window/normalization/hop metadata contract before any Tonal production runtime integration.
 3. Identify or define the canonical PSD producer and its window/normalization/hop metadata contract before any Tonal production runtime integration.
 4. Define typed cross-specialist evidence relations only after the measurements and semantics they connect have passed independent tests.
 5. Evaluate any cooperative challenger against independent specialist baselines on held-out scenes, with selective risk, abstention and rollback gates.

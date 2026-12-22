@@ -46,9 +46,15 @@ The initial CMake include-path failure was corrected by adding `${CMAKE_SOURCE_D
 
 **Exact verification:** fix commit [`4949d7ac`](https://github.com/Cryptic-Systems/Psychic/commit/4949d7ac305bbc54cb52b52589b235e8c7b6c5f9), CI run [`51065466298`](https://github.com/Cryptic-Systems/Psychic/actions/runs/51065466298). Linux and Windows each passed all 70 CTest tests, including `shared_scene_bass_bridge_integration` and `shared_scene_four_specialist_integration`; Android NDK, Flutter FFI and dataset-contract validation passed; macOS was skipped. The four-specialist test confirms common-WAV evidence exchange with no fusion, no construction-truth feature leakage and no retained audio.
 
+## Matched-scene counterfactual harness — initial implementation
+
+`specialists/shared/counterfactual.py` adds a one-factor-at-a-time comparison over two independently rendered shared scenes. It requires identical seed and exactly one changed `SceneConfig` field, confirms equal sample rate/channel count/duration/split and distinct audio hashes, requires identical specialist participation and feature-name sets, and validates both evidence packets against the shared contract. For each specialist-owned feature it reports the before/after status, numeric delta only when both sides are valid, and provenance on both sides. It reports status transitions and valid-value changes without combining features or making perceptual correctness claims.
+
+The shared-scene runner can now accept an explicit `SceneConfig` and returns the validated specialist evidence records for downstream diagnostics. The initial CTest uses a matched stereo-width pair with the Python Rhythm and Spatial paths; native Bass/Tonal bridges remain covered by the separate four-specialist integration test. This first harness is infrastructure, not yet a broad counterfactual benchmark or proof of specialist utility. Follow-up work must expand controlled factors and run the native bridges in paired cases, then inspect subgroup sensitivity and confounds.
+
 ## Next implementation gates
 
-1. Build a matched-scene counterfactual harness that changes one controlled acoustic factor at a time while preserving scene identity, waveform hashes, provenance and specialist independence.
+1. Expand and validate the initial matched-scene harness across movement, width, source spacing, level balance and synthetic reverb, including all four specialists.
 2. Quantify each specialist's response, support and abstention across those matched pairs; characterize cross-specialist correlations and failure cases without fusing evidence.
 3. Identify or define the canonical PSD producer and its window/normalization/hop metadata contract before any Tonal production runtime integration.
 4. Define typed cross-specialist evidence relations only after the measurements and semantics they connect have passed independent tests.

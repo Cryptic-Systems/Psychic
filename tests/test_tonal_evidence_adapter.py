@@ -55,6 +55,8 @@ class TonalEvidenceAdapterTests(unittest.TestCase):
         result["bands"][0]["status"] = "insufficient_bins"
         result["bands"][1]["status"] = "silence_or_below_floor"
         result["bands"][2]["status"] = "not_observable"
+        result["bands"][2]["valid_bin_count"] = 0
+        result["bands"][2]["expected_bin_count"] = 0
         record = to_shared_evidence_record(result, "analysis-tonal", _frame())
         validate_evidence_record(record)
         first_band = record["evidence"][:4]
@@ -62,6 +64,8 @@ class TonalEvidenceAdapterTests(unittest.TestCase):
         self.assertTrue(all(item["status"] == "insufficient_support" for item in first_band))
         self.assertTrue(all(item["status"] == "abstained" for item in record["evidence"][4:8]))
         self.assertTrue(all(item["status"] == "not_observable" for item in record["evidence"][8:12]))
+        self.assertTrue(all(item["support"] == {"observations": 0, "coverage": 0.0}
+                            for item in record["evidence"][8:12]))
 
     def test_missing_window_or_normalization_metadata_is_rejected(self):
         frame = _frame()

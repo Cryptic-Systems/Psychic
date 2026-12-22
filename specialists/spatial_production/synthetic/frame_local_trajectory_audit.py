@@ -70,7 +70,7 @@ def run_audit(output_dir: str | Path, seeds: int = 12, seed_offset: int = 0) -> 
         "two_stationary_separated_opposed_envelopes": lambda seed: SceneConfig(
             seed=seed, source_seed=seed + 9101, source_count=2,
             source_kinds=("noise", "noise"),
-            source_frequency_offsets_hz=(-900.0, 900.0),
+            source_frequency_offsets_hz=(-80.0, 80.0),
             source_pan_offsets=(-0.5, 0.5),
             source_movement_extents=(0.0, 0.0),
             source_envelope_modulation_depths=(0.85, 0.85),
@@ -88,7 +88,7 @@ def run_audit(output_dir: str | Path, seeds: int = 12, seed_offset: int = 0) -> 
         "two_stationary_overlapping_opposed_envelopes": lambda seed: SceneConfig(
             seed=seed, source_seed=seed + 9101, source_count=2,
             source_kinds=("noise", "noise"),
-            source_frequency_offsets_hz=(-120.0, 120.0),
+            source_frequency_offsets_hz=(-20.0, 20.0),
             source_pan_offsets=(-0.5, 0.5),
             source_movement_extents=(0.0, 0.0),
             source_envelope_modulation_depths=(0.85, 0.85),

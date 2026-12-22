@@ -67,16 +67,15 @@ def run_audit(output_dir: str | Path, seeds: int = 12, seed_offset: int = 0) -> 
         "single_moving_broadband": lambda seed: SceneConfig(
             seed=seed, source_seed=seed + 9101, source_count=1,
             source_kinds=("noise",), movement_extent=0.55),
-        "two_stationary_separated_opposed_envelopes": lambda seed: SceneConfig(
+        "two_stationary_broadband_opposed_envelopes": lambda seed: SceneConfig(
             seed=seed, source_seed=seed + 9101, source_count=2,
             source_kinds=("noise", "noise"),
-            source_frequency_offsets_hz=(-80.0, 80.0),
             source_pan_offsets=(-0.5, 0.5),
             source_movement_extents=(0.0, 0.0),
             source_envelope_modulation_depths=(0.85, 0.85),
             source_envelope_modulation_rates_hz=(1.1, 1.1),
             source_envelope_modulation_phases_rad=(0.0, math.pi)),
-        "two_stationary_separated_inphase_envelopes": lambda seed: SceneConfig(
+        "two_stationary_broadband_inphase_envelopes": lambda seed: SceneConfig(
             seed=seed, source_seed=seed + 9101, source_count=2,
             source_kinds=("noise", "noise"),
             source_frequency_offsets_hz=(-80.0, 80.0),
@@ -85,19 +84,29 @@ def run_audit(output_dir: str | Path, seeds: int = 12, seed_offset: int = 0) -> 
             source_envelope_modulation_depths=(0.85, 0.85),
             source_envelope_modulation_rates_hz=(1.1, 1.1),
             source_envelope_modulation_phases_rad=(0.0, 0.0)),
-        "two_stationary_overlapping_opposed_envelopes": lambda seed: SceneConfig(
+        "two_stationary_broadband_independent_envelopes": lambda seed: SceneConfig(
             seed=seed, source_seed=seed + 9101, source_count=2,
             source_kinds=("noise", "noise"),
-            source_frequency_offsets_hz=(-20.0, 20.0),
+            source_envelope_modulation_depths=(0.35 + (seed % 4) * 0.15, 0.25 + (seed % 5) * 0.14),
+            source_envelope_modulation_rates_hz=(0.35 + (seed % 7) * 0.21, 0.55 + (seed % 5) * 0.43),
+            source_envelope_modulation_phases_rad=((seed * 0.173) % (2.0 * math.pi), (seed * 0.317 + 1.1) % (2.0 * math.pi)),
             source_pan_offsets=(-0.5, 0.5),
             source_movement_extents=(0.0, 0.0),
+            source_level_offsets_db=(-18.0 + (seed % 7) * 2.0, 0.0),
             source_envelope_modulation_depths=(0.85, 0.85),
             source_envelope_modulation_rates_hz=(1.1, 1.1),
             source_envelope_modulation_phases_rad=(0.0, math.pi)),
+        "one_moving_one_static_broadband": lambda seed: SceneConfig(
+            seed=seed, source_seed=seed + 9101, source_count=2,
+            source_kinds=("noise", "noise"),
+            source_pan_offsets=(-0.25, 0.25),
+            source_movement_extents=(0.45, 0.0),
+            source_envelope_modulation_depths=(0.4, 0.8),
+            source_envelope_modulation_rates_hz=(0.7, 1.4),
+            source_envelope_modulation_phases_rad=((seed * 0.173) % (2.0 * math.pi), (seed * 0.317 + 1.1) % (2.0 * math.pi))),
         "two_stationary_same_pan": lambda seed: SceneConfig(
             seed=seed, source_seed=seed + 9101, source_count=2,
             source_kinds=("noise", "noise"),
-            source_frequency_offsets_hz=(-120.0, 120.0),
             source_pan_offsets=(0.0, 0.0),
             source_movement_extents=(0.0, 0.0)),
     }
@@ -121,8 +130,8 @@ def run_audit(output_dir: str | Path, seeds: int = 12, seed_offset: int = 0) -> 
             },
         }
     return {
-        "schema_version": "0.1.0",
-        "experiment": "frame_local_cross_band_trajectory_counterfactuals",
+        "schema_version": "0.2.0",
+        "experiment": "frame_local_cross_band_trajectory_stress_counterfactuals",
         "seed_offset": seed_offset,
         "seeds_per_condition": seeds,
         "scene_count": seeds * len(conditions),
@@ -133,9 +142,10 @@ def run_audit(output_dir: str | Path, seeds: int = 12, seed_offset: int = 0) -> 
         "threshold_selected": False,
         "truth_semantics": "synthetic renderer construction only; not perceptual labels",
         "interpretation_guardrail": (
-            "cross-band sign agreement is descriptive only; broadband stationary "
-            "source dominance may mimic coherent movement and must be treated as "
-            "a potential non-identifiability case"
+            "all multi-source conditions use broadband noise; frequency offsets are "
+            "not a spectral-separation control. Cross-band sign agreement is "
+            "descriptive only and may fail under other source envelopes, levels, "
+            "correlations, reverberation, or moving-plus-static mixtures"
         ),
     }
 

@@ -1,6 +1,7 @@
 import dataclasses
 import os
 import unittest
+from pathlib import Path
 
 from specialists.shared.counterfactual import run_matched_counterfactual
 from specialists.spatial_production.synthetic.generator import SceneConfig
@@ -54,6 +55,16 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
                     self.assertIsInstance(feature["delta"], (int, float))
         return result
 
+    @unittest.skipUnless(
+        all(
+            os.environ.get(name) and Path(os.environ[name]).is_file()
+            for name in (
+                "PSYCHIC_BASS_WAV_BRIDGE",
+                "PSYCHIC_TONAL_WAV_BRIDGE",
+            )
+        ),
+        "native Bass/Tonal bridges are supplied by the dedicated CTest integration",
+    )
     def test_one_factor_counterfactual_matrix_runs_all_four_specialists(self):
         base = self._config()
         cases = (

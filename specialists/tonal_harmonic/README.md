@@ -15,7 +15,7 @@ The Bark tonality extractor is currently compiled into a dedicated test executab
 
 `evidence_adapter.py` serializes one already-computed 24-band Bark feature frame into the common evidence contract. It emits frame-scoped, namespaced measurements for partial spectral flatness, peak prominence, peak-energy concentration and peak frequency. Extractor abstentions remain explicit null-valued statuses. No confidence is invented.
 
-The adapter requires caller-supplied frame timing and explicit sample rate, FFT size, window identity, PSD normalization and PSD reference. Per-band support coverage is the observed valid-bin count divided by the expected bin count; it is spectral-bin coverage, not temporal coverage or confidence. Measurements retain `dsp_proxy` provenance.
+The adapter requires caller-supplied frame timing and explicit sample rate, FFT size, hop size, window identity, PSD normalization and PSD reference. It verifies that frame index and time bounds agree with the declared hop and FFT duration, and bounds sample rate/frame index. Per-band support coverage is the observed valid-bin count divided by the expected bin count; unsupported bands can carry zero support with an explicit `not_observable` status. Coverage is spectral-bin coverage, not temporal coverage or confidence. Measurements retain `dsp_proxy` provenance.
 
 **This adapter does not calculate a PSD, select a window, normalize a spectrum, or make the Tonal extractor production-ready.** It is a serialization boundary for the existing research measurement output. It must not be connected to the shared-scene runner until the PSD producer and metadata semantics are defined and independently tested.
 

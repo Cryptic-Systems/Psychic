@@ -380,6 +380,19 @@ else()
     target_compile_options(bass_shared_wav_bridge PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME shared_scene_bass_bridge_integration
+        COMMAND ${CMAKE_COMMAND} -E env
+            "PYTHONPATH=${CMAKE_SOURCE_DIR}"
+            "PSYCHIC_BASS_WAV_BRIDGE=$<TARGET_FILE:bass_shared_wav_bridge>"
+            ${Python3_EXECUTABLE} -m unittest discover
+            -s ${CMAKE_SOURCE_DIR}/tests -p test_shared_scene_runner.py)
+    set_tests_properties(shared_scene_bass_bridge_integration PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        TIMEOUT 90)
+endif()
+
 
 # Evidence-limited whole-track bass spectral/dynamic character classification.
 add_executable(bass_character_intelligence_tests bass_character_intelligence_tests.cpp)

@@ -1,13 +1,15 @@
 import json
+import math
+import random
 import tempfile
 import unittest
 import wave
 from pathlib import Path
 
 try:
-    from .generator import SceneConfig, render_scene
+    from .generator import SceneConfig, render_scene, _source
 except ImportError:
-    from generator import SceneConfig, render_scene
+    from generator import SceneConfig, render_scene, _source
 
 
 class SyntheticGeneratorTests(unittest.TestCase):
@@ -109,6 +111,51 @@ class SyntheticGeneratorTests(unittest.TestCase):
                     sample_rate=8000, source_count=1,
                     source_frequency_offsets_hz=(3820.0,)),
                     Path(tmp) / "source_seed_nyquist.wav")
+
+
+    def test_source_waveform_correlation_is_controlled_and_manifested(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = SceneConfig(seed=81, source_count=2, duration_s=0.5,
+                source_kinds=("noise", "noise"),
+                source_waveform_group_ids=(4, 4),
+                source_waveform_correlation=(0.65, 0.65))
+            path = Path(tmp) / "correlated.wav"
+            manifest = render_scene(config, path)
+            truth = manifest["construction_truth"]
+            self.assertEqual(truth["source_waveform_group_ids"], [4, 4])
+            self.assertEqual(truth["source_waveform_correlation"], [0.65, 0.65])
+            self.assertGreater(path.stat().st_size, 44)
+
+    def test_partial_waveform_correlation_matches_requested_noise_mixture(self):
+        count = 7000
+        rho = 0.6
+        shared_a, shared_b = random.Random(99001), random.Random(99001)
+        independent_a, independent_b = random.Random(11), random.Random(22)
+        a, b = [], []
+        for i in range(count):
+            a.append(_source(i, 8000, 1.0, 180.0, 0.3, independent_a, "noise",
+                             shared_a, rho))
+            b.append(_source(i, 8000, 1.0, 180.0, 0.3, independent_b, "noise",
+                             shared_b, rho))
+        mean_a, mean_b = sum(a) / count, sum(b) / count
+        covariance = sum((x - mean_a) * (y - mean_b) for x, y in zip(a, b))
+        variance_a = sum((x - mean_a) ** 2 for x in a)
+        variance_b = sum((y - mean_b) ** 2 for y in b)
+        measured = covariance / math.sqrt(variance_a * variance_b)
+        self.assertAlmostEqual(measured, rho, delta=0.06)
+
+    def test_waveform_correlation_controls_require_valid_groups_and_bounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cases = (
+                SceneConfig(source_count=2, source_waveform_correlation=(0.5, 0.5)),
+                SceneConfig(source_count=2, source_waveform_group_ids=(0,)),
+                SceneConfig(source_count=2, source_waveform_group_ids=(-1, 0)),
+                SceneConfig(source_count=2, source_waveform_group_ids=(0, 0),
+                            source_waveform_correlation=(0.5, 1.1)),
+            )
+            for index, config in enumerate(cases):
+                with self.subTest(index=index), self.assertRaises(ValueError):
+                    render_scene(config, Path(tmp) / f"bad_correlation_{index}.wav")
 
     def test_envelope_modulation_requires_complete_controls(self):
         with tempfile.TemporaryDirectory() as tmp:

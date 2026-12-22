@@ -150,3 +150,36 @@ are understood.
 
 These runs verify software execution and synthetic experiment reproducibility,
 not human perceptual truth or real-recording performance.
+
+
+## Source waveform correlation counterfactual — measured outcome
+
+Verified on commit `63d3d5c53ae664e62b602758c96c57b65e21b4ad`. The new generator controls procedural waveform-noise correlation at ρ = 0, 0.5, and 1, with matched source recipe, equal levels, fixed opposing pans, and zero-depth envelopes. The audit ran seven conditions with eight seeds each in two independent seed sets (56 scenes per set; 112 total). It retained aggregate quantiles only; temporary audio and per-scene measurements were deleted.
+
+The key results replicated across both seed sets:
+
+| Condition | Median cross-band sign agreement | Median absolute band delta | Median cross-band spread |
+|---|---:|---:|---:|
+| Single moving reference | 1.000 | 0.104 dB | 0.124 dB |
+| Two stationary, independent waveforms | 0.333 | 4.91 dB | 19.02 dB |
+| Two stationary, partially correlated waveforms (ρ=0.5) | 0.333 | 3.15 dB | 13.15 dB |
+| Two stationary, identical waveforms (ρ=1) | no usable transitions | — | — |
+| Moving + stationary, independent | 0.333 | 4.44 dB | 18.05 dB |
+| Moving + stationary, partially correlated (ρ=0.5) | 0.333 | 2.97 dB | 12.56 dB |
+| Moving + stationary, identical (ρ=1) | 1.000 | 0.044 dB | 0.054 dB |
+
+The identical stationary pair produced no measurable transitions, so it is a no-evidence case, not evidence that the sources are stationary. More importantly, the identical-waveform moving-plus-static mixture reproduced the moving-reference sign-agreement statistic (1.0), but with a very small absolute band change. This demonstrates that sign agreement alone is insufficient: a nearly zero-amplitude change can have perfectly consistent signs. Any future cue must jointly represent directional consistency, change magnitude, and evidence support, and must abstain when the signal is degenerate.
+
+Partial correlation reduced the stationary mixture's median absolute band change and cross-band spread relative to independent sources, while sign agreement remained at 0.333. The effect is reproducible in the two seed sets, but this is a narrow procedural-noise construction and not a model of real correlated recordings. It does not validate a movement detector or a perceptual threshold.
+
+### Decision and next experiment
+
+Keep the statistic research-only; do not add a feature, classifier, threshold, or production gate. The next controlled test should separate waveform correlation from source dominance and motion: sweep relative level independently of ρ, include nonzero and asymmetric envelopes, and add small pan/motion amplitudes around the numerical evidence floor. Include near-identical but not identical waveforms (e.g. ρ values close to 1), independent seeds, and a deliberate zero-change/no-evidence control. Report sign agreement together with absolute change and support count. Predeclare that a high sign-agreement score with near-zero change must be classified as insufficient evidence, never as movement.
+
+### CI verification
+
+- Spatial Multi-source Ambiguity Probe run `50999135912`: passed on exact commit `63d3d5c53ae664e62b602758c96c57b65e21b4ad`; all 22 job steps completed, including generator tests, correlation audit tests, two independent correlation runs, and metadata-only artifact upload.
+- Main CI run `50999135878`: passed on the same exact commit; Flutter FFI, Windows, Android NDK, Linux, and dataset-contract jobs passed; macOS was skipped.
+- The other seven spatial workflows triggered by the generator change also passed on the same exact commit.
+
+This verifies implementation and synthetic reproducibility only. It does not establish perceptual truth, real-recording validity, or production readiness.

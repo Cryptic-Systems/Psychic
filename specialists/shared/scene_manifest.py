@@ -5,6 +5,7 @@ perceptual labels. Construction truth belongs in a separate benchmark record.
 """
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 
@@ -29,7 +30,8 @@ def validate_scene_manifest(record: Mapping) -> None:
         raise ValueError("sample_rate_hz must be an integer >= 8000")
     if not isinstance(channels, int) or isinstance(channels, bool) or channels not in (1, 2):
         raise ValueError("channels must be 1 or 2")
-    if isinstance(duration, bool) or not isinstance(duration, (int, float)) or duration <= 0:
+    if (isinstance(duration, bool) or not isinstance(duration, (int, float))
+            or not math.isfinite(duration) or duration <= 0):
         raise ValueError("duration_seconds must be positive")
     split = record.get("split")
     if split not in _SPLITS:

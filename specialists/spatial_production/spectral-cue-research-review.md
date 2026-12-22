@@ -232,3 +232,30 @@ The next step should inspect **frame-local, per-frequency trajectories and sourc
 - include matched pairs designed to have similar cue trajectories but different construction truth, and report where the problem is non-identifiable.
 
 No feature promotion or threshold selection should follow from this experiment alone. A production estimator would still require independent real-recording and human-reviewed validation; neither is present.
+
+
+## Frame-local cross-band trajectory audit — measured outcome
+
+The frame-local cross-band trajectory experiment completed on commit `2d442dc9bc8d4908a978aab34882cf3a8398d12c`. Two independent seed sets were run (12 seeds per condition per set; five conditions; 60 scenes per set, 120 total). Only aggregate JSON reports were retained; WAVs and per-scene trajectories were temporary. No model was fitted and no threshold was selected.
+
+| Condition | Median cross-band delta sign agreement, seed A / B | Median absolute band delta (dB), A / B | Median cross-band delta spread (dB), A / B |
+|---|---:|---:|---:|
+| Single moving broadband source | 1.000 / 1.000 | 0.134 / 0.135 | 0.164 / 0.162 |
+| Two stationary, separated, opposed envelopes | 0.333 / 0.333 | 3.097 / 2.992 | 12.887 / 13.070 |
+| Two stationary, separated, in-phase envelopes | 0.333 / 0.333 | 5.197 / 4.911 | 20.345 / 19.200 |
+| Two stationary, spectrally overlapping, opposed envelopes | 0.333 / 0.333 | 3.097 / 2.992 | 12.887 / 13.070 |
+| Two stationary sources, same pan | no usable transitions / no usable transitions | — | — |
+
+All conditions had full valid-frame coverage under the probe's numerical support floor. Each non-degenerate condition produced 279 usable transitions per scene. The same-pan control correctly produced no changing ILD transitions; its null metrics must remain “no evidence,” not be converted to zero-confidence or a movement score.
+
+### Interpretation and decision
+
+This is the first tested cue in this sequence that cleanly separates the specific broadband-moving construction from the tested stationary two-source envelope-dominance constructions: median cross-band sign agreement is 1.0 for the moving source and 0.333 for all three stationary two-source conditions, consistently across both seed sets. The result is promising as a *narrow synthetic diagnostic* and demonstrates why frame-local direction consistency can carry information that scene-aggregate ILD range, step, or total variation lost.
+
+It does **not** establish a general movement detector. The counterfactual set is small and uses a simplified renderer, fixed probe frequencies, fixed modulation settings, and a limited family of source spectra/pan arrangements. Broadband stationary dominance changes with different source correlations, envelope rates/phases, reverberation, moving-plus-static mixtures, frequency-dependent panning, or natural recordings may still produce coherent cross-band signs. The same-pan control is fundamentally unidentifiable from these spatial cues. The statistic is descriptive; no calibrated threshold, error rate, or perceptual meaning has been established.
+
+**Decision:** keep the metric research-only; do not add it to the production feature schema, train a classifier, or use it to gate the current movement estimator. Preserve the result as a candidate cue for a broader adversarial counterfactual suite. The next experiment should vary stationary source envelopes independently (depth, rate, phase), source correlation and relative level, add reverberation and frequency-dependent pan, and include matched moving-plus-static cases across independent held-out seeds. A challenger should only be considered if the separation survives those stressors and a predeclared selective-risk screen.
+
+### Software verification
+
+On this commit, the broad CI workflow, Spatial Synthetic Gold/Silver Learning workflow, and Spatial Multi-source Ambiguity Probe workflow all completed successfully. Linux, Windows, Android NDK, Flutter FFI, and dataset-contract validation passed; macOS was skipped by the workflow. The multi-source workflow also completed both independent frame-local audit runs and uploaded metadata-only reports. This verifies the implementation and reproducibility of the synthetic experiment, not human-perceptual validity or real-recording performance.

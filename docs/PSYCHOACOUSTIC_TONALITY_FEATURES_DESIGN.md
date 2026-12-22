@@ -125,3 +125,16 @@ Promotion blockers and next experiments:
 4. Keep the extractor in the test/research layer until the above numerical contract is stable. No masking-strength or production audio behavior may depend on it.
 
 These are engineering audit findings, not evidence of a perceptual tonality classifier. Synthetic PSD fixtures validate estimator mechanics only.
+
+### Resolution counterfactual result — 2026-12-22
+
+A deterministic PSD-level counterfactual was added to the Tonal research test. It uses a Gaussian-shaped spectral peak with a fixed physical standard deviation of 30 Hz, centred near 1 kHz, against a constant floor. Only FFT size changes (4096, 8192, 16384 at 48 kHz); the current estimator keeps its default two-bin neighbour radius.
+
+An independent scalar calculation predicts approximate peak-prominence values of:
+- 4096: 0.80 dB
+- 8192: 0.21 dB
+- 16384: 0.05 dB
+
+The spread is about 0.75 dB despite identical physical peak width and amplitude. The regression test asserts that this spread remains observable in the current implementation. This is a characterization test, not a desired invariant and not a perceptual result. It intentionally makes the present limitation explicit; when the estimator is redesigned around a declared physical neighbourhood, replace this assertion with a resolution-stability oracle.
+
+This fixture operates directly on constructed PSD arrays. It does not model window leakage, FFT main-lobe shape, or a complete time-domain windowed-signal analysis. Those remain separate experiments.

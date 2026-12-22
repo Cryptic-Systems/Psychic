@@ -125,6 +125,11 @@ def summarize_counterfactual_matrix(results: list[dict]) -> dict:
 
     factors = {}
     for factor, replicates in grouped.items():
+        replicate_seeds = [item.get("seed") for item in replicates]
+        if any(not isinstance(seed, int) or isinstance(seed, bool) for seed in replicate_seeds):
+            raise ValueError(f"{factor} replicate is missing an integer seed")
+        if len(set(replicate_seeds)) != len(replicate_seeds):
+            raise ValueError(f"{factor} contains duplicate replicate seeds")
         expected_specialists = set(replicates[0]["specialists"])
         if not expected_specialists:
             raise ValueError(f"{factor} has no participating specialists")
@@ -192,6 +197,7 @@ def summarize_counterfactual_matrix(results: list[dict]) -> dict:
             transition_total = sum(item["status_transitions"] for item in feature_summaries)
             factor_summary[specialist] = {
                 "replicate_count": len(replicates),
+                "replicate_seeds": sorted(replicate_seeds),
                 "feature_count_per_replicate": len(expected_names),
                 "valid_in_both": valid_total,
                 "changed_valid_values": changed_total,
@@ -236,4 +242,6 @@ def run_matched_counterfactual(reference_config, variant_config, changed_paramet
                                  scene_config=reference_config, **common)
     variant = run_shared_scene(seed=variant_config.seed,
                                scene_config=variant_config, **common)
-    return compare_scene_evidence(reference, variant, changed_parameter)
+    comparison = compare_scene_evidence(reference, variant, changed_parameter)
+    comparison["seed"] = reference_config.seed
+    return comparison

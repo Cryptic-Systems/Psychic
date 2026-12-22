@@ -117,6 +117,7 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
             return {
                 "fusion_performed": False,
                 "changed_parameter": "width",
+                "seed": int(delta * 100),
                 "specialists": {
                     "spatial_production": {
                         "feature_count": 1,
@@ -133,6 +134,7 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
             [result(1.0), result(2.0), result(3.0)]
         )
         feature = report["factors"]["width"]["spatial_production"]["features"][0]
+        self.assertEqual(report["factors"]["width"]["spatial_production"]["replicate_seeds"], [100, 200, 300])
         self.assertEqual(feature["valid_in_both_replicates"], 3)
         self.assertEqual(feature["median_delta"], 2.0)
         self.assertEqual(feature["median_absolute_deviation"], 1.0)
@@ -140,6 +142,8 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
         self.assertEqual(
             report["factors"]["width"]["spatial_production"]["replicate_count"], 3
         )
+        with self.assertRaisesRegex(ValueError, "duplicate replicate seeds"):
+            summarize_counterfactual_matrix([result(1.0), result(1.0)])
 
     def test_rejects_more_than_one_changed_configuration_field(self):
         reference = self._config()

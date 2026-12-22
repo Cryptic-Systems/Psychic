@@ -161,15 +161,29 @@ def summarize_counterfactual_matrix(results: list[dict]) -> dict:
             for name in sorted(expected_names):
                 deltas = []
                 transitions = 0
+                transition_pairs = {}
                 for feature_map in per_replicate:
                     feature = feature_map[name]
+                    reference_status = feature.get("reference_status")
+                    variant_status = feature.get("variant_status")
+                    allowed_statuses = {
+                        "valid", "insufficient_support", "not_observable",
+                        "invalid", "abstained",
+                    }
+                    if reference_status not in allowed_statuses or variant_status not in allowed_statuses:
+                        raise ValueError("feature comparison contains an unknown evidence status")
                     delta = feature.get("delta")
-                    if delta is not None:
-                        if not _finite(delta):
-                            raise ValueError("feature deltas must be finite when present")
+                    both_valid = reference_status == "valid" and variant_status == "valid"
+                    if both_valid:
+                        if delta is None or not _finite(delta):
+                            raise ValueError("valid matched evidence must have a finite delta")
                         deltas.append(float(delta))
-                    if feature.get("reference_status") != feature.get("variant_status"):
+                    elif delta is not None:
+                        raise ValueError("non-valid matched evidence must not carry a numeric delta")
+                    if reference_status != variant_status:
                         transitions += 1
+                        pair = f"{reference_status}->{variant_status}"
+                        transition_pairs[pair] = transition_pairs.get(pair, 0) + 1
                 median_delta = None
                 mad = None
                 sign_consistency = None
@@ -186,6 +200,7 @@ def summarize_counterfactual_matrix(results: list[dict]) -> dict:
                     "valid_in_both_replicates": len(deltas),
                     "changed_valid_replicates": sum(value != 0 for value in deltas),
                     "status_transitions": transitions,
+                    "status_transition_counts": transition_pairs,
                     "median_delta": median_delta,
                     "median_absolute_deviation": mad,
                     "nonzero_direction_consistency": sign_consistency,

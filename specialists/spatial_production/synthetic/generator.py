@@ -193,8 +193,9 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         shared_seed = (source_seed + 1000003
                        + 7919 * (config.source_waveform_group_ids[source_id] + 1))
         shared_noise = random.Random(shared_seed) if correlation > 0.0 else None
-        phase_rng = random.Random(shared_seed) if correlation > 0.0 else source_rng
-        phase = phase_rng.uniform(-math.pi, math.pi)
+        independent_phase = source_rng.uniform(-math.pi, math.pi)
+        phase = (random.Random(shared_seed).uniform(-math.pi, math.pi)
+                 if correlation > 0.0 else independent_phase)
         freq = source_frequency_hz(config, base_frequency, source_id)
         kind = config.source_kinds[source_id] if config.source_kinds else "harmonic"
         mono_sources.append([

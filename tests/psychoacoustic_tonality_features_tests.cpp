@@ -137,5 +137,51 @@ int main() {
     assert(result.valid_mask == 0u);
     for (const auto& feature : result.bands)
         assert(feature.status == TonalityFeatureStatus::not_observable);
+
+    // Characterize the fixed-bin neighbourhood confound using the same
+    // physical Gaussian peak width at several FFT resolutions. This is an
+    // intentional diagnostic assertion: current prominence is NOT resolution
+    // invariant and must not be compared across FFT sizes as if it were.
+    std::array<double, 3> resolution_prominence{};
+    const std::array<std::size_t, 3> fft_sizes{{4096u, 8192u, 16384u}};
+    for (std::size_t test_index = 0; test_index < fft_sizes.size(); ++test_index) {
+        const std::size_t fft_size = fft_sizes[test_index];
+        const std::size_t bin_count = fft_size / 2u + 1u;
+        const double resolution = kRate / static_cast<double>(fft_size);
+        std::vector<double> spectrum(bin_count, 1.0e-9);
+        const std::size_t center_bin =
+            static_cast<std::size_t>(std::llround(1000.0 / resolution));
+        const double center_hz = static_cast<double>(center_bin) * resolution;
+        for (std::size_t bin = 1u; bin < bin_count; ++bin) {
+            const double frequency = static_cast<double>(bin) * resolution;
+            const double offset = (frequency - center_hz) / 30.0;
+            spectrum[bin] += 1.0e-6 * std::exp(-0.5 * offset * offset);
+        }
+        BarkBandMap resolution_map{};
+        assert(make_bark_band_map(kRate, resolution_map));
+        TonalityPsdView resolution_view{
+            spectrum.data(), spectrum.size(), fft_size, kRate};
+        TonalityFeatureFrame resolution_result{};
+        assert(extract_bark_tonality_features(
+            resolution_view, resolution_map, config, resolution_result));
+        std::size_t containing_band = kBarkBandCount;
+        for (std::size_t i = 0; i < kBarkBandCount; ++i) {
+            if (1000.0 >= resolution_map.bands[i].lower_hz &&
+                1000.0 < resolution_map.bands[i].usable_upper_hz) {
+                containing_band = i;
+                break;
+            }
+        }
+        assert(containing_band < kBarkBandCount);
+        assert(resolution_result.bands[containing_band].status ==
+               TonalityFeatureStatus::valid);
+        resolution_prominence[test_index] =
+            resolution_result.bands[containing_band].peak_prominence_db;
+    }
+    const auto [minimum_prominence, maximum_prominence] =
+        std::minmax_element(resolution_prominence.begin(),
+                           resolution_prominence.end());
+    assert(*maximum_prominence - *minimum_prominence > 0.5);
+
     return 0;
 }

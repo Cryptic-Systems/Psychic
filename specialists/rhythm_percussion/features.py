@@ -1,0 +1,142 @@
+"""Research-only rhythm/percussion signal descriptors.
+
+No instrument identity, perceptual class, beat grid, or BPM claim is made.
+Features are derived from a mono waveform and must be treated as diagnostic
+measurements until validated against reviewed human labels.
+"""
+from __future__ import annotations
+
+import math
+from typing import Iterable, Mapping
+
+SCHEMA_VERSION = "rhythm-percussion-features-0.1.0"
+
+
+def _finite(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def extract_rhythm_features(
+    samples: Iterable[float],
+    sample_rate_hz: float,
+    frame_size: int = 1024,
+    hop_size: int = 256,
+) -> Mapping[str, object]:
+    """Extract bounded envelope/onset diagnostics from mono floating samples.
+
+    The iterable is materialized once outside any real-time audio callback.
+    Returns explicit abstention status for inadequate support or silence.
+    """
+    if not _finite(sample_rate_hz) or sample_rate_hz <= 0:
+        raise ValueError("sample_rate_hz must be finite and positive")
+    if not isinstance(frame_size, int) or isinstance(frame_size, bool) or frame_size < 64:
+        raise ValueError("frame_size must be an integer >= 64")
+    if not isinstance(hop_size, int) or isinstance(hop_size, bool) or hop_size < 1 or hop_size > frame_size:
+        raise ValueError("hop_size must be an integer in [1, frame_size]")
+
+    audio = []
+    for sample in samples:
+        if not _finite(sample):
+            raise ValueError("samples must contain only finite numbers")
+        audio.append(float(sample))
+    if len(audio) < frame_size * 4:
+        return _abstention("insufficient_support", len(audio), sample_rate_hz)
+
+    rms = []
+    for start in range(0, len(audio) - frame_size + 1, hop_size):
+        frame = audio[start:start + frame_size]
+        mean = sum(frame) / frame_size
+        energy = sum((value - mean) ** 2 for value in frame) / frame_size
+        rms.append(math.sqrt(max(0.0, energy)))
+
+    peak_rms = max(rms, default=0.0)
+    if not math.isfinite(peak_rms) or peak_rms <= 1.0e-12:
+        return _abstention("silence_or_below_floor", len(audio), sample_rate_hz, len(rms))
+
+    # Positive envelope change is a deliberately coarse onset-strength proxy.
+    onset = [0.0]
+    for previous, current in zip(rms, rms[1:]):
+        onset.append(max(0.0, current - previous))
+    onset_peak = max(onset, default=0.0)
+    if onset_peak <= 1.0e-12:
+        return _abstention("no_envelope_onsets", len(audio), sample_rate_hz, len(rms))
+
+    normalized = [value / onset_peak for value in onset]
+    active_threshold = 0.20
+    refractory = max(1, int(round(0.080 * sample_rate_hz / hop_size)))
+    events = []
+    last_event = -refractory
+    for index in range(1, len(normalized) - 1):
+        if (normalized[index] >= active_threshold and
+                normalized[index] >= normalized[index - 1] and
+                normalized[index] > normalized[index + 1] and
+                index - last_event >= refractory):
+            events.append(index)
+            last_event = index
+
+    frame_rate = sample_rate_hz / hop_size
+    duration_seconds = len(audio) / sample_rate_hz
+    onset_density_hz = len(events) / duration_seconds if duration_seconds > 0 else 0.0
+
+    # Normalized autocorrelation of the onset envelope over a broad pulse range.
+    min_lag = max(1, int(math.ceil(frame_rate / 4.0)))
+    max_lag = min(len(normalized) - 2, int(math.floor(frame_rate / 0.5)))
+    best_strength = 0.0
+    best_lag = None
+    if max_lag >= min_lag:
+        centered = [value - sum(normalized) / len(normalized) for value in normalized]
+        denominator = sum(value * value for value in centered)
+        if denominator > 1.0e-15:
+            for lag in range(min_lag, max_lag + 1):
+                numerator = sum(centered[i] * centered[i - lag]
+                                 for i in range(lag, len(centered)))
+                strength = numerator / denominator
+                if strength > best_strength:
+                    best_strength = strength
+                    best_lag = lag
+
+    pulse_rate_hz = frame_rate / best_lag if best_lag is not None else None
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "status": "valid",
+        "abstention_reason": None,
+        "support": {
+            "sample_count": len(audio),
+            "frame_count": len(rms),
+            "coverage": min(1.0, len(rms) * hop_size / len(audio)),
+            "duration_seconds": duration_seconds,
+        },
+        "features": {
+            "rhythm_percussion.onset_density_hz": onset_density_hz,
+            "rhythm_percussion.onset_strength_peak": onset_peak,
+            "rhythm_percussion.envelope_rms_cv": (
+                math.sqrt(sum((value - sum(rms) / len(rms)) ** 2 for value in rms) / len(rms)) /
+                max(sum(rms) / len(rms), 1.0e-12)
+            ),
+            "rhythm_percussion.pulse_periodicity": max(0.0, min(1.0, best_strength)),
+            "rhythm_percussion.pulse_rate_hz": pulse_rate_hz,
+            "rhythm_percussion.detected_envelope_events": len(events),
+        },
+        "measurement_notes": [
+            "Onset density and periodicity are mono-envelope proxies, not beat tracking.",
+            "No kick, snare, instrument, genre, or perceptual dominance label is inferred.",
+            "Thresholds are fixed engineering diagnostics, not calibrated perceptual thresholds.",
+        ],
+    }
+
+
+def _abstention(reason: str, sample_count: int, sample_rate_hz: float,
+                frame_count: int = 0) -> Mapping[str, object]:
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "status": "abstained",
+        "abstention_reason": reason,
+        "support": {
+            "sample_count": sample_count,
+            "frame_count": frame_count,
+            "coverage": 0.0,
+            "duration_seconds": sample_count / sample_rate_hz,
+        },
+        "features": None,
+        "measurement_notes": ["No rhythm/percussion class or pulse estimate is emitted."],
+    }

@@ -370,6 +370,17 @@ else()
 endif()
 add_test(NAME bass_shared_pcm_integration_tests COMMAND bass_shared_pcm_integration_tests)
 
+# Host-only WAV bridge: feeds the exact shared-scene PCM16 artifact through the
+# existing Bass analyzer/classifier. Python integration invokes this executable.
+add_executable(bass_shared_wav_bridge bass_shared_wav_bridge.cpp)
+target_include_directories(bass_shared_wav_bridge PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(bass_shared_wav_bridge PRIVATE /fp:precise)
+else()
+    target_compile_options(bass_shared_wav_bridge PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+
+
 # Evidence-limited whole-track bass spectral/dynamic character classification.
 add_executable(bass_character_intelligence_tests bass_character_intelligence_tests.cpp)
 target_include_directories(bass_character_intelligence_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)

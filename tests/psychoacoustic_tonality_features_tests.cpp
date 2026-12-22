@@ -357,5 +357,93 @@ int main() {
     assert(*fixed_hz_max - *fixed_hz_min < 0.2);
     assert(*fixed_bin_max - *fixed_bin_min > 0.5);
 
+
+    // Two-tone counterfactual: close partials share the fixed-Hz reference
+    // neighbourhood, while wider-separated partials should be more isolated.
+    // Both fixtures have the same component amplitudes and narrow Gaussian
+    // spectral lobes; this is a PSD-level diagnostic, not a time-domain model.
+    auto two_tone_psd = [](double separation_hz) {
+        std::vector<double> psd(kBins, 1.0e-9);
+        const double resolution = kRate / static_cast<double>(kFft);
+        for (std::size_t bin = 1u; bin < kBins; ++bin) {
+            const double hz = static_cast<double>(bin) * resolution;
+            const double lower = 1000.0 - separation_hz * 0.5;
+            const double upper = 1000.0 + separation_hz * 0.5;
+            const double lo = (hz - lower) / 3.0;
+            const double hi = (hz - upper) / 3.0;
+            psd[bin] += 1.0e-6 * std::exp(-0.5 * lo * lo);
+            psd[bin] += 1.0e-6 * std::exp(-0.5 * hi * hi);
+        }
+        return psd;
+    };
+    auto lower_peak_prominence = [](const std::vector<double>& psd,
+                                    double separation_hz) {
+        const double resolution = kRate / static_cast<double>(kFft);
+        const double target = 1000.0 - separation_hz * 0.5;
+        const std::size_t center = static_cast<std::size_t>(
+            std::llround(target / resolution));
+        std::size_t peak_bin = center;
+        const std::size_t radius = static_cast<std::size_t>(
+            std::ceil(6.0 / resolution));
+        for (std::size_t bin = center > radius ? center - radius : 1u;
+             bin <= std::min(center + radius, psd.size() - 1u); ++bin) {
+            if (psd[bin] > psd[peak_bin]) peak_bin = bin;
+        }
+        return fixed_hz_peak_prominence(
+            psd, kFft, kRate, peak_bin, 30.0);
+    };
+    const auto close_pair = two_tone_psd(20.0);
+    const auto separated_pair = two_tone_psd(80.0);
+    const double close_pair_prominence =
+        lower_peak_prominence(close_pair, 20.0);
+    const double separated_pair_prominence =
+        lower_peak_prominence(separated_pair, 80.0);
+    assert(std::isfinite(close_pair_prominence));
+    assert(std::isfinite(separated_pair_prominence));
+    assert(separated_pair_prominence > close_pair_prominence + 3.0);
+
+    // Matched-energy narrow-band noise counterfactual. The deterministic
+    // noise PSD is spread over the same Bark band as a narrow spectral tone;
+    // total in-band power is normalized to match. SFM is compared as a
+    // mathematical concentration descriptor, not a perceptual label.
+    std::vector<double> narrow_tone(kBins, 0.0);
+    std::vector<double> narrow_noise(kBins, 0.0);
+    const double resolution = kRate / static_cast<double>(kFft);
+    double tone_energy = 0.0;
+    std::uint32_t noise_state = 0x6d2b79f5u;
+    for (std::size_t bin = 1u; bin < kBins; ++bin) {
+        const double hz = static_cast<double>(bin) * resolution;
+        if (hz < map.bands[band].lower_hz ||
+            hz >= map.bands[band].usable_upper_hz) continue;
+        const double offset = (hz - 1000.0) / 3.0;
+        narrow_tone[bin] = std::exp(-0.5 * offset * offset);
+        tone_energy += narrow_tone[bin];
+        noise_state ^= noise_state << 13u;
+        noise_state ^= noise_state >> 17u;
+        noise_state ^= noise_state << 5u;
+        narrow_noise[bin] = 0.25 + static_cast<double>(noise_state) /
+            static_cast<double>(std::numeric_limits<std::uint32_t>::max());
+    }
+    double noise_energy = 0.0;
+    for (std::size_t bin = 1u; bin < kBins; ++bin)
+        noise_energy += narrow_noise[bin];
+    assert(tone_energy > 0.0 && noise_energy > 0.0);
+    for (std::size_t bin = 1u; bin < kBins; ++bin)
+        narrow_noise[bin] *= tone_energy / noise_energy;
+    TonalityPsdView tone_view{
+        narrow_tone.data(), narrow_tone.size(), kFft, kRate};
+    TonalityPsdView noise_view{
+        narrow_noise.data(), narrow_noise.size(), kFft, kRate};
+    TonalityFeatureFrame tone_features{};
+    TonalityFeatureFrame noise_features{};
+    assert(extract_bark_tonality_features(
+        tone_view, map, config, tone_features));
+    assert(extract_bark_tonality_features(
+        noise_view, map, config, noise_features));
+    assert(tone_features.bands[band].status == TonalityFeatureStatus::valid);
+    assert(noise_features.bands[band].status == TonalityFeatureStatus::valid);
+    assert(tone_features.bands[band].partial_spectral_flatness <
+           noise_features.bands[band].partial_spectral_flatness);
+
     return 0;
 }

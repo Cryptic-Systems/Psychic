@@ -80,7 +80,7 @@ class FourSpecialistLowSupportExchangeTests(unittest.TestCase):
 
         self.assertFalse(result["fusion_performed"])
         self.assertEqual(result["exchange"]["participating_specialists"], [
-            "bass_character", "rhythm_percussion", "spatial_production", "tonal_harmonic"
+            "bass_character", "rhythm_percussion", "tonal_harmonic", "spatial_production"
         ])
         self.assertEqual(result["exchange"]["missing_specialists"], [])
         for record in result["exchange"]["records"]:

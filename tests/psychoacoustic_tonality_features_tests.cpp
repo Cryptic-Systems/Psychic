@@ -93,6 +93,55 @@ double time_domain_tone_prominence(std::size_t fft_size, double frequency_hz,
 }
 
 
+
+// Count dominant local maxima in a fixed analysis region for a two-tone,
+// windowed time-domain signal. This is a resolution characterization oracle,
+// not a production peak picker or perceptual model.
+std::size_t time_domain_two_tone_peak_count(std::size_t fft_size,
+                                           double separation_hz,
+                                           bool use_hann) {
+    std::vector<std::complex<double>> samples(fft_size);
+    for (std::size_t i = 0u; i < fft_size; ++i) {
+        const double index = static_cast<double>(i);
+        const double window = use_hann
+            ? 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * index /
+                                   static_cast<double>(fft_size - 1u))
+            : 1.0;
+        const double lower_phase = 2.0 * 3.14159265358979323846 *
+            (1000.0 - separation_hz * 0.5) * index / kRate;
+        const double upper_phase = 2.0 * 3.14159265358979323846 *
+            (1000.0 + separation_hz * 0.5) * index / kRate;
+        const double sample = window *
+            (std::sin(lower_phase) + 0.5 * std::sin(upper_phase));
+        samples[i] = std::complex<double>(sample, 0.0);
+    }
+    radix2_fft(samples);
+    std::vector<double> power(fft_size / 2u + 1u, 0.0);
+    const double bin_width = kRate / static_cast<double>(fft_size);
+    std::size_t first = power.size();
+    std::size_t last = 0u;
+    double maximum = 0.0;
+    for (std::size_t bin = 0u; bin < power.size(); ++bin) {
+        const double frequency = static_cast<double>(bin) * bin_width;
+        power[bin] = std::norm(samples[bin]);
+        if (frequency >= 900.0 && frequency <= 1100.0) {
+            first = std::min(first, bin);
+            last = bin;
+            maximum = std::max(maximum, power[bin]);
+        }
+    }
+    assert(first < last && maximum > 0.0);
+    std::size_t peaks = 0u;
+    for (std::size_t bin = first + 1u; bin < last; ++bin) {
+        if (power[bin] > maximum * 0.05 &&
+            power[bin] > power[bin - 1u] &&
+            power[bin] >= power[bin + 1u]) {
+            ++peaks;
+        }
+    }
+    return peaks;
+}
+
 double fixed_hz_peak_prominence(const std::vector<double>& psd,
                                 std::size_t fft_size,
                                 double sample_rate_hz,
@@ -306,7 +355,19 @@ int main() {
         std::minmax_element(hann_off_bin.begin(), hann_off_bin.end());
     assert(*rect_max - *rect_min > 4.0);
     assert(*hann_max - *hann_min > 1.0);
+
     assert(std::abs(rectangular_off_bin[0] - hann_off_bin[0]) > 1.0);
+
+    // Time-domain two-tone resolution counterfactual. At 4096 samples,
+    // 20 Hz-separated partials merge into one dominant maximum for both
+    // windows, while 80 Hz separation yields two. At 8192 samples, the
+    // 20 Hz pair becomes two maxima. This is window/resolution sensitivity,
+    // not a universal perceptual resolvability threshold.
+    for (const bool use_hann : {false, true}) {
+        assert(time_domain_two_tone_peak_count(4096u, 20.0, use_hann) == 1u);
+        assert(time_domain_two_tone_peak_count(4096u, 80.0, use_hann) == 2u);
+        assert(time_domain_two_tone_peak_count(8192u, 20.0, use_hann) == 2u);
+    }
 
 
     // Research-only alternative: define the local reference in physical Hz,

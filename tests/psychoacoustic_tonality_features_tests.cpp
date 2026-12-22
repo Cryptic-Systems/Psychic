@@ -519,6 +519,47 @@ int main() {
     assert(std::isfinite(separated_pair_prominence));
     assert(separated_pair_prominence > close_pair_prominence + 3.0);
 
+    // Relative-level counterfactual for a separated pair. Hold the upper
+    // partial fixed and sweep the lower partial's amplitude. This PSD fixture
+    // checks ordering and peak-location stability only; it is not a calibrated
+    // estimator or a perceptual masking experiment.
+    auto relative_level_pair = [](double lower_amplitude) {
+        std::vector<double> psd(kBins, 1.0e-12);
+        const double bin_width = kRate / static_cast<double>(kFft);
+        for (std::size_t bin = 1u; bin < kBins; ++bin) {
+            const double hz = static_cast<double>(bin) * bin_width;
+            const double lower_offset = (hz - 960.0) / 3.0;
+            const double upper_offset = (hz - 1040.0) / 3.0;
+            psd[bin] += lower_amplitude * lower_amplitude *
+                std::exp(-0.5 * lower_offset * lower_offset);
+            psd[bin] += std::exp(-0.5 * upper_offset * upper_offset);
+        }
+        return psd;
+    };
+    std::array<double, 4> relative_level_prominence{};
+    std::array<double, 4> relative_level_location_error{};
+    const std::array<double, 4> lower_amplitudes{{0.125, 0.25, 0.5, 1.0}};
+    for (std::size_t i = 0u; i < lower_amplitudes.size(); ++i) {
+        const auto psd = relative_level_pair(lower_amplitudes[i]);
+        const double bin_width = kRate / static_cast<double>(kFft);
+        const std::size_t center = static_cast<std::size_t>(
+            std::llround(960.0 / bin_width));
+        const std::size_t radius = static_cast<std::size_t>(
+            std::ceil(6.0 / bin_width));
+        std::size_t peak_bin = center;
+        for (std::size_t bin = center - radius; bin <= center + radius; ++bin)
+            if (psd[bin] > psd[peak_bin]) peak_bin = bin;
+        relative_level_location_error[i] = std::abs(
+            static_cast<double>(peak_bin) * bin_width - 960.0);
+        relative_level_prominence[i] = fixed_hz_peak_prominence(
+            psd, kFft, kRate, peak_bin, 30.0);
+        assert(std::isfinite(relative_level_prominence[i]));
+    }
+    for (std::size_t i = 1u; i < relative_level_prominence.size(); ++i) {
+        assert(relative_level_prominence[i] > relative_level_prominence[i - 1u]);
+        assert(relative_level_location_error[i] <= 6.0);
+    }
+
     // Matched-energy narrow-band noise counterfactual. The deterministic
     // noise PSD is spread over the same Bark band as a narrow spectral tone;
     // total in-band power is normalized to match. SFM is compared as a

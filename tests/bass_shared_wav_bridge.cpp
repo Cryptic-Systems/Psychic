@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
     if (end < 12 || end > kMaximumBytes) return fail("WAV size outside supported bounds");
     std::vector<uint8_t> bytes(static_cast<std::size_t>(end));
     input.seekg(0);
-    if (!input.read(reinterpret_cast<char*>(bytes.data()), end))
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(end)))
         return fail("truncated WAV read");
     if (!tag(bytes, 0, "RIFF") || !tag(bytes, 8, "WAVE"))
         return fail("not a RIFF/WAVE file");
@@ -102,7 +102,10 @@ int main(int argc, char** argv) {
         const std::size_t sample_offset = data_offset + offset_frames * block_align;
         for (std::size_t i = 0; i < frames * channels; ++i) {
             const std::size_t p = sample_offset + i * 2;
-            const int16_t sample = static_cast<int16_t>(u16(bytes, p));
+            const uint16_t raw = u16(bytes, p);
+            const int32_t sample = raw < 0x8000U
+                ? static_cast<int32_t>(raw)
+                : static_cast<int32_t>(raw) - 65536;
             pcm[i] = static_cast<float>(sample) / 32768.0f;
         }
         if (!scan.add_audio_block(pcm.data(), frames, channels, sample_rate))
@@ -124,7 +127,7 @@ int main(int argc, char** argv) {
               << ",\"high_crest_seconds_ratio\":" << report.high_crest_seconds_ratio
               << ",\"observations\":" << observations
               << ",\"coverage\":"
-              << (duration > 0.0 ? snapshot.analysis.duration_seconds / duration : 0.0)
+              << (duration > 0.0 ? std::min(1.0, std::max(0.0,\n                  snapshot.analysis.duration_seconds / duration)) : 0.0)
               << ",\"sample_rate_hz\":" << sample_rate
               << ",\"channels\":" << channels
               << ",\"duration_seconds\":" << duration << "}\n";

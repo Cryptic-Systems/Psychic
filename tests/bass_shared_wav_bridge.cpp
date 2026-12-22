@@ -127,7 +127,8 @@ int main(int argc, char** argv) {
               << ",\"high_crest_seconds_ratio\":" << report.high_crest_seconds_ratio
               << ",\"observations\":" << observations
               << ",\"coverage\":"
-              << (duration > 0.0 ? std::min(1.0, std::max(0.0,\n                  snapshot.analysis.duration_seconds / duration)) : 0.0)
+              << (duration > 0.0 ? std::min(1.0, std::max(0.0,
+                  snapshot.analysis.duration_seconds / duration)) : 0.0)
               << ",\"sample_rate_hz\":" << sample_rate
               << ",\"channels\":" << channels
               << ",\"duration_seconds\":" << duration << "}\n";

@@ -35,9 +35,10 @@ def _spectral_profile(frame: list[float], sample_rate_hz: float) -> list[float]:
         ratio = (upper / 60.0) ** (1.0 / 11.0)
         frequencies = [60.0 * ratio ** index for index in range(12)]
     windowed = []
+    mean = sum(frame) / size
     for index, sample in enumerate(frame):
         window = 0.5 - 0.5 * math.cos(2.0 * math.pi * index / max(1, size - 1))
-        windowed.append((sample - sum(frame) / size) * window)
+        windowed.append((sample - mean) * window)
     profile = []
     for frequency in frequencies:
         omega = 2.0 * math.pi * frequency / sample_rate_hz
@@ -101,8 +102,8 @@ def extract_rhythm_features(
     if spectral_flux_peak > 1.0e-12:
         normalized_flux = [value / spectral_flux_peak for value in spectral_flux]
         flux_events = []
-        last_flux_event = -refractory if 'refractory' in locals() else -max(1, int(round(0.080 * sample_rate_hz / hop_size)))
         flux_refractory = max(1, int(round(0.080 * sample_rate_hz / hop_size)))
+        last_flux_event = -flux_refractory
         for index in range(1, len(normalized_flux) - 1):
             if (normalized_flux[index] >= 0.20 and
                     normalized_flux[index] >= normalized_flux[index - 1] and

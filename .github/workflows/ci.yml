@@ -52,6 +52,13 @@ jobs:
           path: build/psychoacoustic-kissfft-benchmark.csv
           if-no-files-found: error
           retention-days: 14
+      - name: Upload four-specialist counterfactual diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: four-specialist-counterfactual-diagnostics-linux
+          path: build/tests/shared-scene-counterfactual-report.json
+          if-no-files-found: error
+          retention-days: 14
   build-macos:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_macos }}
     name: Build & Test (macOS)

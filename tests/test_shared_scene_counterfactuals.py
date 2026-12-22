@@ -69,28 +69,30 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
         "native Bass/Tonal bridges are supplied by the dedicated CTest integration",
     )
     def test_one_factor_counterfactual_matrix_runs_all_four_specialists(self):
-        base = self._config()
-        cases = (
-            ("stereo_width", dataclasses.replace(base, stereo_width=0.35)),
-            ("movement_extent", dataclasses.replace(base, movement_extent=0.32)),
-            ("source_spacing_hz", dataclasses.replace(base, source_spacing_hz=260.0)),
-            ("reverb_decay_s", dataclasses.replace(base, reverb_decay_s=0.45)),
-            (
-                "source_level_offsets_db",
-                dataclasses.replace(base, source_level_offsets_db=(0.0, -12.0)),
-            ),
-        )
         results = []
-        for parameter, variant in cases:
-            with self.subTest(changed_parameter=parameter):
-                results.append(self._run_pair(base, variant, parameter))
+        seeds = (512, 913, 2027)
+        for seed in seeds:
+            base = dataclasses.replace(self._config(), seed=seed)
+            cases = (
+                ("stereo_width", dataclasses.replace(base, stereo_width=0.35)),
+                ("movement_extent", dataclasses.replace(base, movement_extent=0.32)),
+                ("source_spacing_hz", dataclasses.replace(base, source_spacing_hz=260.0)),
+                ("reverb_decay_s", dataclasses.replace(base, reverb_decay_s=0.45)),
+                (
+                    "source_level_offsets_db",
+                    dataclasses.replace(base, source_level_offsets_db=(0.0, -12.0)),
+                ),
+            )
+            for parameter, variant in cases:
+                with self.subTest(seed=seed, changed_parameter=parameter):
+                    results.append(self._run_pair(base, variant, parameter))
 
         report = summarize_counterfactual_matrix(results)
-        self.assertEqual(report["factor_count"], len(cases))
+        self.assertEqual(report["factor_count"], 5)
         self.assertFalse(report["fusion_performed"])
         self.assertEqual(
             set(report["factors"]),
-            {parameter for parameter, _ in cases},
+            {"stereo_width", "movement_extent", "source_spacing_hz", "reverb_decay_s", "source_level_offsets_db"},
         )
         expected_specialists = {
             "rhythm_percussion",
@@ -101,31 +103,43 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
         for factor in report["factors"].values():
             self.assertEqual(set(factor), expected_specialists)
             for specialist in factor.values():
-                self.assertGreater(specialist["feature_count"], 0)
+                self.assertEqual(specialist["replicate_count"], len(seeds))
+                self.assertGreater(specialist["feature_count_per_replicate"], 0)
                 self.assertGreaterEqual(specialist["valid_fraction"], 0.0)
                 self.assertLessEqual(specialist["valid_fraction"], 1.0)
                 self.assertGreaterEqual(specialist["status_transition_fraction"], 0.0)
                 self.assertLessEqual(specialist["status_transition_fraction"], 1.0)
 
-    def test_matrix_summary_rejects_empty_and_duplicate_factors(self):
+    def test_matrix_summary_reports_repeated_feature_deltas(self):
         with self.assertRaisesRegex(ValueError, "non-empty"):
             summarize_counterfactual_matrix([])
-        duplicate = {
-            "fusion_performed": False,
-            "changed_parameter": "width",
-            "specialists": {
-                "spatial_production": {
-                    "feature_count": 1,
-                    "features": [{
-                        "delta": 0.0,
-                        "reference_status": "valid",
-                        "variant_status": "valid",
-                    }],
-                }
-            },
-        }
-        with self.assertRaisesRegex(ValueError, "duplicate"):
-            summarize_counterfactual_matrix([duplicate, duplicate])
+        def result(delta):
+            return {
+                "fusion_performed": False,
+                "changed_parameter": "width",
+                "specialists": {
+                    "spatial_production": {
+                        "feature_count": 1,
+                        "features": [{
+                            "name": "spatial.width_proxy",
+                            "delta": delta,
+                            "reference_status": "valid",
+                            "variant_status": "valid",
+                        }],
+                    }
+                },
+            }
+        report = summarize_counterfactual_matrix(
+            [result(1.0), result(2.0), result(3.0)]
+        )
+        feature = report["factors"]["width"]["spatial_production"]["features"][0]
+        self.assertEqual(feature["valid_in_both_replicates"], 3)
+        self.assertEqual(feature["median_delta"], 2.0)
+        self.assertEqual(feature["median_absolute_deviation"], 1.0)
+        self.assertEqual(feature["nonzero_direction_consistency"], 1.0)
+        self.assertEqual(
+            report["factors"]["width"]["spatial_production"]["replicate_count"], 3
+        )
 
     def test_rejects_more_than_one_changed_configuration_field(self):
         reference = self._config()

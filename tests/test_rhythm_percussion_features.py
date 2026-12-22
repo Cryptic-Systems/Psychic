@@ -60,7 +60,7 @@ class RhythmFeatureTests(unittest.TestCase):
         result = extract_rhythm_features(click_train(), 8000, 256, 64)
         record = to_shared_evidence_record(result, "rhythm-scene-001")
         self.assertEqual(record["specialist_id"], "rhythm_percussion")
-        self.assertEqual(len(record["evidence"]), 6)
+        self.assertEqual(len(record["evidence"]), 8)
         self.assertTrue(all(item["provenance"]["origin"] == "measured"
                             for item in record["evidence"]))
         self.assertTrue(all("confidence" not in item for item in record["evidence"]))
@@ -99,6 +99,30 @@ class RhythmFeatureTests(unittest.TestCase):
         self.assertEqual(result["status"], "valid")
         self.assertGreater(result["features"]["rhythm_percussion.pulse_periodicity"], 0.1)
         self.assertGreater(result["features"]["rhythm_percussion.onset_density_hz"], 0.5)
+
+
+    def test_sparse_spectral_flux_separates_impulsive_changes_from_smooth_am(self):
+        rate = 8000
+        duration = 8.0
+        modulated = [
+            (0.5 + 0.4 * math.sin(2.0 * math.pi * 2.0 * i / rate)) *
+            math.sin(2.0 * math.pi * 220.0 * i / rate)
+            for i in range(int(rate * duration))
+        ]
+        click_features = extract_rhythm_features(
+            click_train(rate, duration), rate, 256, 64
+        )["features"]
+        modulated_features = extract_rhythm_features(
+            modulated, rate, 256, 64
+        )["features"]
+        click_flux = click_features["rhythm_percussion.spectral_flux_peak"]
+        modulated_flux = modulated_features["rhythm_percussion.spectral_flux_peak"]
+        self.assertTrue(math.isfinite(click_flux))
+        self.assertTrue(math.isfinite(modulated_flux))
+        self.assertGreater(click_flux, modulated_flux * 1.5)
+        self.assertGreaterEqual(
+            click_features["rhythm_percussion.detected_spectral_events"], 1
+        )
 
     def test_schema_does_not_claim_instrument_identity(self):
         result = extract_rhythm_features(click_train(), 8000, 256, 64)

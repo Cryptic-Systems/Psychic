@@ -228,3 +228,12 @@ Important interpretation:
 - No extractor, masking-strength, evidence-contract or production-audio behavior was changed.
 
 Next: measure both components' peak location error, target-region prominence, SFM and concentration under relative-level sweeps and matched-bandwidth noise; include off-bin frequencies and band edges. Then compare the fixed-Hz reference with a window-response-aware spectral-template fit. A simple distant sideband/annulus reference is not assumed to be better: window sidelobes and near-zero Hann regions can make its denominator highly unstable. Any estimator candidate must demonstrate robustness across independent phases/seeds, windows, FFT sizes, sample rates and close-partial spacing before promotion.
+
+
+### Relative-level counterfactual — 2026-12-22
+
+A deterministic PSD-level two-partial fixture now holds the upper 1.04 kHz component at unit amplitude and sweeps the lower 960 Hz component through amplitudes 0.125, 0.25, 0.5 and 1.0. Both partials use the same narrow 3 Hz Gaussian spectral shape over a small numerical floor. For each condition, the lower-component peak is selected within a +/-6 Hz target region and evaluated with the experimental +/-30 Hz fixed-Hz local reference.
+
+The test checks that measured lower-component prominence increases strictly with its constructed amplitude and that the selected peak remains within the target region. This is an ordering check for this exact PSD construction, not a calibrated level estimator, a general two-tone solution, or a perceptual masking experiment. It does not cover time-domain phase interactions, window leakage, off-bin placement, or matched-bandwidth noise; those remain separate required counterfactuals.
+
+No production extractor, evidence contract, masking-strength mapping or audio path is changed. The candidate remains research-only pending time-domain relative-level sweeps, independent phases, off-bin and band-edge tests, and a canonical upstream PSD/window metadata contract.

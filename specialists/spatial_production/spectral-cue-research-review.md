@@ -174,6 +174,8 @@ All conditions had 100% valid-frame coverage under the numerical support floor. 
 
 ### Interpretation and decision
 
+**Audit-design correction:** the source kinds in this experiment were broadband noise. The renderer's `source_frequency_offsets_hz` changes the fundamental frequency used by harmonic sources, but the noise source generator does not use that parameter. Therefore the former “separated” and “overlapping” labels were invalid; those recipes were not spectral-separation counterfactuals, and the third recipe duplicated the opposed-envelope condition. The results above should be interpreted only as pan-separated stationary broadband-noise dominance controls. The follow-on stress audit removes those labels and adds independently varied envelope depth/rate/phase, relative source level, and a moving-plus-static mixture.
+
 1. **Cross-band ILD spread does not identify source count or movement.** The single frequency-panned source produces more spread than the separated stationary mixture in both seed sets. The one-moving/one-static mixture also shifts substantially between seed sets (6.73 vs 11.92 dB).
 2. **Temporal ILD range is confounded by stationary mixtures.** The stationary two-source conditions produce much larger temporal ranges (~44–46 dB) than the single moving source (~17.4 dB). In this renderer, changing source dominance/interference can create large time-varying band ILD even when both sources are stationary. It must not be read as source motion.
 3. **Inter-frame coherence is not a simple movement or source-count score.** The one-moving/one-static mixture is near 0.996, while the single moving source is ~0.803; stationary spectral mixtures are ~0.66. This ordering is not a stable monotonic measure of either property.
@@ -241,9 +243,9 @@ The frame-local cross-band trajectory experiment completed on commit `2d442dc9bc
 | Condition | Median cross-band delta sign agreement, seed A / B | Median absolute band delta (dB), A / B | Median cross-band delta spread (dB), A / B |
 |---|---:|---:|---:|
 | Single moving broadband source | 1.000 / 1.000 | 0.134 / 0.135 | 0.164 / 0.162 |
-| Two stationary, separated, opposed envelopes | 0.333 / 0.333 | 3.097 / 2.992 | 12.887 / 13.070 |
-| Two stationary, separated, in-phase envelopes | 0.333 / 0.333 | 5.197 / 4.911 | 20.345 / 19.200 |
-| Two stationary, spectrally overlapping, opposed envelopes | 0.333 / 0.333 | 3.097 / 2.992 | 12.887 / 13.070 |
+| Two stationary, pan-separated broadband-noise sources, opposed envelopes | 0.333 / 0.333 | 3.097 / 2.992 | 12.887 / 13.070 |
+| Two stationary, pan-separated broadband-noise sources, in-phase envelopes | 0.333 / 0.333 | 5.197 / 4.911 | 20.345 / 19.200 |
+| Duplicate pan-separated broadband-noise recipe (frequency offsets do not affect noise) | 0.333 / 0.333 | 3.097 / 2.992 | 12.887 / 13.070 |
 | Two stationary sources, same pan | no usable transitions / no usable transitions | — | — |
 
 All conditions had full valid-frame coverage under the probe's numerical support floor. Each non-degenerate condition produced 279 usable transitions per scene. The same-pan control correctly produced no changing ILD transitions; its null metrics must remain “no evidence,” not be converted to zero-confidence or a movement score.

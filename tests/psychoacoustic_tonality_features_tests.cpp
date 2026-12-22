@@ -92,6 +92,29 @@ double time_domain_tone_prominence(std::size_t fft_size, double frequency_hz,
     return 0.0;
 }
 
+
+double fixed_hz_peak_prominence(const std::vector<double>& psd,
+                                std::size_t fft_size,
+                                double sample_rate_hz,
+                                std::size_t peak_bin,
+                                double half_width_hz) {
+    const double bin_width = sample_rate_hz / static_cast<double>(fft_size);
+    const double peak_frequency = static_cast<double>(peak_bin) * bin_width;
+    double neighbour_sum = 0.0;
+    std::size_t neighbour_count = 0u;
+    for (std::size_t bin = 1u; bin < psd.size(); ++bin) {
+        if (bin == peak_bin) continue;
+        const double frequency = static_cast<double>(bin) * bin_width;
+        if (std::abs(frequency - peak_frequency) <= half_width_hz) {
+            neighbour_sum += psd[bin];
+            ++neighbour_count;
+        }
+    }
+    assert(neighbour_count > 0u);
+    return 10.0 * std::log10(psd[peak_bin] /
+                             (neighbour_sum / static_cast<double>(neighbour_count)));
+}
+
 }
 
 int main() {
@@ -284,6 +307,55 @@ int main() {
     assert(*rect_max - *rect_min > 4.0);
     assert(*hann_max - *hann_min > 1.0);
     assert(std::abs(rectangular_off_bin[0] - hann_off_bin[0]) > 1.0);
+
+
+    // Research-only alternative: define the local reference in physical Hz,
+    // not a fixed number of FFT bins. On a fixed 30 Hz Gaussian peak, this
+    // reduces the observed FFT-resolution spread. This does not yet account
+    // for window main-lobe shape and is not a production estimator.
+    std::array<double, 3> fixed_hz_prominence{};
+    std::array<double, 3> fixed_bin_prominence{};
+    for (std::size_t i = 0u; i < fft_sizes.size(); ++i) {
+        const std::size_t n = fft_sizes[i];
+        const std::size_t count = n / 2u + 1u;
+        const double resolution = kRate / static_cast<double>(n);
+        std::vector<double> spectrum(count, 1.0e-9);
+        const std::size_t center_bin =
+            static_cast<std::size_t>(std::llround(1000.0 / resolution));
+        const double center_hz = static_cast<double>(center_bin) * resolution;
+        for (std::size_t bin = 1u; bin < count; ++bin) {
+            const double frequency = static_cast<double>(bin) * resolution;
+            const double offset = (frequency - center_hz) / 30.0;
+            spectrum[bin] += 1.0e-6 * std::exp(-0.5 * offset * offset);
+        }
+        fixed_hz_prominence[i] = fixed_hz_peak_prominence(
+            spectrum, n, kRate, center_bin, 30.0);
+        BarkBandMap local_map{};
+        assert(make_bark_band_map(kRate, local_map));
+        TonalityPsdView local_view{ spectrum.data(), spectrum.size(), n, kRate };
+        TonalityFeatureFrame local_features{};
+        TonalityFeatureConfig local_config{};
+        assert(extract_bark_tonality_features(
+            local_view, local_map, local_config, local_features));
+        for (std::size_t band_index = 0u; band_index < kBarkBandCount; ++band_index) {
+            if (center_hz >= local_map.bands[band_index].lower_hz &&
+                center_hz < local_map.bands[band_index].usable_upper_hz) {
+                assert(local_features.bands[band_index].status ==
+                       TonalityFeatureStatus::valid);
+                fixed_bin_prominence[i] =
+                    local_features.bands[band_index].peak_prominence_db;
+                break;
+            }
+        }
+    }
+    const auto [fixed_hz_min, fixed_hz_max] =
+        std::minmax_element(fixed_hz_prominence.begin(),
+                           fixed_hz_prominence.end());
+    const auto [fixed_bin_min, fixed_bin_max] =
+        std::minmax_element(fixed_bin_prominence.begin(),
+                           fixed_bin_prominence.end());
+    assert(*fixed_hz_max - *fixed_hz_min < 0.2);
+    assert(*fixed_bin_max - *fixed_bin_min > 0.5);
 
     return 0;
 }

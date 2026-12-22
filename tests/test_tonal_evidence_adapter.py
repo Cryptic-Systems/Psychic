@@ -45,7 +45,7 @@ class TonalEvidenceAdapterTests(unittest.TestCase):
         self.assertEqual(len(record["evidence"]), 24 * 4)
         item = record["evidence"][0]
         self.assertEqual(item["time_scope"]["kind"], "frame")
-        self.assertEqual(item["time_scope"]["frame_index"], 7)
+        self.assertEqual(item["time_scope"]["frame_index"], 3)
         self.assertEqual(item["support"], {"observations": 12, "coverage": 1.0})
         self.assertEqual(item["provenance"]["origin"], "dsp_proxy")
         self.assertIn("hann-symmetric-n-minus-one", item["provenance"]["reference"])

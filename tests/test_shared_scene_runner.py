@@ -1,0 +1,33 @@
+import unittest
+
+from specialists.shared.shared_scene_runner import run_shared_scene
+
+
+class SharedSceneRunnerTests(unittest.TestCase):
+    def test_two_specialists_analyze_one_identified_ephemeral_waveform(self):
+        result = run_shared_scene(seed=731)
+        self.assertEqual(result["participating_specialists"], [
+            "rhythm_percussion", "spatial_production"
+        ])
+        self.assertEqual(result["missing_specialists"], [
+            "bass_character", "tonal_harmonic"
+        ])
+        self.assertFalse(result["fusion_performed"])
+        self.assertEqual(result["evidence_record_count"], 2)
+        self.assertEqual(len(result["scene"]["audio_sha256"]), 64)
+        self.assertEqual(result["scene"]["channels"], 2)
+        self.assertFalse(result["audio_artifact_retained"])
+        self.assertFalse(result["construction_truth_used_as_features"])
+
+    def test_same_seed_is_byte_deterministic(self):
+        first = run_shared_scene(seed=991)
+        second = run_shared_scene(seed=991)
+        self.assertEqual(first["scene"]["audio_sha256"], second["scene"]["audio_sha256"])
+
+    def test_invalid_split_is_rejected_before_render(self):
+        with self.assertRaisesRegex(ValueError, "split"):
+            run_shared_scene(split="production")
+
+
+if __name__ == "__main__":
+    unittest.main()

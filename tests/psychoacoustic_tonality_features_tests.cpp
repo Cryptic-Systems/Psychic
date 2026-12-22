@@ -55,20 +55,27 @@ void radix2_fft(std::vector<std::complex<double>>& values) {
 double time_domain_tone_prominence(std::size_t fft_size, double frequency_hz,
                                    bool use_hann) {
     std::vector<std::complex<double>> samples(fft_size);
+    double window_energy = 0.0;
     for (std::size_t i = 0u; i < fft_size; ++i) {
         const double phase = 2.0 * 3.14159265358979323846 * frequency_hz *
                              static_cast<double>(i) / kRate;
         const double window = use_hann
             ? 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 *
                                    static_cast<double>(i) /
-                                   static_cast<double>(fft_size))
+                                   static_cast<double>(fft_size - 1u))
             : 1.0;
+        window_energy += window * window;
         samples[i] = std::complex<double>(window * std::sin(phase), 0.0);
     }
     radix2_fft(samples);
     std::vector<double> psd(fft_size / 2u + 1u, 0.0);
-    for (std::size_t bin = 0u; bin < psd.size(); ++bin)
-        psd[bin] = std::norm(samples[bin]);
+    const double bin_width = kRate / static_cast<double>(fft_size);
+    for (std::size_t bin = 0u; bin < psd.size(); ++bin) {
+        const double one_sided = (bin == 0u || bin == fft_size / 2u) ? 1.0 : 2.0;
+        psd[bin] = one_sided * std::norm(samples[bin]) /
+                   (kRate * window_energy);
+    }
+    (void)bin_width;
     BarkBandMap local_map{};
     assert(make_bark_band_map(kRate, local_map));
     TonalityPsdView local_view{psd.data(), psd.size(), fft_size, kRate};

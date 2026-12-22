@@ -69,13 +69,11 @@ double time_domain_tone_prominence(std::size_t fft_size, double frequency_hz,
     }
     radix2_fft(samples);
     std::vector<double> psd(fft_size / 2u + 1u, 0.0);
-    const double bin_width = kRate / static_cast<double>(fft_size);
     for (std::size_t bin = 0u; bin < psd.size(); ++bin) {
         const double one_sided = (bin == 0u || bin == fft_size / 2u) ? 1.0 : 2.0;
         psd[bin] = one_sided * std::norm(samples[bin]) /
                    (kRate * window_energy);
     }
-    (void)bin_width;
     BarkBandMap local_map{};
     assert(make_bark_band_map(kRate, local_map));
     TonalityPsdView local_view{psd.data(), psd.size(), fft_size, kRate};

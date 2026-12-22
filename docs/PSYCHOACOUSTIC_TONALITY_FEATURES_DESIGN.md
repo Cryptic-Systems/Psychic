@@ -189,10 +189,26 @@ Two additional deterministic PSD-level research tests now characterize how the f
 
 **CI and correction record**
 - Initial commit `96139c9c603ea73300443865ceb53673cec3429e` failed the Tonal test on both Linux and Windows at the fixture assertion that both in-band energy sums were positive. Build/configuration succeeded; the other test targets and platform jobs passed.
-- Root cause: the initial noise-energy accumulation included the entire PSD vector, while the tone/noise fixture construction was restricted to the selected Bark band; more importantly, the selected band had been chosen incorrectly in the initial test. The corrected fixture explicitly locates the Bark band containing 1 kHz and computes both fixture energies within that band.
+- Root cause: the initial fixture selected the wrong Bark band for the 1 kHz tone/noise comparison, leaving the selected band without the expected fixture energy. The corrected fixture explicitly locates the Bark band containing 1 kHz. Its noise-energy sum includes all PSD bins, but bins outside the selected band are zero by construction, so this is equivalent to summing the in-band fixture.
 - Corrected commit `bafa5c73714321ba7001b8f45f69ec13aadc8bf1` passed Linux unit tests, Windows unit tests, Android NDK build, Flutter FFI validation, and dataset-contract validation. macOS remains skipped by workflow configuration. CI run: https://github.com/Cryptic-Systems/Psychic/actions/runs/51031324512
 
 **Interpretation and next gate**
 These probes add useful adversarial coverage but do not validate the 30 Hz reference as a general estimator. In particular, a close second partial can contribute to the local reference and depress the measured prominence; a wider pair is more isolated. A fixed width may therefore trade resolution stability against close-partial discrimination. Do not tune the width to make these two fixtures pass and then call it perceptually correct.
 
 Next, build time-domain two-tone fixtures at controlled frequency spacing and relative level, render them through multiple windows and FFT sizes, and compare measured PSDs against the direct-PSD fixtures. Include matched-bandwidth noise and band-edge cases. Report both partials' prominence, SFM, peak-bin stability and abstention/support. Keep all candidate estimators test-side; do not change the extractor, evidence contract, masking model or production audio path until a canonical PSD producer and its window/normalization metadata are identified and numerical acceptance criteria are independently justified.
+
+
+### Time-domain two-tone resolution probe — 2026-12-22
+
+A further test renders two sinusoids in the time domain, applies either a rectangular or symmetric Hann window, runs the test-only radix-2 FFT, and counts dominant local maxima in the 900–1100 Hz analysis region. The weaker component has half the amplitude of the stronger component; maxima below 5% of the region's strongest power are ignored to avoid counting low-level numerical/sidelobe ripples as resolved partials.
+
+The deterministic assertions are:
+- At 4096 samples, a 20 Hz pair yields one dominant local maximum for both windows.
+- At 4096 samples, an 80 Hz pair yields two dominant local maxima for both windows.
+- At 8192 samples, a 20 Hz pair yields two dominant local maxima for both windows.
+
+This demonstrates that resolvability depends jointly on partial spacing, analysis duration/resolution and window response. It is a characterization oracle for these exact synthetic conditions, not a universal resolution threshold or a perceptual masking rule. It does not validate the fixed-30-Hz local-reference estimator, because the test counts dominant maxima rather than evaluating a candidate prominence formula.
+
+CI for code commit `f0c709d2fb05e4e516b00398fbbc02431b2df2c2` passed Linux and Windows unit tests, Android NDK build, Flutter FFI validation and dataset-contract validation; macOS was skipped by workflow configuration. Run: https://github.com/Cryptic-Systems/Psychic/actions/runs/51034500481
+
+The next meaningful estimator experiment is to compute prominence and concentration for both components on these same time-domain fixtures, then compare fixed-bin, fixed-Hz and window-main-lobe-aware references across the FFT/window grid. Keep peak-count resolution evidence separate from prominence evidence; one must not be used as a substitute for the other. A candidate still needs band-edge, matched-bandwidth noise, relative-level and independent fixture tests before any promotion.

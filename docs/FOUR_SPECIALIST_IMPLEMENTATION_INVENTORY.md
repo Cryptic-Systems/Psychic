@@ -5,13 +5,13 @@
 
 ## Summary
 
-The repository has a common evidence contract, evidence packet coordinator, scene manifest, shared-waveform integration for Rhythm and Spatial, and a host-only bridge that feeds the exact shared WAV into the existing Bass analyzer/classifier. Tonal now has a research-only adapter that serializes existing Bark diagnostic frames with explicit PSD provenance. Tonal is not yet connected to the common-scene runner because the canonical production PSD producer and metadata contract remain unresolved. This is not yet a four-specialist runtime or cooperative model.
+The repository has a common evidence contract, evidence packet coordinator, scene manifest, shared-waveform integration for Rhythm and Spatial, a host-only bridge that feeds the exact shared WAV into the existing Bass analyzer/classifier, and a second host-only bridge that runs the existing test-side Bark Tonality extractor on a declared research PSD. The shared-scene runner now has a four-specialist diagnostic path. Tonal's path is explicitly a research DSP proxy, not a canonical production PSD pipeline or perceptual estimator. The four specialists exchange independently owned records; there is still no feature fusion, cooperative model or production four-specialist runtime.
 
 | Specialist | Verified repository evidence | Current interpretation |
 | --- | --- | --- |
 | Bass | `src/core/bass_character_intelligence.h`, `src/core/track_scan_session.h`, PCM integration test, WAV bridge and shared evidence adapter | Existing classifier is exercised through its real host-side PCM scan path and can consume the exact ephemeral shared-scene WAV. |
 | Rhythm | `specialists/rhythm_percussion/features.py`, tests and shared evidence adapter | Initial mono-envelope diagnostic extractor; not a perceptual classifier or beat tracker. |
-| Tonal | `specialists/tonal_harmonic/evidence_adapter.py`, test-side Bark tonality and harmonicity research | Research adapter serializes 24-band diagnostic frames; no canonical PSD producer, runtime integration or perceptual masking estimator. |
+| Tonal | `specialists/tonal_harmonic/evidence_adapter.py`, `tests/tonal_shared_wav_diagnostic.cpp`, test-side Bark tonality and harmonicity research | Research-only one-frame PSD diagnostic on the exact shared WAV; not a canonical production PSD path or perceptual masking estimator. |
 | Spatial | `specialists/spatial_production/` generator, measurements, audits and training workflows | Active research specialist; labels remain synthetic construction truth and DSP proxies, not human perceptual Gold. |
 
 ## Shared evidence and scene integration
@@ -26,7 +26,7 @@ The scene manifest binds a common scene/analysis identity to an exact audio SHA-
 
 The bridge validates RIFF/WAVE structure, PCM format, bit depth, channels, sample rate, block alignment, data length and chunk bounds. It is a test/host integration utility, not a production API or real-time callback. The WAV is held in a temporary directory and deleted after the run; no WAV or raw audio is committed. Synthetic renderer settings are not passed to extractors as features.
 
-With the bridge enabled, the common-scene exchange includes Bass, Rhythm and Spatial; Tonal is explicitly reported as missing. Bass participation means the classifier was invoked on the same audio bytes, not that its output is perceptually validated or necessarily sufficient for every scene. There is no feature fusion, shared learning, perceptual validation or real-time processing.
+With the Bass bridge enabled, the common-scene exchange includes Bass, Rhythm and Spatial; Tonal is explicitly reported as missing. With both native bridges enabled, the four-specialist integration path sends the exact same ephemeral WAV to Bass, Rhythm, Tonal and Spatial. Tonal selects one center frame, applies a symmetric Hann window, computes a one-sided power-per-Hz periodogram normalized by window energy, and calls the existing test-side Bark extractor. The bridge emits frame index, start/end time, sample rate, FFT size, hop size, window identity, normalization and PSD reference. It does not add the test-side extractor to the production DSP library. Bass participation means the existing classifier was invoked on the same audio bytes, not that its output is perceptually validated or necessarily sufficient for every scene. Tonal output remains `dsp_proxy` provenance and is not perceptual truth. Neither bridge performs feature fusion, shared learning or real-time processing.
 
 ## Bass shared-WAV checkpoint — verified 2026-12-22
 
@@ -36,18 +36,17 @@ The CTest integration `shared_scene_bass_bridge_integration` invokes the Python 
 
 ## Tonal adapter checkpoint
 
-`specialists/tonal_harmonic/evidence_adapter.py` serializes one 24-band diagnostic frame into four namespaced feature families per Bark band: partial spectral flatness, peak prominence, peak-energy concentration and peak frequency. It uses frame scope, explicit extractor status mapping, null values for non-valid states, and `dsp_proxy` provenance. It requires caller-supplied timing, sample rate, FFT size, window identity, PSD normalization and PSD reference. Spectral-bin coverage is reported separately from confidence; no confidence is invented.
+`specialists/tonal_harmonic/evidence_adapter.py` serializes one 24-band diagnostic frame into four namespaced feature families per Bark band: partial spectral flatness, peak prominence, peak-energy concentration and peak frequency. It uses frame scope, explicit extractor status mapping, null values for non-valid states, and `dsp_proxy` provenance. It requires caller-supplied timing, sample rate, FFT size, hop size, window identity, PSD normalization and PSD reference. Frame index and timing must agree with FFT/hop geometry. Unsupported bands may have zero spectral support and remain explicitly `not_observable`. Spectral-bin coverage is reported separately from confidence; no confidence is invented.
 
-The adapter does not compute PSDs or assert that its input came from a production analysis path. It is not connected to the shared-scene runner. This is deliberate: the current Tonality PSD view lacks window identity, hop size and normalization metadata, and no canonical production PSD producer has been found in `src/`. A test-only FFT/window pipeline must not be mislabeled as canonical production evidence.
+The adapter does not compute PSDs or assert that its input came from a production analysis path. The research bridge supplies a declared test-only PSD with complete metadata, but the current Tonality PSD view lacks window identity, hop size and normalization metadata, and no canonical production PSD producer has been found in `src/`. A test-only FFT/window pipeline must not be mislabeled as canonical production evidence.
 
 ## Next implementation gates
 
-1. Verify the Tonal adapter and its tests in CI; keep it diagnostic-only.
-2. Identify or define the canonical PSD producer and its window/normalization/hop metadata contract before Tonal runtime integration.
-3. If a test-only WAV-to-Tonal bridge is added, label it explicitly as research diagnostics and pass all PSD construction metadata; do not promote its output.
-4. Extend matched-scene counterfactuals and independently score each specialist; never let construction truth leak into feature extraction.
-5. Define typed cross-specialist evidence relations only after the measurements and semantics they connect have passed independent tests.
-6. Evaluate any cooperative challenger against independent specialist baselines on held-out scenes, with selective risk, abstention and rollback gates.
+1. Verify the complete four-specialist shared-WAV CTest integration on Linux and Windows; adapter-only CI is already green, but the new bridge and end-to-end test are awaiting their full run.
+2. Identify or define the canonical PSD producer and its window/normalization/hop metadata contract before any Tonal production runtime integration.
+3. Extend matched-scene counterfactuals and independently score each specialist; never let construction truth leak into feature extraction.
+4. Define typed cross-specialist evidence relations only after the measurements and semantics they connect have passed independent tests.
+5. Evaluate any cooperative challenger against independent specialist baselines on held-out scenes, with selective risk, abstention and rollback gates.
 
 ## Guardrails
 

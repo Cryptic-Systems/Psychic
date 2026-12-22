@@ -107,3 +107,21 @@ Synthetic truth records component frequencies, amplitudes, phase, bandwidth and 
 4. Add harmonic-structure analysis only after the simpler features are validated.
 5. Compare feature estimators and document resolution/transition failure modes.
 6. Keep all outputs shadow-only until perceptual evidence supports a separate masker-strength model.
+
+## Implementation audit — 2026-12-22
+
+The current test-side extractor is still diagnostic-only and is not ready for production promotion.
+
+Verified implementation facts:
+- The PSD view currently carries sample rate, FFT size and bin count, but not window identity/normalization, hop size, PSD normalization identity, or a Bark-map version/hash. This is narrower than the input contract above. Callers must not assume those missing fields are inferable.
+- Peak prominence currently uses a configurable fixed radius in FFT bins (default two), clipped to the current Bark band. Its physical neighbourhood width therefore changes with FFT size and sample rate. This conflicts with the frequency/Bark-geometry requirement above and makes comparisons across FFT configurations unsafe until characterized.
+- The extractor validates finite non-negative PSD values and resets output on invalid input. Finite values can nevertheless overflow the accumulated arithmetic mean; a regression test now asserts that this path fails closed and clears all partial output.
+- Existing tests cover flat spectra, a dominant bin, gain invariance away from the floor, Bark-edge isolation, silence, insufficient bins and malformed inputs. They do not yet establish invariance across FFT sizes, windows, off-bin tones, or matched physical peak widths.
+
+Promotion blockers and next experiments:
+1. Define a versioned PSD provenance contract including window identity and normalization, hop, one-sided convention and units. Reuse upstream metadata if it already exists; do not duplicate it blindly.
+2. Replace or formally justify fixed-bin peak neighbourhoods. Preferred experiment: express the neighbourhood in Hz (or Bark width), then sweep FFT sizes and sample rates with the same physical tone/peak shape. Compare peak prominence and band-edge behavior.
+3. Add off-bin, window-main-lobe, leakage, plateau/tie, multi-tone spacing and matched-energy noise fixtures.
+4. Keep the extractor in the test/research layer until the above numerical contract is stable. No masking-strength or production audio behavior may depend on it.
+
+These are engineering audit findings, not evidence of a perceptual tonality classifier. Synthetic PSD fixtures validate estimator mechanics only.

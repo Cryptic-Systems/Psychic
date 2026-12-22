@@ -48,6 +48,10 @@ class RhythmFeatureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "hop_size"):
             extract_rhythm_features([0.0] * 4096, 8000, 256, 512)
 
+    def test_extreme_integer_samples_are_rejected_cleanly(self):
+        with self.assertRaisesRegex(ValueError, "finite"):
+            extract_rhythm_features([10 ** 10000], 8000)
+
     def test_schema_does_not_claim_instrument_identity(self):
         result = extract_rhythm_features(click_train(), 8000, 256, 64)
         self.assertEqual(result["status"], "valid")

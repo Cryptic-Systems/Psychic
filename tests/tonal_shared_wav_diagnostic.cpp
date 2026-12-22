@@ -175,6 +175,7 @@ int main(int argc, char** argv) {
               << ",\"end_seconds\":" << end_seconds
               << ",\"sample_rate_hz\":" << rate
               << ",\"fft_size\":" << kFftSize
+              << ",\"hop_size\":" << kHopSize
               << ",\"window_id\":\"hann-symmetric-n-minus-one\""
               << ",\"psd_normalization\":\"one-sided-power-per-hz-window-energy\""
               << ",\"psd_reference\":\"radix2-fft-research-bridge-v1\""

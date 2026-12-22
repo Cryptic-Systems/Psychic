@@ -145,3 +145,86 @@ def _abstention(reason: str, sample_count: int, sample_rate_hz: float,
         "features": None,
         "measurement_notes": ["No rhythm/percussion class or pulse estimate is emitted."],
     }
+
+
+def to_shared_evidence_record(
+    result: Mapping[str, object],
+    analysis_id: str,
+    specialist_version: str = SCHEMA_VERSION,
+) -> Mapping[str, object]:
+    """Adapt diagnostic output to the shared typed evidence envelope.
+
+    This is serialization only: it does not promote measurements to labels or
+    calibrated confidence. The resulting record is validated before return.
+    """
+    from specialists.shared.evidence_contract import (
+        SCHEMA_VERSION as SHARED_SCHEMA_VERSION,
+        validate_evidence_record,
+    )
+
+    if not isinstance(analysis_id, str) or not analysis_id.strip():
+        raise ValueError("analysis_id must be a non-empty string")
+    if not isinstance(specialist_version, str) or not specialist_version.strip():
+        raise ValueError("specialist_version must be a non-empty string")
+    if result.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError("unsupported Rhythm feature schema")
+
+    support = result.get("support")
+    if not isinstance(support, Mapping):
+        raise ValueError("Rhythm result is missing support metadata")
+    observations = support.get("frame_count", 0)
+    coverage = support.get("coverage", 0.0)
+    if not isinstance(observations, int) or isinstance(observations, bool) or observations < 0:
+        raise ValueError("invalid Rhythm frame support")
+    if not _finite(coverage) or not 0.0 <= coverage <= 1.0:
+        raise ValueError("invalid Rhythm support coverage")
+
+    base = {
+        "schema_version": SHARED_SCHEMA_VERSION,
+        "specialist_id": "rhythm_percussion",
+        "specialist_version": specialist_version,
+        "analysis_id": analysis_id,
+    }
+    if result.get("status") != "valid":
+        evidence = [{
+            "evidence_id": analysis_id + ":availability",
+            "name": "rhythm_percussion.measurement_availability",
+            "value": None,
+            "unit": "availability",
+            "status": "abstained",
+            "time_scope": {"kind": "track"},
+            "support": {"observations": 0, "coverage": 0.0},
+            "provenance": {"origin": "measured"},
+        }]
+    else:
+        values = result.get("features")
+        if not isinstance(values, Mapping):
+            raise ValueError("valid Rhythm result is missing features")
+        units = {
+            "rhythm_percussion.onset_density_hz": "events_per_second",
+            "rhythm_percussion.onset_strength_peak": "rms_per_frame",
+            "rhythm_percussion.envelope_rms_cv": "ratio",
+            "rhythm_percussion.pulse_periodicity": "normalized_autocorrelation",
+            "rhythm_percussion.pulse_rate_hz": "cycles_per_second",
+            "rhythm_percussion.detected_envelope_events": "events",
+        }
+        evidence = []
+        for name, unit in units.items():
+            value = values.get(name)
+            status = "valid" if _finite(value) else "insufficient_support"
+            evidence.append({
+                "evidence_id": analysis_id + ":" + name.rsplit(".", 1)[-1],
+                "name": name,
+                "value": float(value) if status == "valid" else None,
+                "unit": unit,
+                "status": status,
+                "time_scope": {"kind": "track"},
+                "support": {
+                    "observations": observations if status == "valid" else 0,
+                    "coverage": coverage if status == "valid" else 0.0,
+                },
+                "provenance": {"origin": "measured"},
+            })
+    record = {**base, "evidence": evidence}
+    validate_evidence_record(record)
+    return record

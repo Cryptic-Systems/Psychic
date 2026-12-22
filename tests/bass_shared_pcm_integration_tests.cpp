@@ -42,7 +42,7 @@ int main() {
         snapshot.analysis.active_seconds < 7.99 ||
         snapshot.analysis.spectral_confidence < 0.99f) {
         std::fprintf(stderr,
-            "snapshot: ready=%d duration=%.9f active=%.9f spectral_confidence=%.9f\n",
+            "snapshot: ready=%d duration=%.12f active=%.12f spectral_confidence=%.9f\n",
             snapshot.report_ready ? 1 : 0, snapshot.analysis.duration_seconds,
             snapshot.analysis.active_seconds, snapshot.analysis.spectral_confidence);
         return fail(4, "signal scan summary contract");
@@ -56,6 +56,14 @@ int main() {
         !std::isfinite(report.upper_bass_prominence_db) ||
         !std::isfinite(report.spectral_separation_db) ||
         report.confidence <= 0.0f || report.confidence > 0.90f) {
+        const auto& a = snapshot.analysis;
+        std::fprintf(stderr,
+            "summary: duration=%.12f active=%.12f spectral=%.9f crest_p90=%.6f high_crest=%.6f integrated=%.6f\n",
+            a.duration_seconds, a.active_seconds, a.spectral_confidence,
+            a.crest_p90_db, a.high_crest_seconds_ratio, a.integrated_rms_db);
+        for (std::size_t i = 0; i < a.band_prominence_db.size(); ++i)
+            std::fprintf(stderr, "band[%zu]: rms=%.6f prominence=%.6f\n",
+                         i, a.band_rms_db[i], a.band_prominence_db[i]);
         std::fprintf(stderr,
             "bass report: sufficient=%d class=%u deep=%.6f upper=%.6f separation=%.6f confidence=%.6f crest=%.6f high_crest_ratio=%.6f\n",
             report.sufficient_data ? 1 : 0,

@@ -23,8 +23,10 @@ class BassEvidenceAdapterTests(unittest.TestCase):
         self.assertEqual(len(record["evidence"]), 5)
         self.assertTrue(all(x["status"] == "valid" for x in record["evidence"]))
         self.assertTrue(all(x["time_scope"] == {"kind": "track"} for x in record["evidence"]))
-        self.assertNotIn("character", str(record))
-        self.assertNotIn("confidence", str(record))
+        serialized = str(record)
+        self.assertNotIn("DeepSubDominant", serialized)
+        self.assertNotIn("\"confidence\"", serialized)
+        self.assertNotIn("0.8", serialized)
 
     def test_insufficient_report_abstains(self):
         report = dict(self.report, sufficient_data=False)

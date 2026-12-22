@@ -187,6 +187,74 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate replicate seeds"):
             summarize_counterfactual_matrix([result(1.0), result(1.0)])
 
+    def test_matrix_summary_preserves_abstention_and_support_transitions(self):
+        def result(seed, reference_status, variant_status, delta):
+            return {
+                "fusion_performed": False,
+                "changed_parameter": "low_support_probe",
+                "seed": seed,
+                "specialists": {
+                    "spatial_production": {
+                        "feature_count": 1,
+                        "features": [{
+                            "name": "spatial_production.support_probe",
+                            "delta": delta,
+                            "reference_status": reference_status,
+                            "variant_status": variant_status,
+                        }],
+                    }
+                },
+            }
+
+        report = summarize_counterfactual_matrix([
+            result(11, "valid", "valid", 0.25),
+            result(12, "valid", "insufficient_support", None),
+            result(13, "not_observable", "abstained", None),
+        ])
+        specialist = report["factors"]["low_support_probe"]["spatial_production"]
+        feature = specialist["features"][0]
+        self.assertEqual(feature["valid_in_both_replicates"], 1)
+        self.assertEqual(feature["changed_valid_replicates"], 1)
+        self.assertEqual(feature["status_transitions"], 2)
+        self.assertEqual(
+            feature["status_transition_counts"],
+            {
+                "valid->insufficient_support": 1,
+                "not_observable->abstained": 1,
+            },
+        )
+        self.assertEqual(specialist["valid_fraction"], 1.0 / 3.0)
+        self.assertEqual(specialist["status_transition_fraction"], 2.0 / 3.0)
+
+        with self.assertRaisesRegex(ValueError, "non-valid matched evidence"):
+            summarize_counterfactual_matrix([
+                result(21, "valid", "insufficient_support", 0.1),
+            ])
+        with self.assertRaisesRegex(ValueError, "finite delta"):
+            summarize_counterfactual_matrix([
+                result(22, "valid", "valid", None),
+            ])
+
+    def test_rejects_unknown_evidence_status_in_matrix(self):
+        malformed = {
+            "fusion_performed": False,
+            "changed_parameter": "status_probe",
+            "seed": 31,
+            "specialists": {
+                "spatial_production": {
+                    "feature_count": 1,
+                    "features": [{
+                        "name": "spatial_production.status_probe",
+                        "delta": None,
+                        "reference_status": "maybe",
+                        "variant_status": "valid",
+                    }],
+                }
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "unknown evidence status"):
+            summarize_counterfactual_matrix([malformed])
+
     def test_rejects_more_than_one_changed_configuration_field(self):
         reference = self._config()
         variant = dataclasses.replace(

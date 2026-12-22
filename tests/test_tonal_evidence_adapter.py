@@ -9,11 +9,12 @@ from specialists.tonal_harmonic.evidence_adapter import (
 
 def _frame():
     return {
-        "frame_index": 7,
-        "start_seconds": 0.25,
-        "end_seconds": 0.50,
+        "frame_index": 3,
+        "start_seconds": 0.256,
+        "end_seconds": 0.4266666666666667,
         "sample_rate_hz": 48000.0,
         "fft_size": 8192,
+        "hop_size": 4096,
         "window_id": "hann-symmetric-n-minus-one",
         "psd_normalization": "one-sided-power-per-hz-window-energy",
         "psd_reference": "research-radix2-fft-v1",
@@ -77,6 +78,12 @@ class TonalEvidenceAdapterTests(unittest.TestCase):
         frame = _frame()
         frame["end_seconds"] = frame["start_seconds"]
         with self.assertRaisesRegex(ValueError, "time bounds"):
+            to_shared_evidence_record(_result(), "analysis-tonal", frame)
+
+    def test_frame_time_must_match_declared_fft_and_hop(self):
+        frame = _frame()
+        frame["hop_size"] = 2048
+        with self.assertRaisesRegex(ValueError, "frame timing"):
             to_shared_evidence_record(_result(), "analysis-tonal", frame)
 
     def test_valid_measurement_must_be_finite(self):

@@ -1,4 +1,5 @@
 import dataclasses
+import json
 import os
 import unittest
 from pathlib import Path
@@ -88,6 +89,47 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
                     results.append(self._run_pair(base, variant, parameter))
 
         report = summarize_counterfactual_matrix(results)
+        report_path = os.environ.get("PSYCHIC_COUNTERFACTUAL_REPORT")
+        if report_path:
+            output = Path(report_path)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            artifact = {
+                "artifact_schema_version": "1.0.0",
+                "experiment": {
+                    "factors": [
+                        "stereo_width",
+                        "movement_extent",
+                        "source_spacing_hz",
+                        "reverb_decay_s",
+                        "source_level_offsets_db",
+                    ],
+                    "seeds": list(seeds),
+                    "matched_pairs": len(results),
+                    "scene_renders": len(results) * 2,
+                    "specialists": [
+                        "bass_character",
+                        "rhythm_percussion",
+                        "tonal_harmonic",
+                        "spatial_production",
+                    ],
+                    "audio_retained": False,
+                    "fusion_performed": False,
+                    "interpretation": (
+                        "Synthetic diagnostic responses only; not perceptual "
+                        "ground truth, statistical inference, or production validation."
+                    ),
+                },
+                "summary": report,
+                "comparisons": results,
+            }
+            output.write_text(
+                json.dumps(artifact, indent=2, sort_keys=True) + "\\n",
+                encoding="utf-8",
+            )
+            persisted = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(persisted["summary"], report)
+            self.assertEqual(len(persisted["comparisons"]), len(seeds) * 5)
+
         self.assertEqual(report["factor_count"], 5)
         self.assertFalse(report["fusion_performed"])
         self.assertEqual(

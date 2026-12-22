@@ -126,6 +126,43 @@ class RhythmFeatureTests(unittest.TestCase):
             click_features["rhythm_percussion.detected_spectral_events"], 1
         )
 
+    def test_pitch_glide_can_trigger_spectral_flux_without_percussion(self):
+        # A continuous chirp has no discrete drum attacks, but its spectral
+        # profile moves through the sparse frequency probes.
+        rate = 8000
+        duration = 4.0
+        count = int(rate * duration)
+        samples = []
+        phase = 0.0
+        for index in range(count):
+            t = index / rate
+            frequency = 180.0 + 420.0 * t / duration
+            phase += 2.0 * math.pi * frequency / rate
+            samples.append(0.25 * math.sin(phase))
+        result = extract_rhythm_features(samples, rate, 256, 64)
+        self.assertEqual(result["status"], "valid")
+        features = result["features"]
+        self.assertGreater(features["rhythm_percussion.spectral_flux_peak"], 0.0)
+        # This is an intentional confound: spectral change is not proof of
+        # percussion, so flux must remain evidence rather than a class label.
+        self.assertGreaterEqual(
+            features["rhythm_percussion.detected_spectral_events"], 0
+        )
+
+    def test_stationary_noise_has_finite_spectral_flux_diagnostics(self):
+        # Deterministic pseudo-noise keeps the test reproducible and verifies
+        # that noisy spectra remain measurable rather than causing NaNs.
+        state = 17
+        samples = []
+        for _ in range(8000 * 3):
+            state = (1103515245 * state + 12345) & 0x7fffffff
+            samples.append(((state / 0x7fffffff) * 2.0 - 1.0) * 0.15)
+        result = extract_rhythm_features(samples, 8000, 256, 64)
+        self.assertEqual(result["status"], "valid")
+        features = result["features"]
+        self.assertTrue(math.isfinite(features["rhythm_percussion.spectral_flux_peak"]))
+        self.assertTrue(math.isfinite(features["rhythm_percussion.spectral_flux_onset_density_hz"]))
+
     def test_schema_does_not_claim_instrument_identity(self):
         result = extract_rhythm_features(click_train(), 8000, 256, 64)
         self.assertEqual(result["status"], "valid")

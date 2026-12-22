@@ -109,3 +109,18 @@ The smoke runner does not perform feature fusion, shared learning, perceptual va
 3. Define a safe, testable runtime boundary for the existing Tonal diagnostic extractor, including the unresolved PSD/window metadata contract.
 4. Add counterfactual shared-scene families and ensure independent specialist outputs remain independently scored.
 5. Only then introduce typed evidence relationships and evaluate whether cooperation improves held-out selective performance over independent baselines.
+
+
+### Bass native PCM-path integration checkpoint — 2026-12-22
+
+The existing Bass classifier consumes `TrackAnalysisSummary`, not raw PCM. The existing host-side `AdaptiveTrackScanSession::add_audio_block` already provides the correct worker-thread path from decoded interleaved PCM to that summary. A new native test, `tests/bass_shared_pcm_integration_tests.cpp`, now exercises this real path:
+
+- feeds an 8-second deterministic stereo 60 Hz synthetic signal in 100 ms PCM blocks;
+- finalizes the existing scan session;
+- passes its actual `TrackAnalysisSummary` to `BassCharacterIntelligence::classify`;
+- checks the expected deep-sub-dominant diagnostic and finite bounded report;
+- verifies a completed silent scan abstains instead of manufacturing Bass evidence.
+
+This does not alter Bass classifier thresholds, categories, training, or production audio processing. It is a native integration test of the pre-existing host-side analyzer/classifier chain.
+
+**Important distinction:** this Bass PCM test currently uses its own deterministic native fixture. It does not yet consume the exact WAV produced by the Python shared-scene runner. A cross-language artifact bridge is still required before Bass can be counted as a participant in that runner's common-scene exchange. CI must pass on the exact commit before the native integration checkpoint is called verified.

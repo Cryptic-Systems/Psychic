@@ -212,3 +212,19 @@ This demonstrates that resolvability depends jointly on partial spacing, analysi
 CI for code commit `f0c709d2fb05e4e516b00398fbbc02431b2df2c2` passed Linux and Windows unit tests, Android NDK build, Flutter FFI validation and dataset-contract validation; macOS was skipped by workflow configuration. Run: https://github.com/Cryptic-Systems/Psychic/actions/runs/51034500481
 
 The next meaningful estimator experiment is to compute prominence and concentration for both components on these same time-domain fixtures, then compare fixed-bin, fixed-Hz and window-main-lobe-aware references across the FFT/window grid. Keep peak-count resolution evidence separate from prominence evidence; one must not be used as a substitute for the other. A candidate still needs band-edge, matched-bandwidth noise, relative-level and independent fixture tests before any promotion.
+
+
+### Rendered-pair prominence comparison — 2026-12-22
+
+The time-domain two-tone fixture now also evaluates the experimental fixed-30-Hz local-reference prominence for the weaker component. It renders the same two sinusoids (1:0.5 amplitude ratio) through rectangular and symmetric Hann windows at FFT sizes 4096, 8192 and 16384. For each expected weaker-component region, the strongest bin within +/-12 Hz of its nominal frequency is selected, then compared with the mean PSD in a +/-30 Hz neighbourhood excluding the selected bin.
+
+Across all six FFT/window combinations, the 80 Hz-separated pair's weaker-component prominence must exceed the 20 Hz pair's value by more than 3 dB. Linux and Windows unit tests both pass this regression, as do Android NDK, Flutter FFI and dataset-contract validation. macOS is skipped by workflow configuration. CI: https://github.com/Cryptic-Systems/Psychic/actions/runs/51035992591
+
+Important interpretation:
+- For the 20 Hz pair at the shortest FFT, the weaker-component search region can select energy on a shared/merged lobe or shoulder; it is not proof that an independent local maximum exists. Peak-count and prominence diagnostics therefore remain separate.
+- The test demonstrates discrimination between these two controlled renderer settings, not a general resolution threshold or a calibrated tonality score.
+- The +/-12 Hz target-region search and +/-30 Hz reference are fixture parameters, not validated production settings.
+- The reference includes spectral energy from the other partial for close spacing, which is part of the observed interaction. No attempt is made to subtract or model that contribution.
+- No extractor, masking-strength, evidence-contract or production-audio behavior was changed.
+
+Next: measure both components' peak location error, target-region prominence, SFM and concentration under relative-level sweeps and matched-bandwidth noise; include off-bin frequencies and band edges. Then compare the fixed-Hz reference with a window-response-aware spectral-template fit. A simple distant sideband/annulus reference is not assumed to be better: window sidelobes and near-zero Hann regions can make its denominator highly unstable. Any estimator candidate must demonstrate robustness across independent phases/seeds, windows, FFT sizes, sample rates and close-partial spacing before promotion.

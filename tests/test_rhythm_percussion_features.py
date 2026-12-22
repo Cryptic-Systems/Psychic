@@ -60,7 +60,9 @@ class RhythmFeatureTests(unittest.TestCase):
         result = extract_rhythm_features(click_train(), 8000, 256, 64)
         record = to_shared_evidence_record(result, "rhythm-scene-001")
         self.assertEqual(record["specialist_id"], "rhythm_percussion")
-        self.assertEqual(len(record["evidence"]), 8)
+        self.assertEqual(len(record["evidence"]), 9)
+        self.assertIn("rhythm_percussion.spectral_flux_peak",
+                      {item["name"] for item in record["evidence"]})
         self.assertTrue(all(item["provenance"]["origin"] == "measured"
                             for item in record["evidence"]))
         self.assertTrue(all("confidence" not in item for item in record["evidence"]))

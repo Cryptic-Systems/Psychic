@@ -152,3 +152,20 @@ An independent scalar calculation predicts approximate peak-prominence values of
 The spread is about 0.75 dB despite identical physical peak width and amplitude. The regression test asserts that this spread remains observable in the current implementation. This is a characterization test, not a desired invariant and not a perceptual result. It intentionally makes the present limitation explicit; when the estimator is redesigned around a declared physical neighbourhood, replace this assertion with a resolution-stability oracle.
 
 This fixture operates directly on constructed PSD arrays. It does not model window leakage, FFT main-lobe shape, or a complete time-domain windowed-signal analysis. Those remain separate experiments.
+
+
+### Fixed-physical-width neighbourhood prototype — 2026-12-22
+
+A test-only comparison now evaluates a second local-reference definition on the same fixed-30-Hz Gaussian PSD peak at 48 kHz and FFT sizes 4096, 8192 and 16384. The prototype averages neighbouring PSD samples within a 30 Hz half-width, excluding the peak bin. It is compared with the current production-shaped research extractor's fixed two-bin radius.
+
+The regression requires the fixed-Hz prototype's prominence spread to remain below 0.2 dB across those three resolutions, while the fixed-bin reference remains above 0.5 dB. This demonstrates that a physical-width neighbourhood can remove most of the *specific fixed-PSD-shape resolution confound*.
+
+Limits:
+- This is a controlled PSD-level Gaussian fixture, not a time-domain windowed signal.
+- The prototype does not compensate for window main-lobe shape, leakage, scalloping loss, or off-bin peak placement.
+- A 30 Hz half-width is an experimental setting, not a selected universal parameter. It may be inappropriate at low frequencies, near Bark-band edges, or for closely spaced partials.
+- The prototype is not wired into the extractor, evidence contract, masking model, or production audio path.
+
+Repository source-tree audit at this commit found no canonical production FFT/PSD implementation under `src/`; the production Bark module consumes band-oriented data, while FFT/PSD fixtures and KISS FFT usage are test-side. Therefore there is currently no production PSD/window metadata contract to reuse. Do not invent a duplicate production contract or silently add window assumptions to `TonalityPsdView`.
+
+Next experiment: compare fixed-Hz and window-main-lobe-aware references on time-domain single tones, two-tone pairs with controlled spacing/level, and matched-energy narrow-band noise. A candidate should only advance if it preserves close-partial discrimination while remaining stable across FFT size, sample rate and window. Keep all candidate calculations test-side until a real upstream PSD producer and its metadata are identified.

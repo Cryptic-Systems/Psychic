@@ -169,3 +169,30 @@ Limits:
 Repository source-tree audit at this commit found no canonical production FFT/PSD implementation under `src/`; the production Bark module consumes band-oriented data, while FFT/PSD fixtures and KISS FFT usage are test-side. Therefore there is currently no production PSD/window metadata contract to reuse. Do not invent a duplicate production contract or silently add window assumptions to `TonalityPsdView`.
 
 Next experiment: compare fixed-Hz and window-main-lobe-aware references on time-domain single tones, two-tone pairs with controlled spacing/level, and matched-energy narrow-band noise. A candidate should only advance if it preserves close-partial discrimination while remaining stable across FFT size, sample rate and window. Keep all candidate calculations test-side until a real upstream PSD producer and its metadata are identified.
+
+
+### Close-partial and matched-energy noise counterfactuals — 2026-12-22
+
+Two additional deterministic PSD-level research tests now characterize how the fixed-physical-width reference behaves in distinct spectral conditions.
+
+**Two-tone spacing probe**
+- Constructed two equal-amplitude Gaussian spectral lobes (3 Hz standard deviation) around 1 kHz, with separations of 20 Hz and 80 Hz.
+- Measured the lower component's prominence against the experimental 30 Hz half-width local reference.
+- The test requires the 80 Hz pair's lower-peak prominence to exceed the 20 Hz pair by more than 3 dB.
+- This checks that the reference does not erase all spacing sensitivity. It does not establish a universal resolvability threshold: both lobe shapes are idealized PSD fixtures, not windowed time-domain sinusoids, and the result depends on the selected 30 Hz reference width.
+
+**Matched-energy concentration probe**
+- Constructed a narrow Gaussian spectral tone near 1 kHz and deterministic pseudo-random positive spectral energy distributed across the same Bark band.
+- Normalized the noise fixture's total in-band PSD sum to the tone fixture's sum.
+- The test requires the tone's partial spectral flatness to be lower than the matched-energy noise fixture's.
+- This validates the direction of a mathematical concentration descriptor under this controlled fixture. It does not establish perceptual tonality, audibility, masking strength, or a tone/noise classifier.
+
+**CI and correction record**
+- Initial commit `96139c9c603ea73300443865ceb53673cec3429e` failed the Tonal test on both Linux and Windows at the fixture assertion that both in-band energy sums were positive. Build/configuration succeeded; the other test targets and platform jobs passed.
+- Root cause: the initial noise-energy accumulation included the entire PSD vector, while the tone/noise fixture construction was restricted to the selected Bark band; more importantly, the selected band had been chosen incorrectly in the initial test. The corrected fixture explicitly locates the Bark band containing 1 kHz and computes both fixture energies within that band.
+- Corrected commit `bafa5c73714321ba7001b8f45f69ec13aadc8bf1` passed Linux unit tests, Windows unit tests, Android NDK build, Flutter FFI validation, and dataset-contract validation. macOS remains skipped by workflow configuration. CI run: https://github.com/Cryptic-Systems/Psychic/actions/runs/51031324512
+
+**Interpretation and next gate**
+These probes add useful adversarial coverage but do not validate the 30 Hz reference as a general estimator. In particular, a close second partial can contribute to the local reference and depress the measured prominence; a wider pair is more isolated. A fixed width may therefore trade resolution stability against close-partial discrimination. Do not tune the width to make these two fixtures pass and then call it perceptually correct.
+
+Next, build time-domain two-tone fixtures at controlled frequency spacing and relative level, render them through multiple windows and FFT sizes, and compare measured PSDs against the direct-PSD fixtures. Include matched-bandwidth noise and band-edge cases. Report both partials' prominence, SFM, peak-bin stability and abstention/support. Keep all candidate estimators test-side; do not change the extractor, evidence contract, masking model or production audio path until a canonical PSD producer and its window/normalization metadata are identified and numerical acceptance criteria are independently justified.

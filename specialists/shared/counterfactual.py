@@ -11,6 +11,7 @@ from dataclasses import asdict
 from typing import Any
 
 from specialists.shared.shared_scene_runner import run_shared_scene
+from specialists.shared.evidence_contract import validate_evidence_record
 
 
 def _finite(value: Any) -> bool:
@@ -23,6 +24,7 @@ def _records_by_specialist(result: dict) -> dict[str, dict]:
         raise ValueError("scene result must include evidence_records")
     mapped = {}
     for record in records:
+        validate_evidence_record(record)
         specialist = record.get("specialist_id")
         if specialist in mapped:
             raise ValueError("duplicate specialist in scene result")

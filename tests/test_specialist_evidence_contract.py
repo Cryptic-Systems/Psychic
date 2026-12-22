@@ -79,6 +79,12 @@ class SpecialistEvidenceContractTests(unittest.TestCase):
         validate_evidence_record(item)
         self.assertNotEqual(item["evidence"][0]["provenance"]["origin"], "human_gold")
 
+    def test_rejects_integer_values_outside_finite_float_range(self):
+        item = record()
+        item["evidence"][0]["value"] = 10 ** 10000
+        with self.assertRaisesRegex(ValueError, "finite"):
+            validate_evidence_record(item)
+
     def test_does_not_mutate_caller_data(self):
         item = record()
         before = copy.deepcopy(item)

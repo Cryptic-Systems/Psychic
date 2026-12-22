@@ -1,3 +1,4 @@
+import math
 import unittest
 
 from specialists.rhythm_percussion.features import (
@@ -31,7 +32,9 @@ class RhythmLowSupportTests(unittest.TestCase):
         self.assertTrue(all(item["value"] is None for item in record["evidence"]))
 
     def test_constant_nonzero_signal_abstains_when_no_envelope_onsets_exist(self):
-        result = extract_rhythm_features([0.1] * (1024 * 8), 24000)
+        samples = [0.1 * math.sin(2.0 * math.pi * 750.0 * index / 24000.0)
+                   for index in range(1024 * 8)]
+        result = extract_rhythm_features(samples, 24000)
         self.assertEqual(result["status"], "abstained")
         self.assertEqual(result["abstention_reason"], "no_envelope_onsets")
 

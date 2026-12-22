@@ -193,7 +193,7 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         kind = config.source_kinds[source_id] if config.source_kinds else "harmonic"
         mono_sources.append([
             _source(i, config.sample_rate, config.duration_s, freq, phase, source_rng, kind,
-                    (random.Random(source_seed + 1009 * (config.source_waveform_group_ids[source_id] + 1))
+                    (random.Random(source_seed + 1000003 + 7919 * (config.source_waveform_group_ids[source_id] + 1))
                      if config.source_waveform_correlation and config.source_waveform_correlation[source_id] > 0.0
                      else None),
                     (config.source_waveform_correlation[source_id]

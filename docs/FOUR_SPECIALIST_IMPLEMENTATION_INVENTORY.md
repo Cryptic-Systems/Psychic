@@ -58,6 +58,8 @@ The matrix now repeats all five controlled factors across three deterministic se
 
 The matrix summarizer groups observations by factor, specialist and feature without pooling unlike feature units. For each feature it reports valid-pair count, changed-value count, status transitions, median delta, median absolute deviation and nonzero direction consistency. Each factor report records the unique replicate seeds and rejects missing or duplicate seed identities, changing specialist participation, changing feature sets, inconsistent counts and non-finite deltas. These are descriptive repeatability summaries only; three synthetic seeds do not establish statistical significance, real-recording generalization or perceptual validity. They do not infer cross-specialist agreement or fuse evidence.
 
+The native CTest now writes a machine-readable JSON artifact when its report path is supplied by CMake. The artifact contains experiment metadata, the feature-level summary and each matched comparison (including seed, statuses, deltas and provenance), but never audio bytes or temporary WAV paths. Linux CI uploads it as `four-specialist-counterfactual-diagnostics-linux` for inspection. This makes the synthetic responses auditable rather than leaving only pass/fail assertions; it does not change their research-only interpretation.
+
 ## Next implementation gates
 
 1. Review the first repeated-seed results for features with weak support, unstable direction or frequent status transitions; do not promote any feature solely because it responds to a synthetic control.

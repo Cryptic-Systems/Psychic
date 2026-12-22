@@ -60,6 +60,19 @@ The matrix summarizer groups observations by factor, specialist and feature with
 
 The native CTest now writes a machine-readable JSON artifact when its report path is supplied by CMake. The artifact contains experiment metadata, the feature-level summary and each matched comparison (including seed, statuses, deltas and provenance), but never audio bytes or temporary WAV paths. Linux CI uploads it as `four-specialist-counterfactual-diagnostics-linux` for inspection. This makes the synthetic responses auditable rather than leaving only pass/fail assertions; it does not change their research-only interpretation.
 
+## First repeated-seed response review — verified 2026-12-22
+
+The first uploaded matrix was downloaded and inspected from CI run [`51085142686`](https://github.com/Cryptic-Systems/Psychic/actions/runs/51085142686), commit [`483229e`](https://github.com/Cryptic-Systems/Psychic/commit/483229e27da6ae812d250c24199b18bec89a25a8). The artifact contains 15 matched pairs, 30 scene renders and three seeds per factor. All four specialists had 100% valid feature coverage in every factor/seed group; this is coverage on this generated test matrix, not evidence of real-world coverage.
+
+Descriptive observations from the 5 × 4 factor/specialist groups:
+
+- Spatial emitted at least one changed valid feature in 20/21 features for each of the five factors. The sole invariant feature was `pan_autocorrelation_peak_lag_windows`. Direction consistency was high for movement extent (1.00), stereo width (0.983), source-level offsets (0.967) and reverb decay (0.925); source spacing was lower (0.733). These aggregate figures describe repeatability of nonzero directions, not accuracy or useful sensitivity. Several changed features have extremely small deltas, so raw changed-feature counts must not be treated as effect size.
+- Tonal was invariant across all 96 features for source-level offsets and source spacing. This is consistent with the current one-frame PSD/Bark diagnostic representation not encoding those scene controls; it is not proof that tonal perception is unaffected. For movement, reverb and stereo width, 72–73 of 96 features changed.
+- Bass changed 3–5 of 5 features per factor; Rhythm changed 4–8 of 9. Their direction-consistency summaries are high on some factors, but small feature counts and synthetic-only evidence limit interpretation.
+- All groups had zero status transitions and full valid-pair coverage. This means the current controlled scenes did not exercise abstention/invalidity behavior; robustness and selective coverage remain untested.
+
+The most actionable next experiments are therefore (1) add controlled spatial/tonal scenes that separate source spacing, source-level balance and stereo geometry, then test whether the extractor's measured representation should respond; (2) inspect absolute deltas relative to each feature's meaningful scale instead of relying on changed/not-changed counts; and (3) add deliberate low-support, out-of-range and ambiguous scenes to exercise abstention/status transitions. Do not add artificial sensitivity merely to make every factor change every feature. Preserve specialist ownership and no-fusion semantics.
+
 ## Next implementation gates
 
 1. Review the first repeated-seed results for features with weak support, unstable direction or frequent status transitions; do not promote any feature solely because it responds to a synthetic control.

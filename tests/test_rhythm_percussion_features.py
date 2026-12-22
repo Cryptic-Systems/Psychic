@@ -69,6 +69,34 @@ class RhythmFeatureTests(unittest.TestCase):
         self.assertEqual(record["evidence"][0]["status"], "abstained")
         self.assertIsNone(record["evidence"][0]["value"])
 
+    def test_gain_scaling_preserves_normalized_rhythm_descriptors(self):
+        base = click_train()
+        quiet = [sample * 0.25 for sample in base]
+        loud = [sample * 2.0 for sample in base]
+        baseline = extract_rhythm_features(base, 8000, 256, 64)["features"]
+        quiet_features = extract_rhythm_features(quiet, 8000, 256, 64)["features"]
+        loud_features = extract_rhythm_features(loud, 8000, 256, 64)["features"]
+        for key in ("rhythm_percussion.onset_density_hz",
+                    "rhythm_percussion.pulse_periodicity",
+                    "rhythm_percussion.pulse_rate_hz"):
+            self.assertAlmostEqual(baseline[key], quiet_features[key], delta=1e-9)
+            self.assertAlmostEqual(baseline[key], loud_features[key], delta=1e-9)
+
+    def test_periodic_amplitude_modulation_can_mimic_onsets(self):
+        # A sustained carrier with smooth 2 Hz amplitude modulation has no
+        # discrete percussion attacks, yet the RMS envelope sees periodic rises.
+        rate = 8000
+        duration = 8.0
+        samples = [
+            (0.5 + 0.4 * math.sin(2.0 * math.pi * 2.0 * i / rate)) *
+            math.sin(2.0 * math.pi * 220.0 * i / rate)
+            for i in range(int(rate * duration))
+        ]
+        result = extract_rhythm_features(samples, rate, 256, 64)
+        self.assertEqual(result["status"], "valid")
+        self.assertGreater(result["features"]["rhythm_percussion.pulse_periodicity"], 0.1)
+        self.assertGreater(result["features"]["rhythm_percussion.onset_density_hz"], 0.5)
+
     def test_schema_does_not_claim_instrument_identity(self):
         result = extract_rhythm_features(click_train(), 8000, 256, 64)
         self.assertEqual(result["status"], "valid")

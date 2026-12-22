@@ -58,6 +58,9 @@ jobs:
       - name: Run adversarial frame-local stress audit tests
         run: |
           python -m unittest specialists.spatial_production.synthetic.test_frame_local_adversarial_stress -v
+      - name: Run synthetic generator tests
+        run: |
+          python -m unittest specialists.spatial_production.synthetic.test_generator -v
       - name: Run source waveform correlation counterfactual tests
         run: |
           python -m unittest specialists.spatial_production.synthetic.test_source_correlation_counterfactual_audit -v

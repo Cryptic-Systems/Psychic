@@ -24,6 +24,10 @@ from specialists.bass_character.evidence_adapter import (
     SPECIALIST_VERSION as BASS_ADAPTER_VERSION,
     to_shared_evidence_record as bass_record,
 )
+from specialists.tonal_harmonic.evidence_adapter import (
+    SPECIALIST_VERSION as TONAL_ADAPTER_VERSION,
+    to_shared_evidence_record as tonal_record,
+)
 from specialists.shared.scene_exchange import assemble_scene_exchange
 from specialists.spatial_production.evidence_adapter import (
     SPECIALIST_VERSION as SPATIAL_ADAPTER_VERSION,
@@ -59,8 +63,9 @@ def _read_pcm16_mono(path: Path) -> tuple[int, list[float], int]:
 
 
 def run_shared_scene(seed: int = 731, split: str = "diagnostic",
-                    bass_bridge_path: str | Path | None = None) -> dict:
-    """Run Rhythm and Spatial independently on one exact ephemeral WAV."""
+                    bass_bridge_path: str | Path | None = None,
+                    tonal_bridge_path: str | Path | None = None) -> dict:
+    """Run available specialists independently on one exact ephemeral WAV."""
     if split not in {"train", "validation", "test", "diagnostic"}:
         raise ValueError("invalid split")
     with tempfile.TemporaryDirectory(prefix="psychic-shared-scene-") as directory:
@@ -122,6 +127,7 @@ def run_shared_scene(seed: int = 731, split: str = "diagnostic",
         }
         records = [rhythm_evidence, spatial_evidence]
         bass_report = None
+        tonal_report = None
         if bass_bridge_path is not None:
             completed = subprocess.run(
                 [str(bass_bridge_path), str(wav_path)],
@@ -139,6 +145,22 @@ def run_shared_scene(seed: int = 731, split: str = "diagnostic",
             records.append(bass_evidence)
             manifest["specialist_versions"]["bass_character"] = BASS_ADAPTER_VERSION
 
+        if tonal_bridge_path is not None:
+            completed = subprocess.run(
+                [str(tonal_bridge_path), str(wav_path)],
+                check=True, capture_output=True, text=True,
+            )
+            tonal_report = json.loads(completed.stdout)
+            tonal_frame = {
+                key: tonal_report[key] for key in (
+                    "frame_index", "start_seconds", "end_seconds",
+                    "sample_rate_hz", "fft_size", "window_id",
+                    "psd_normalization", "psd_reference",
+                )
+            }
+            records.append(tonal_record(tonal_report, analysis_id, tonal_frame))
+            manifest["specialist_versions"]["tonal_harmonic"] = TONAL_ADAPTER_VERSION
+
         packet = assemble_scene_exchange(manifest, records)
         return {
             "scene": packet["scene"],
@@ -150,6 +172,12 @@ def run_shared_scene(seed: int = 731, split: str = "diagnostic",
             "spatial_feature_schema": spatial["feature_schema_version"],
             "bass_sufficient_data": (
                 bass_report["sufficient_data"] if bass_report is not None else None
+            ),
+            "tonal_frame_index": (
+                tonal_report["frame_index"] if tonal_report is not None else None
+            ),
+            "tonal_psd_reference": (
+                tonal_report["psd_reference"] if tonal_report is not None else None
             ),
             "generator_version": GENERATOR_VERSION,
             "audio_artifact_retained": False,

@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-GENERATOR_VERSION = "0.6.0"
+GENERATOR_VERSION = "0.7.0"
 
 
 @dataclass(frozen=True)
@@ -44,6 +44,8 @@ class SceneConfig:
     source_envelope_modulation_phases_rad: tuple[float, ...] = ()
     frequency_pan_crossover_hz: float = 700.0
     source_seed: int | None = None
+    source_waveform_group_ids: tuple[int, ...] = ()
+    source_waveform_correlation: tuple[float, ...] = ()
 
 
 def _validate(c: SceneConfig) -> None:
@@ -66,6 +68,8 @@ def _validate(c: SceneConfig) -> None:
         ("source_envelope_modulation_depths", c.source_envelope_modulation_depths),
         ("source_envelope_modulation_rates_hz", c.source_envelope_modulation_rates_hz),
         ("source_envelope_modulation_phases_rad", c.source_envelope_modulation_phases_rad),
+        ("source_waveform_group_ids", c.source_waveform_group_ids),
+        ("source_waveform_correlation", c.source_waveform_correlation),
     ):
         if values and len(values) != c.source_count:
             raise ValueError(f"{name} must be empty or match source_count")
@@ -76,6 +80,12 @@ def _validate(c: SceneConfig) -> None:
         raise ValueError("source envelope modulation depth, rate, and phase must be provided together")
     if bool(c.source_pan_low_offsets) != bool(c.source_pan_high_offsets):
         raise ValueError("source_pan_low_offsets and source_pan_high_offsets must be set together")
+    if any(not isinstance(x, int) or x < 0 for x in c.source_waveform_group_ids):
+        raise ValueError("source_waveform_group_ids must contain non-negative integers")
+    if any(not 0.0 <= x <= 1.0 for x in c.source_waveform_correlation):
+        raise ValueError("source_waveform_correlation values must be in [0, 1]")
+    if c.source_waveform_correlation and not c.source_waveform_group_ids:
+        raise ValueError("source_waveform_correlation requires source_waveform_group_ids")
     if any(not 0.0 <= x <= 0.95 for x in c.source_envelope_modulation_depths):
         raise ValueError("source envelope modulation depths must be in [0, 0.95]")
     if any(not 0.0 <= x <= 20.0 for x in c.source_envelope_modulation_rates_hz):
@@ -118,19 +128,26 @@ def _validate(c: SceneConfig) -> None:
 
 def _source(sample_index: int, sample_rate: int, duration_s: float,
             frequency: float, phase: float, noise: random.Random,
-            kind: str = "harmonic") -> float:
+            kind: str = "harmonic", shared_noise: random.Random | None = None,
+            correlation: float = 0.0) -> float:
     t = sample_index / sample_rate
     envelope = min(1.0, t * 8.0) * min(1.0, max(0.0, (duration_s - t) * 2.0))
+    def noise_sample() -> float:
+        independent = noise.uniform(-1.0, 1.0)
+        if shared_noise is None or correlation <= 0.0:
+            return independent
+        shared = shared_noise.uniform(-1.0, 1.0)
+        return math.sqrt(correlation) * shared + math.sqrt(1.0 - correlation) * independent
     if kind == "harmonic":
         signal = (0.82 * (math.sin(2 * math.pi * frequency * t + phase)
                           + 0.28 * math.sin(2 * math.pi * frequency * 2.01 * t + phase * 0.7)))
-        return envelope * (signal + 0.025 * noise.uniform(-1.0, 1.0))
+        return envelope * (signal + 0.025 * noise_sample())
     if kind == "percussive":
-        transient = math.exp(-t * 18.0) * noise.uniform(-1.0, 1.0)
+        transient = math.exp(-t * 18.0) * noise_sample()
         body = math.sin(2 * math.pi * frequency * t + phase) * math.exp(-t * 5.0)
         return envelope * (0.62 * transient + 0.38 * body)
     modulation = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(2 * math.pi * 3.0 * t + phase))
-    return envelope * modulation * noise.uniform(-0.7, 0.7)
+    return envelope * modulation * noise_sample() * 0.7
 
 
 def _reverb(signal: list[float], sample_rate: int, decay_s: float) -> list[float]:
@@ -175,7 +192,12 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         freq = source_frequency_hz(config, base_frequency, source_id)
         kind = config.source_kinds[source_id] if config.source_kinds else "harmonic"
         mono_sources.append([
-            _source(i, config.sample_rate, config.duration_s, freq, phase, source_rng, kind)
+            _source(i, config.sample_rate, config.duration_s, freq, phase, source_rng, kind,
+                    (random.Random(source_seed + 1009 * (config.source_waveform_group_ids[source_id] + 1))
+                     if config.source_waveform_correlation and config.source_waveform_correlation[source_id] > 0.0
+                     else None),
+                    (config.source_waveform_correlation[source_id]
+                     if config.source_waveform_correlation else 0.0))
             for i in range(n)
         ])
 
@@ -251,7 +273,8 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
     for key in ("source_level_offsets_db", "source_pan_offsets", "source_movement_extents", "source_kinds",
                 "source_frequency_offsets_hz", "source_pan_low_offsets",
                 "source_pan_high_offsets", "source_envelope_modulation_depths",
-                "source_envelope_modulation_rates_hz", "source_envelope_modulation_phases_rad"):
+                "source_envelope_modulation_rates_hz", "source_envelope_modulation_phases_rad",
+                "source_waveform_group_ids", "source_waveform_correlation"):
         construction_truth[key] = list(construction_truth[key])
     manifest = {
         "schema_version": 1,

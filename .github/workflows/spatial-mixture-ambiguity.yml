@@ -13,6 +13,8 @@ on:
       - specialists/spatial_production/synthetic/frame_local_adversarial_stress.py
       - specialists/spatial_production/synthetic/source_correlation_counterfactual_audit.py
       - specialists/spatial_production/synthetic/test_source_correlation_counterfactual_audit.py
+      - specialists/spatial_production/synthetic/magnitude_aware_correlation_evidence_audit.py
+      - specialists/spatial_production/synthetic/test_magnitude_aware_correlation_evidence_audit.py
       - specialists/spatial_production/synthetic/test_frame_local_adversarial_stress.py
       - specialists/spatial_production/synthetic/test_frame_local_trajectory_audit.py
       - specialists/spatial_production/synthetic/test_source_dominance_counterfactual_audit.py
@@ -64,6 +66,9 @@ jobs:
       - name: Run source waveform correlation counterfactual tests
         run: |
           python -m unittest specialists.spatial_production.synthetic.test_source_correlation_counterfactual_audit -v
+      - name: Run magnitude-aware correlation evidence audit tests
+        run: |
+          python -m unittest specialists.spatial_production.synthetic.test_magnitude_aware_correlation_evidence_audit -v
       - name: Run time-frequency spatial cue tests
         run: |
           python -m unittest specialists.spatial_production.synthetic.test_time_frequency_spatial_cues -v
@@ -95,6 +100,10 @@ jobs:
         run: |
           python specialists/spatial_production/synthetic/source_correlation_counterfactual_audit.py --output-dir /tmp/psychic-spatial-source-correlation --report /tmp/psychic-spatial-source-correlation-report.json --seeds 8
           python specialists/spatial_production/synthetic/source_correlation_counterfactual_audit.py --output-dir /tmp/psychic-spatial-source-correlation-100000 --report /tmp/psychic-spatial-source-correlation-report-100000.json --seeds 8 --seed-offset 100000
+      - name: Run magnitude-aware correlation evidence audit on independent seed sets
+        run: |
+          python specialists/spatial_production/synthetic/magnitude_aware_correlation_evidence_audit.py --output-dir /tmp/psychic-spatial-evidence-floor --report /tmp/psychic-spatial-evidence-floor-report.json --seeds 6
+          python specialists/spatial_production/synthetic/magnitude_aware_correlation_evidence_audit.py --output-dir /tmp/psychic-spatial-evidence-floor-100000 --report /tmp/psychic-spatial-evidence-floor-report-100000.json --seeds 6 --seed-offset 100000
       - name: Run adversarial frame-local stress audit on independent seed sets
         run: |
           python specialists/spatial_production/synthetic/frame_local_adversarial_stress.py --output-dir /tmp/psychic-spatial-frame-local-stress --report /tmp/psychic-spatial-frame-local-stress-report.json --seeds 8
@@ -127,6 +136,8 @@ jobs:
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-frame-local-stress-report-100000.json')), indent=2, sort_keys=True))"
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-source-correlation-report.json')), indent=2, sort_keys=True))"
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-source-correlation-report-100000.json')), indent=2, sort_keys=True))"
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-evidence-floor-report.json')), indent=2, sort_keys=True))"
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-evidence-floor-report-100000.json')), indent=2, sort_keys=True))"
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-mixture-ambiguity-report.json')), indent=2, sort_keys=True))"
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-multisource-movement-report.json')), indent=2, sort_keys=True))"
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-multisource-movement-report-100000.json')), indent=2, sort_keys=True))"
@@ -146,6 +157,8 @@ jobs:
             /tmp/psychic-spatial-frame-local-stress-report-100000.json
             /tmp/psychic-spatial-source-correlation-report.json
             /tmp/psychic-spatial-source-correlation-report-100000.json
+            /tmp/psychic-spatial-evidence-floor-report.json
+            /tmp/psychic-spatial-evidence-floor-report-100000.json
             /tmp/psychic-spatial-mixture-ambiguity-report.json
             /tmp/psychic-spatial-multisource-movement-report.json
             /tmp/psychic-spatial-multisource-movement-report-100000.json

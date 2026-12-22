@@ -25,7 +25,7 @@ These are low-cost signal diagnostics, not a perceptual rhythm model:
 - `pulse_rate_hz` is the reciprocal of that lag, when a supported peak exists;
 - `detected_envelope_events` is a peak count after a fixed 80 ms refractory interval.
 
-The onset signal is intentionally simple and can miss quiet attacks, merge dense attacks, or respond to amplitude modulation. Autocorrelation can select subdivisions, multiples, or periodic content unrelated to a listener's perceived beat. Mono envelope analysis cannot establish stereo behaviour or instrument identity.
+The onset signal is intentionally simple and can miss quiet attacks, merge dense attacks, or respond to amplitude modulation. A smooth amplitude-modulated sustained tone is an explicit adversarial counterexample: it can produce periodic envelope rises without discrete percussion attacks. Autocorrelation can select subdivisions, multiples, or periodic content unrelated to a listener's perceived beat. Mono envelope analysis cannot establish stereo behaviour or instrument identity.
 
 No BPM, meter, kick/snare identity, genre, swing, groove quality, or human-perceived dominance is inferred. In particular, low-frequency energy is not labelled as kick and this extractor does not substitute for Bass.
 
@@ -35,7 +35,11 @@ No BPM, meter, kick/snare identity, genre, swing, groove quality, or human-perce
 - periodic synthetic click-train recovery within a broad tolerance;
 - silence and short-clip abstention;
 - invalid input rejection;
-- explicit non-classification boundary.
+- explicit non-classification boundary;
+- gain-invariance checks for normalized descriptors;
+- a smooth amplitude-modulation counterexample showing that periodic envelope rises are not equivalent to percussion attacks.
+
+The Rhythm output can be serialized through `to_shared_evidence_record`, which preserves measured provenance and abstention without inventing calibrated confidence. The tests also verify that this adapter satisfies the shared specialist contract.
 
 The tests are mechanical synthetic checks. They establish deterministic behaviour on constructed signals, not perceptual validity or generalization to music.
 

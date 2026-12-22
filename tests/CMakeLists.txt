@@ -424,6 +424,7 @@ if(Python3_Interpreter_FOUND)
             "PYTHONPATH=${CMAKE_SOURCE_DIR}"
             "PSYCHIC_BASS_WAV_BRIDGE=$<TARGET_FILE:bass_shared_wav_bridge>"
             "PSYCHIC_TONAL_WAV_BRIDGE=$<TARGET_FILE:tonal_shared_wav_diagnostic>"
+            "PSYCHIC_COUNTERFACTUAL_REPORT=${CMAKE_CURRENT_BINARY_DIR}/shared-scene-counterfactual-report.json"
             ${Python3_EXECUTABLE} -m unittest discover
             -s ${CMAKE_SOURCE_DIR}/tests -p test_shared_scene_counterfactuals.py)
     set_tests_properties(shared_scene_counterfactual_diagnostics PROPERTIES

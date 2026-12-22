@@ -8,6 +8,8 @@ so neither is represented by a fabricated placeholder.
 from __future__ import annotations
 
 import hashlib
+import json
+import subprocess
 import struct
 import tempfile
 import wave
@@ -17,6 +19,10 @@ from specialists.rhythm_percussion.features import (
     SCHEMA_VERSION as RHYTHM_VERSION,
     extract_rhythm_features,
     to_shared_evidence_record as rhythm_record,
+)
+from specialists.bass_character.evidence_adapter import (
+    SPECIALIST_VERSION as BASS_ADAPTER_VERSION,
+    to_shared_evidence_record as bass_record,
 )
 from specialists.shared.scene_exchange import assemble_scene_exchange
 from specialists.spatial_production.evidence_adapter import (
@@ -52,7 +58,8 @@ def _read_pcm16_mono(path: Path) -> tuple[int, list[float], int]:
     return rate, mono, channels
 
 
-def run_shared_scene(seed: int = 731, split: str = "diagnostic") -> dict:
+def run_shared_scene(seed: int = 731, split: str = "diagnostic",
+                    bass_bridge_path: str | Path | None = None) -> dict:
     """Run Rhythm and Spatial independently on one exact ephemeral WAV."""
     if split not in {"train", "validation", "test", "diagnostic"}:
         raise ValueError("invalid split")
@@ -61,7 +68,7 @@ def run_shared_scene(seed: int = 731, split: str = "diagnostic") -> dict:
         config = SceneConfig(
             seed=seed,
             sample_rate=24000,
-            duration_s=3.0,
+            duration_s=10.0,
             source_count=2,
             source_kinds=("harmonic", "percussive"),
             source_pan_offsets=(-0.25, 0.25),
@@ -113,9 +120,26 @@ def run_shared_scene(seed: int = 731, split: str = "diagnostic") -> dict:
                 "spatial_production": SPATIAL_ADAPTER_VERSION,
             },
         }
-        packet = assemble_scene_exchange(
-            manifest, [rhythm_evidence, spatial_evidence]
-        )
+        records = [rhythm_evidence, spatial_evidence]
+        bass_report = None
+        if bass_bridge_path is not None:
+            completed = subprocess.run(
+                [str(bass_bridge_path), str(wav_path)],
+                check=True, capture_output=True, text=True,
+            )
+            bass_report = json.loads(completed.stdout)
+            bass_evidence = bass_record(
+                bass_report,
+                analysis_id,
+                {
+                    "observations": bass_report["observations"],
+                    "coverage": bass_report["coverage"],
+                },
+            )
+            records.append(bass_evidence)
+            manifest["specialist_versions"]["bass_character"] = BASS_ADAPTER_VERSION
+
+        packet = assemble_scene_exchange(manifest, records)
         return {
             "scene": packet["scene"],
             "participating_specialists": packet["exchange"]["participating_specialists"],
@@ -124,6 +148,9 @@ def run_shared_scene(seed: int = 731, split: str = "diagnostic") -> dict:
             "evidence_record_count": len(packet["exchange"]["records"]),
             "rhythm_status": rhythm["status"],
             "spatial_feature_schema": spatial["feature_schema_version"],
+            "bass_sufficient_data": (
+                bass_report["sufficient_data"] if bass_report is not None else None
+            ),
             "generator_version": GENERATOR_VERSION,
             "audio_artifact_retained": False,
             "construction_truth_used_as_features": False,

@@ -46,7 +46,8 @@ def to_shared_evidence_record(
     """Adapt one Bark frame with explicit PSD provenance and frame timing.
 
     Required frame metadata: frame_index, start_seconds, end_seconds,
-    sample_rate_hz, fft_size, window_id, psd_normalization, psd_reference.
+    sample_rate_hz, fft_size, hop_size, window_id, psd_normalization,
+    psd_reference. Frame time bounds must match the declared FFT and hop.
     Each band supplies status, valid_bin_count, expected_bin_count and the
     four extractor measurements. The coverage ratio is spectral-bin coverage,
     not temporal coverage or confidence.
@@ -58,7 +59,7 @@ def to_shared_evidence_record(
 
     required = (
         "frame_index", "start_seconds", "end_seconds", "sample_rate_hz",
-        "fft_size", "window_id", "psd_normalization", "psd_reference",
+        "fft_size", "hop_size", "window_id", "psd_normalization", "psd_reference",
     )
     if any(key not in frame for key in required):
         raise ValueError("explicit frame and PSD metadata are required")
@@ -77,6 +78,16 @@ def to_shared_evidence_record(
             frame["fft_size"] < 8 or frame["fft_size"] > 65536 or
             frame["fft_size"] % 2):
         raise ValueError("fft_size must be even and within extractor bounds")
+    if (isinstance(frame["hop_size"], bool) or
+            not isinstance(frame["hop_size"], int) or
+            frame["hop_size"] < 1 or frame["hop_size"] > frame["fft_size"]):
+        raise ValueError("hop_size must be an integer in [1, fft_size]")
+    expected_start = frame["frame_index"] * frame["hop_size"] / frame["sample_rate_hz"]
+    expected_duration = frame["fft_size"] / frame["sample_rate_hz"]
+    tolerance = max(1.0e-9, expected_duration * 1.0e-6)
+    if (abs(frame["start_seconds"] - expected_start) > tolerance or
+            abs((frame["end_seconds"] - frame["start_seconds"]) - expected_duration) > tolerance):
+        raise ValueError("frame timing does not match frame_index, hop_size and FFT size")
     for key in ("window_id", "psd_normalization", "psd_reference"):
         if not isinstance(frame[key], str) or not frame[key].strip():
             raise ValueError(f"{key} must be explicit and non-empty")
@@ -126,7 +137,8 @@ def to_shared_evidence_record(
                     "reference": (
                         f"{frame['psd_reference']};window={frame['window_id']};"
                         f"normalization={frame['psd_normalization']};"
-                        f"fft={frame['fft_size']};rate={frame['sample_rate_hz']}"
+                        f"fft={frame['fft_size']};hop={frame['hop_size']};"
+                        f"rate={frame['sample_rate_hz']}"
                     ),
                 },
                 "confidence": None,

@@ -64,15 +64,17 @@ def to_shared_evidence_record(
     if any(key not in frame for key in required):
         raise ValueError("explicit frame and PSD metadata are required")
     if (isinstance(frame["frame_index"], bool) or
-            not isinstance(frame["frame_index"], int) or frame["frame_index"] < 0):
-        raise ValueError("frame_index must be a non-negative integer")
+            not isinstance(frame["frame_index"], int) or
+            frame["frame_index"] < 0 or frame["frame_index"] > 2**63 - 1):
+        raise ValueError("frame_index must be a bounded non-negative integer")
     if (not _finite(frame["start_seconds"]) or
             not _finite(frame["end_seconds"]) or
             frame["start_seconds"] < 0 or
             frame["end_seconds"] <= frame["start_seconds"]):
         raise ValueError("frame time bounds must be finite and increasing")
-    if not _finite(frame["sample_rate_hz"]) or frame["sample_rate_hz"] <= 0:
-        raise ValueError("sample_rate_hz must be finite and positive")
+    if (not _finite(frame["sample_rate_hz"]) or
+            frame["sample_rate_hz"] < 8000 or frame["sample_rate_hz"] > 384000):
+        raise ValueError("sample_rate_hz must be finite and within 8-384 kHz")
     if (isinstance(frame["fft_size"], bool) or
             not isinstance(frame["fft_size"], int) or
             frame["fft_size"] < 8 or frame["fft_size"] > 65536 or

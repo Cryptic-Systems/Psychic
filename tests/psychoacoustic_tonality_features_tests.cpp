@@ -164,6 +164,47 @@ double fixed_hz_peak_prominence(const std::vector<double>& psd,
                              (neighbour_sum / static_cast<double>(neighbour_count)));
 }
 
+
+double time_domain_weaker_peak_prominence(std::size_t fft_size,
+                                          double separation_hz,
+                                          bool use_hann) {
+    std::vector<std::complex<double>> samples(fft_size);
+    for (std::size_t i = 0u; i < fft_size; ++i) {
+        const double index = static_cast<double>(i);
+        const double window = use_hann
+            ? 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * index /
+                                   static_cast<double>(fft_size - 1u))
+            : 1.0;
+        const double lower_phase = 2.0 * 3.14159265358979323846 *
+            (1000.0 - separation_hz * 0.5) * index / kRate;
+        const double upper_phase = 2.0 * 3.14159265358979323846 *
+            (1000.0 + separation_hz * 0.5) * index / kRate;
+        samples[i] = std::complex<double>(
+            window * (std::sin(lower_phase) + 0.5 * std::sin(upper_phase)),
+            0.0);
+    }
+    radix2_fft(samples);
+    std::vector<double> psd(fft_size / 2u + 1u, 0.0);
+    const double bin_width = kRate / static_cast<double>(fft_size);
+    for (std::size_t bin = 0u; bin < psd.size(); ++bin) {
+        const double one_sided =
+            (bin == 0u || bin == fft_size / 2u) ? 1.0 : 2.0;
+        psd[bin] = one_sided * std::norm(samples[bin]);
+    }
+    const double weaker_frequency = 1000.0 + separation_hz * 0.5;
+    const std::size_t first = static_cast<std::size_t>(std::ceil(
+        (weaker_frequency - 12.0) / bin_width));
+    const std::size_t last = std::min(psd.size() - 1u,
+        static_cast<std::size_t>(std::floor(
+            (weaker_frequency + 12.0) / bin_width)));
+    assert(first <= last);
+    std::size_t peak_bin = first;
+    for (std::size_t bin = first + 1u; bin <= last; ++bin)
+        if (psd[bin] > psd[peak_bin]) peak_bin = bin;
+    return fixed_hz_peak_prominence(
+        psd, fft_size, kRate, peak_bin, 30.0);
+}
+
 }
 
 int main() {
@@ -367,6 +408,21 @@ int main() {
         assert(time_domain_two_tone_peak_count(4096u, 20.0, use_hann) == 1u);
         assert(time_domain_two_tone_peak_count(4096u, 80.0, use_hann) == 2u);
         assert(time_domain_two_tone_peak_count(8192u, 20.0, use_hann) == 2u);
+    }
+
+    // The experimental fixed-30-Hz reference should report stronger evidence
+    // for the weaker component when it is well separated than when the pair
+    // is unresolved/partially merged. This is a fixture-specific diagnostic.
+    for (const std::size_t n : {4096u, 8192u, 16384u}) {
+        for (const bool use_hann : {false, true}) {
+            const double close_prominence =
+                time_domain_weaker_peak_prominence(n, 20.0, use_hann);
+            const double separated_prominence =
+                time_domain_weaker_peak_prominence(n, 80.0, use_hann);
+            assert(std::isfinite(close_prominence));
+            assert(std::isfinite(separated_prominence));
+            assert(separated_prominence > close_prominence + 3.0);
+        }
     }
 
 

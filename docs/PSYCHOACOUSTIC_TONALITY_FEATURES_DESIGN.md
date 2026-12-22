@@ -99,6 +99,20 @@ Synthetic truth records component frequencies, amplitudes, phase, bandwidth and 
 - Later, a separately versioned model adapter may map validated tonality evidence to masker behavior. That adapter needs its own source audit, independent oracle, domain limits and perceptual validation.
 - Keep the future temporal and binaural modules separate. Temporal persistence is not temporal masking; inter-channel differences are not binaural masking by themselves.
 
+## Time-domain window/leakage counterfactual — 2026-12-22
+
+A deterministic test-side radix-2 FFT fixture now renders a 1 kHz-region sinusoid directly in the time domain and compares rectangular and Hann windows at 4096, 8192 and 16384 samples (48 kHz). It evaluates both the nearest exact FFT-bin frequency for each size and a fixed 1000.37 Hz off-bin tone. The test computes the one-sided magnitude-squared spectrum and feeds it to the existing extractor; no audio corpus is committed.
+
+The off-bin rectangular-window prominence varied by more than 4 dB across the tested FFT sizes, and the Hann-window result varied by more than 1 dB. At the shortest FFT, rectangular versus Hann off-bin prominence differed by more than 1 dB. These are test acceptance bounds for reproducing the observed sensitivity, not acceptable production tolerances. Exact-bin rectangular tones also produce extremely high prominence because the neighbouring bins approach the numerical floor; this illustrates why a floor-limited local ratio must not be interpreted as a calibrated perceptual tonality score.
+
+Interpretation:
+- FFT-grid position and window main-lobe/leakage materially affect the current fixed-two-bin prominence.
+- A frequency-aware neighbourhood alone may not remove window dependence; the estimator must account for the declared window response or use a window-normalized/local spectral reference.
+- The current PSD view does not carry window identity or normalization, so it cannot correctly compensate for window response. Do not add compensation until the upstream PSD contract and window metadata are identified.
+- No estimator change, production promotion, masking-strength change, or perceptual claim is justified by this counterfactual.
+
+Next: identify the canonical production PSD/window metadata path, then compare fixed-Hz, Bark-scaled and window-main-lobe-aware neighbourhood definitions on the same fixtures. Add two-tone spacing and matched-energy tone/noise tests before choosing a replacement.
+
 ## Proposed implementation sequence
 
 1. Add a PSD/FFT geometry contract and independent test fixtures if the existing spectral representation does not already provide one.

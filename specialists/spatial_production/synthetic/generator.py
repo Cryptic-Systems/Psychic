@@ -190,8 +190,9 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
         source_rng = random.Random(source_seed + 1009 * (source_id + 1))
         correlation = (config.source_waveform_correlation[source_id]
                        if config.source_waveform_correlation else 0.0)
-        shared_seed = (source_seed + 1000003
-                       + 7919 * (config.source_waveform_group_ids[source_id] + 1))
+        waveform_group = (config.source_waveform_group_ids[source_id]
+                          if config.source_waveform_group_ids else source_id)
+        shared_seed = source_seed + 1000003 + 7919 * (waveform_group + 1)
         shared_noise = random.Random(shared_seed) if correlation > 0.0 else None
         independent_phase = source_rng.uniform(-math.pi, math.pi)
         phase = (random.Random(shared_seed).uniform(-math.pi, math.pi)

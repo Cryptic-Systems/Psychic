@@ -380,6 +380,21 @@ else()
     target_compile_options(bass_shared_wav_bridge PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 
+# Research-only Tonal PSD diagnostic bridge. It deliberately reuses the
+# test-side extractor and does not enter the production DSP library.
+add_executable(tonal_shared_wav_diagnostic
+    tonal_shared_wav_diagnostic.cpp
+    psychoacoustic_tonality_features.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/bark_bands.cpp)
+target_include_directories(tonal_shared_wav_diagnostic PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(tonal_shared_wav_diagnostic PRIVATE /fp:precise)
+else()
+    target_compile_options(tonal_shared_wav_diagnostic PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     add_test(NAME shared_scene_bass_bridge_integration

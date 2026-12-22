@@ -360,6 +360,16 @@ else()
 endif()
 add_test(NAME track_content_features_tests COMMAND track_content_features_tests)
 
+# End-to-end host-side PCM scan into the existing Bass specialist classifier.
+add_executable(bass_shared_pcm_integration_tests bass_shared_pcm_integration_tests.cpp)
+target_include_directories(bass_shared_pcm_integration_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(bass_shared_pcm_integration_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(bass_shared_pcm_integration_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME bass_shared_pcm_integration_tests COMMAND bass_shared_pcm_integration_tests)
+
 # Evidence-limited whole-track bass spectral/dynamic character classification.
 add_executable(bass_character_intelligence_tests bass_character_intelligence_tests.cpp)
 target_include_directories(bass_character_intelligence_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)

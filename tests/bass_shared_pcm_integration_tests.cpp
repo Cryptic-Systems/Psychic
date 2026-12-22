@@ -15,11 +15,12 @@ static int fail(int code, const char* stage) {
 int main() {
     constexpr double sample_rate = 24000.0;
     constexpr std::size_t block_frames = 2400;
-    constexpr std::size_t block_count = 80;
+    constexpr std::size_t block_count = 100;
+    constexpr double duration_seconds = 10.0;
     constexpr double frequency = 60.0;
 
     dsp::AdaptiveTrackScanSession scan;
-    if (!scan.begin(8.0)) return fail(1, "begin signal scan");
+    if (!scan.begin(duration_seconds)) return fail(1, "begin signal scan");
 
     std::vector<float> block(block_frames * 2);
     std::size_t absolute_frame = 0;
@@ -38,8 +39,8 @@ int main() {
 
     const auto snapshot = scan.snapshot();
     if (!snapshot.report_ready ||
-        snapshot.analysis.duration_seconds < 7.99 ||
-        snapshot.analysis.active_seconds < 7.99 ||
+        snapshot.analysis.duration_seconds < 9.99 ||
+        snapshot.analysis.active_seconds < 9.99 ||
         snapshot.analysis.spectral_confidence < 0.99f) {
         std::fprintf(stderr,
             "snapshot: ready=%d duration=%.12f active=%.12f spectral_confidence=%.9f\n",
@@ -75,7 +76,7 @@ int main() {
     }
 
     std::vector<float> silence(block_frames * 2, 0.0f);
-    if (!scan.begin(8.0)) return fail(6, "begin silence scan");
+    if (!scan.begin(duration_seconds)) return fail(6, "begin silence scan");
     for (std::size_t b = 0; b < block_count; ++b)
         if (!scan.add_audio_block(silence.data(), block_frames, 2, sample_rate))
             return fail(7, "add silence PCM block");

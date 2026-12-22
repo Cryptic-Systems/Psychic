@@ -601,7 +601,8 @@ add_test(NAME psychoacoustic_peaq_bounded_adapter_tests
 # linked into dsp_engine or any playback/decision path.
 add_executable(psychoacoustic_tonality_features_tests
     psychoacoustic_tonality_features.cpp
-    psychoacoustic_tonality_features_tests.cpp)
+    psychoacoustic_tonality_features_tests.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/bark_bands.cpp)
 target_include_directories(psychoacoustic_tonality_features_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR})

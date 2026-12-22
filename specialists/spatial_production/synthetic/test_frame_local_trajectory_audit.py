@@ -8,7 +8,7 @@ class FrameLocalTrajectoryAuditTests(unittest.TestCase):
     def test_reports_frame_local_cross_band_diagnostics_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = run_audit(tmp, seeds=6, seed_offset=12000)
-        self.assertEqual(report["scene_count"], 30)
+        self.assertEqual(report["scene_count"], 36)
         self.assertEqual(report["seeds_per_condition"], 6)
         self.assertEqual(len(report["conditions"]), 6)
         self.assertFalse(report["audio_retained"])

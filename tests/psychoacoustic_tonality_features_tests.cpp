@@ -409,12 +409,21 @@ int main() {
     std::vector<double> narrow_tone(kBins, 0.0);
     std::vector<double> narrow_noise(kBins, 0.0);
     const double resolution = kRate / static_cast<double>(kFft);
+    std::size_t tone_band = kBarkBandCount;
+    for (std::size_t i = 0u; i < kBarkBandCount; ++i) {
+        if (1000.0 >= map.bands[i].lower_hz &&
+            1000.0 < map.bands[i].usable_upper_hz) {
+            tone_band = i;
+            break;
+        }
+    }
+    assert(tone_band < kBarkBandCount);
     double tone_energy = 0.0;
     std::uint32_t noise_state = 0x6d2b79f5u;
     for (std::size_t bin = 1u; bin < kBins; ++bin) {
         const double hz = static_cast<double>(bin) * resolution;
-        if (hz < map.bands[band].lower_hz ||
-            hz >= map.bands[band].usable_upper_hz) continue;
+        if (hz < map.bands[tone_band].lower_hz ||
+            hz >= map.bands[tone_band].usable_upper_hz) continue;
         const double offset = (hz - 1000.0) / 3.0;
         narrow_tone[bin] = std::exp(-0.5 * offset * offset);
         tone_energy += narrow_tone[bin];
@@ -440,10 +449,10 @@ int main() {
         tone_view, map, config, tone_features));
     assert(extract_bark_tonality_features(
         noise_view, map, config, noise_features));
-    assert(tone_features.bands[band].status == TonalityFeatureStatus::valid);
-    assert(noise_features.bands[band].status == TonalityFeatureStatus::valid);
-    assert(tone_features.bands[band].partial_spectral_flatness <
-           noise_features.bands[band].partial_spectral_flatness);
+    assert(tone_features.bands[tone_band].status == TonalityFeatureStatus::valid);
+    assert(noise_features.bands[tone_band].status == TonalityFeatureStatus::valid);
+    assert(tone_features.bands[tone_band].partial_spectral_flatness <
+           noise_features.bands[tone_band].partial_spectral_flatness);
 
     return 0;
 }

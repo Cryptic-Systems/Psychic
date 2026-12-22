@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from typing import Iterable, Mapping
 
-SCHEMA_VERSION = "rhythm-percussion-features-0.1.0"
+SCHEMA_VERSION = "rhythm-percussion-features-0.2.0"
 
 
 def _finite(value: object) -> bool:
@@ -19,6 +19,40 @@ def _finite(value: object) -> bool:
         return math.isfinite(value)
     except (OverflowError, TypeError):
         return False
+
+
+def _spectral_profile(frame: list[float], sample_rate_hz: float) -> list[float]:
+    """Return a compact, Hann-windowed Goertzel magnitude profile.
+
+    This is a sparse diagnostic spectrum, not a pitch or instrument analysis.
+    Frequencies are logarithmically spaced to retain coarse low/mid/high evidence.
+    """
+    size = len(frame)
+    upper = min(8000.0, sample_rate_hz * 0.45)
+    if upper <= 60.0:
+        frequencies = [upper * (index + 1) / 12.0 for index in range(12)]
+    else:
+        ratio = (upper / 60.0) ** (1.0 / 11.0)
+        frequencies = [60.0 * ratio ** index for index in range(12)]
+    windowed = []
+    for index, sample in enumerate(frame):
+        window = 0.5 - 0.5 * math.cos(2.0 * math.pi * index / max(1, size - 1))
+        windowed.append((sample - sum(frame) / size) * window)
+    profile = []
+    for frequency in frequencies:
+        omega = 2.0 * math.pi * frequency / sample_rate_hz
+        coefficient = 2.0 * math.cos(omega)
+        q1 = 0.0
+        q2 = 0.0
+        for sample in windowed:
+            q0 = sample + coefficient * q1 - q2
+            q2, q1 = q1, q0
+        power = max(0.0, q1 * q1 + q2 * q2 - coefficient * q1 * q2)
+        profile.append(math.sqrt(power))
+    total = sum(profile)
+    if total <= 1.0e-15:
+        return [0.0] * len(profile)
+    return [value / total for value in profile]
 
 
 def extract_rhythm_features(
@@ -53,6 +87,31 @@ def extract_rhythm_features(
         mean = sum(frame) / frame_size
         energy = sum((value - mean) ** 2 for value in frame) / frame_size
         rms.append(math.sqrt(max(0.0, energy)))
+
+    # Sparse spectral-flux evidence complements the RMS envelope. Normalizing
+    # each profile reduces sensitivity to smooth broadband gain modulation.
+    spectral_profiles = []
+    for start in range(0, len(audio) - frame_size + 1, hop_size):
+        spectral_profiles.append(_spectral_profile(audio[start:start + frame_size], sample_rate_hz))
+    spectral_flux = [0.0]
+    for previous, current in zip(spectral_profiles, spectral_profiles[1:]):
+        spectral_flux.append(sum(max(0.0, right - left)
+                                  for left, right in zip(previous, current)))
+    spectral_flux_peak = max(spectral_flux, default=0.0)
+    if spectral_flux_peak > 1.0e-12:
+        normalized_flux = [value / spectral_flux_peak for value in spectral_flux]
+        flux_events = []
+        last_flux_event = -refractory if 'refractory' in locals() else -max(1, int(round(0.080 * sample_rate_hz / hop_size)))
+        flux_refractory = max(1, int(round(0.080 * sample_rate_hz / hop_size)))
+        for index in range(1, len(normalized_flux) - 1):
+            if (normalized_flux[index] >= 0.20 and
+                    normalized_flux[index] >= normalized_flux[index - 1] and
+                    normalized_flux[index] > normalized_flux[index + 1] and
+                    index - last_flux_event >= flux_refractory):
+                flux_events.append(index)
+                last_flux_event = index
+    else:
+        flux_events = []
 
     peak_rms = max(rms, default=0.0)
     if not math.isfinite(peak_rms) or peak_rms <= 1.0e-12:
@@ -121,11 +180,15 @@ def extract_rhythm_features(
             "rhythm_percussion.pulse_periodicity": max(0.0, min(1.0, best_strength)),
             "rhythm_percussion.pulse_rate_hz": pulse_rate_hz,
             "rhythm_percussion.detected_envelope_events": len(events),
+            "rhythm_percussion.spectral_flux_peak": spectral_flux_peak,
+            "rhythm_percussion.spectral_flux_onset_density_hz": len(flux_events) / duration_seconds if duration_seconds > 0 else 0.0,
+            "rhythm_percussion.detected_spectral_events": len(flux_events),
         },
         "measurement_notes": [
             "Onset density and periodicity are mono-envelope proxies, not beat tracking.",
             "No kick, snare, instrument, genre, or perceptual dominance label is inferred.",
             "Thresholds are fixed engineering diagnostics, not calibrated perceptual thresholds.",
+            "Spectral flux uses a sparse normalized Goertzel profile; it is not a full-resolution onset detector.",
         ],
     }
 
@@ -207,6 +270,9 @@ def to_shared_evidence_record(
             "rhythm_percussion.pulse_periodicity": "normalized_autocorrelation",
             "rhythm_percussion.pulse_rate_hz": "cycles_per_second",
             "rhythm_percussion.detected_envelope_events": "events",
+            "rhythm_percussion.spectral_flux_peak": "normalized_spectral_flux",
+            "rhythm_percussion.spectral_flux_onset_density_hz": "events_per_second",
+            "rhythm_percussion.detected_spectral_events": "events",
         }
         evidence = []
         for name, unit in units.items():

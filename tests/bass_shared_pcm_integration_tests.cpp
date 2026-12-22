@@ -3,16 +3,23 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <vector>
+
+static int fail(int code, const char* stage) {
+    std::fprintf(stderr, "bass_shared_pcm_integration_tests: %s (code %d)\n",
+                 stage, code);
+    return code;
+}
 
 int main() {
     constexpr double sample_rate = 24000.0;
-    constexpr std::size_t block_frames = 2400; // 100 ms
-    constexpr std::size_t block_count = 80;    // 8 seconds
+    constexpr std::size_t block_frames = 2400;
+    constexpr std::size_t block_count = 80;
     constexpr double frequency = 60.0;
 
     dsp::AdaptiveTrackScanSession scan;
-    if (!scan.begin(8.0)) return 1;
+    if (!scan.begin(8.0)) return fail(1, "begin signal scan");
 
     std::vector<float> block(block_frames * 2);
     std::size_t absolute_frame = 0;
@@ -25,18 +32,22 @@ int main() {
             block[i * 2 + 1] = sample;
         }
         if (!scan.add_audio_block(block.data(), block_frames, 2, sample_rate))
-            return 2;
+            return fail(2, "add signal PCM block");
     }
-    if (!scan.finalize()) return 3;
+    if (!scan.finalize()) return fail(3, "finalize signal scan");
 
     const auto snapshot = scan.snapshot();
     if (!snapshot.report_ready ||
         snapshot.analysis.duration_seconds < 7.99 ||
         snapshot.analysis.active_seconds < 7.99 ||
-        snapshot.analysis.spectral_confidence < 0.99f)
-        return 4;
+        snapshot.analysis.spectral_confidence < 0.99f) {
+        std::fprintf(stderr,
+            "snapshot: ready=%d duration=%.9f active=%.9f spectral_confidence=%.9f\n",
+            snapshot.report_ready ? 1 : 0, snapshot.analysis.duration_seconds,
+            snapshot.analysis.active_seconds, snapshot.analysis.spectral_confidence);
+        return fail(4, "signal scan summary contract");
+    }
 
-    // Exercise the real PCM -> TrackAnalysisSummary -> Bass classifier path.
     const auto report =
         dsp::BassCharacterIntelligence::classify(snapshot.analysis);
     if (!report.sufficient_data ||
@@ -44,21 +55,33 @@ int main() {
         !std::isfinite(report.deep_band_prominence_db) ||
         !std::isfinite(report.upper_bass_prominence_db) ||
         !std::isfinite(report.spectral_separation_db) ||
-        report.confidence <= 0.0f || report.confidence > 0.90f)
-        return 5;
+        report.confidence <= 0.0f || report.confidence > 0.90f) {
+        std::fprintf(stderr,
+            "bass report: sufficient=%d class=%u deep=%.6f upper=%.6f separation=%.6f confidence=%.6f crest=%.6f high_crest_ratio=%.6f\n",
+            report.sufficient_data ? 1 : 0,
+            static_cast<unsigned>(report.character),
+            report.deep_band_prominence_db, report.upper_bass_prominence_db,
+            report.spectral_separation_db, report.confidence,
+            report.crest_p90_db, report.high_crest_seconds_ratio);
+        return fail(5, "Bass classifier report expectation");
+    }
 
-    // A completed silent scan must not manufacture Bass evidence.
     std::vector<float> silence(block_frames * 2, 0.0f);
-    if (!scan.begin(8.0)) return 6;
+    if (!scan.begin(8.0)) return fail(6, "begin silence scan");
     for (std::size_t b = 0; b < block_count; ++b)
         if (!scan.add_audio_block(silence.data(), block_frames, 2, sample_rate))
-            return 7;
-    if (!scan.finalize()) return 8;
+            return fail(7, "add silence PCM block");
+    if (!scan.finalize()) return fail(8, "finalize silence scan");
     const auto silent_report =
         dsp::BassCharacterIntelligence::classify(scan.snapshot().analysis);
     if (silent_report.sufficient_data ||
-        silent_report.character != dsp::BassCharacter::Indeterminate)
-        return 9;
+        silent_report.character != dsp::BassCharacter::Indeterminate) {
+        std::fprintf(stderr,
+            "silence report: sufficient=%d class=%u confidence=%.6f\n",
+            silent_report.sufficient_data ? 1 : 0,
+            static_cast<unsigned>(silent_report.character), silent_report.confidence);
+        return fail(9, "silence must abstain");
+    }
 
     return 0;
 }

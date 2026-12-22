@@ -113,7 +113,6 @@ jobs:
         run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-frame-local-stress-report.json')), indent=2, sort_keys=True))"
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-frame-local-stress-report-100000.json')), indent=2, sort_keys=True))"
-        run: |
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-mixture-ambiguity-report.json')), indent=2, sort_keys=True))"
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-multisource-movement-report.json')), indent=2, sort_keys=True))"
           python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-spatial-multisource-movement-report-100000.json')), indent=2, sort_keys=True))"

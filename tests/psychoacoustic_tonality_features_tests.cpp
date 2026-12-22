@@ -256,7 +256,7 @@ int main() {
     for (std::size_t i = 0u; i < time_fft_sizes.size(); ++i) {
         const std::size_t n = time_fft_sizes[i];
         const double bin_width = kRate / static_cast<double>(n);
-        const double bin_centered = 1000.0;
+        const double bin_centered = std::round(1000.0 / bin_width) * bin_width;
         const double off_bin = 1000.37;
         rectangular_off_bin[i] =
             time_domain_tone_prominence(n, off_bin, false);
@@ -270,7 +270,6 @@ int main() {
         assert(std::isfinite(hann_centered));
         assert(std::isfinite(rectangular_off_bin[i]));
         assert(std::isfinite(hann_off_bin[i]));
-        (void)bin_width;
     }
     const auto [rect_min, rect_max] =
         std::minmax_element(rectangular_off_bin.begin(),

@@ -43,6 +43,12 @@ class SharedSceneManifestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_scene_manifest(item)
 
+    def test_rejects_nonfinite_duration(self):
+        item = record("bass_character")
+        item["duration_seconds"] = float("nan")
+        with self.assertRaises(ValueError):
+            validate_scene_manifest(item)
+
     def test_rejects_invalid_digest(self):
         item = record("bass_character")
         item["audio_sha256"] = "not-a-digest"

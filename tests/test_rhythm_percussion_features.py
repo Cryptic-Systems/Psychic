@@ -4,6 +4,7 @@ import unittest
 from specialists.rhythm_percussion.features import (
     SCHEMA_VERSION,
     extract_rhythm_features,
+    to_shared_evidence_record,
 )
 
 
@@ -51,6 +52,22 @@ class RhythmFeatureTests(unittest.TestCase):
     def test_extreme_integer_samples_are_rejected_cleanly(self):
         with self.assertRaisesRegex(ValueError, "finite"):
             extract_rhythm_features([10 ** 10000], 8000)
+
+    def test_valid_measurements_adapt_to_shared_contract_without_confidence_claims(self):
+        result = extract_rhythm_features(click_train(), 8000, 256, 64)
+        record = to_shared_evidence_record(result, "rhythm-scene-001")
+        self.assertEqual(record["specialist_id"], "rhythm_percussion")
+        self.assertEqual(len(record["evidence"]), 6)
+        self.assertTrue(all(item["provenance"]["origin"] == "measured"
+                            for item in record["evidence"]))
+        self.assertTrue(all("confidence" not in item for item in record["evidence"]))
+
+    def test_abstention_adapts_without_fabricating_zero_features(self):
+        result = extract_rhythm_features([0.0] * 8192, 8000, 256, 64)
+        record = to_shared_evidence_record(result, "rhythm-silence-001")
+        self.assertEqual(len(record["evidence"]), 1)
+        self.assertEqual(record["evidence"][0]["status"], "abstained")
+        self.assertIsNone(record["evidence"][0]["value"])
 
     def test_schema_does_not_claim_instrument_identity(self):
         result = extract_rhythm_features(click_train(), 8000, 256, 64)

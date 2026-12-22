@@ -3,7 +3,10 @@ import os
 import unittest
 from pathlib import Path
 
-from specialists.shared.counterfactual import run_matched_counterfactual
+from specialists.shared.counterfactual import (
+    run_matched_counterfactual,
+    summarize_counterfactual_matrix,
+)
 from specialists.spatial_production.synthetic.generator import SceneConfig
 
 
@@ -77,9 +80,52 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
                 dataclasses.replace(base, source_level_offsets_db=(0.0, -12.0)),
             ),
         )
+        results = []
         for parameter, variant in cases:
             with self.subTest(changed_parameter=parameter):
-                self._run_pair(base, variant, parameter)
+                results.append(self._run_pair(base, variant, parameter))
+
+        report = summarize_counterfactual_matrix(results)
+        self.assertEqual(report["factor_count"], len(cases))
+        self.assertFalse(report["fusion_performed"])
+        self.assertEqual(
+            set(report["factors"]),
+            {parameter for parameter, _ in cases},
+        )
+        expected_specialists = {
+            "rhythm_percussion",
+            "spatial_production",
+            "bass_character",
+            "tonal_harmonic",
+        }
+        for factor in report["factors"].values():
+            self.assertEqual(set(factor), expected_specialists)
+            for specialist in factor.values():
+                self.assertGreater(specialist["feature_count"], 0)
+                self.assertGreaterEqual(specialist["valid_fraction"], 0.0)
+                self.assertLessEqual(specialist["valid_fraction"], 1.0)
+                self.assertGreaterEqual(specialist["status_transition_fraction"], 0.0)
+                self.assertLessEqual(specialist["status_transition_fraction"], 1.0)
+
+    def test_matrix_summary_rejects_empty_and_duplicate_factors(self):
+        with self.assertRaisesRegex(ValueError, "non-empty"):
+            summarize_counterfactual_matrix([])
+        duplicate = {
+            "fusion_performed": False,
+            "changed_parameter": "width",
+            "specialists": {
+                "spatial_production": {
+                    "feature_count": 1,
+                    "features": [{
+                        "delta": 0.0,
+                        "reference_status": "valid",
+                        "variant_status": "valid",
+                    }],
+                }
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            summarize_counterfactual_matrix([duplicate, duplicate])
 
     def test_rejects_more_than_one_changed_configuration_field(self):
         reference = self._config()

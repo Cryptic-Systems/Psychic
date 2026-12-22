@@ -19,6 +19,8 @@ _FIELDS = {
     "ild_mean_db": "decibel",
     "ild_std_db": "decibel",
     "ild_range_db": "decibel",
+    "ild_mean_absolute_step_db": "decibel",
+    "ild_linear_slope_db_per_s": "decibel_per_second",
     "pan_position_std": "normalized_pan",
     "pan_position_p90_p10_range": "normalized_pan",
     "pan_total_variation": "normalized_pan",

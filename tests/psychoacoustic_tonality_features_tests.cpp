@@ -125,5 +125,17 @@ int main() {
     assert(!extract_bark_tonality_features(view, malformed_map, config, result));
     config.psd_floor = 0.0;
     assert(!extract_bark_tonality_features(view, map, config, result));
+
+    // Finite inputs can still overflow aggregate arithmetic. The extractor
+    // must fail closed and reset all partial results rather than emit Inf/NaN.
+    config.psd_floor = 1.0e-24;
+    std::fill(flat.begin(), flat.end(), 0.0);
+    for (std::size_t bin = first; bin <= last; ++bin)
+        flat[bin] = std::numeric_limits<double>::max();
+    result.valid_mask = 0xffffffffu;
+    assert(!extract_bark_tonality_features(view, map, config, result));
+    assert(result.valid_mask == 0u);
+    for (const auto& feature : result.bands)
+        assert(feature.status == TonalityFeatureStatus::not_observable);
     return 0;
 }

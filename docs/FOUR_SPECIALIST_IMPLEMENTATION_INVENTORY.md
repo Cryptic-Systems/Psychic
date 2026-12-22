@@ -1,6 +1,6 @@
 # Four-Specialist Implementation Inventory
 
-**Snapshot:** branch `research/psychoacoustic-foundation`, commit `91ce86cd79957648114eb6673394daaa235a81bf`  
+**Snapshot:** branch `research/psychoacoustic-foundation`, updated after the evidence-exchange prototype commits `9bac0a3` and `5830cd6`  
 **Purpose:** distinguish existing implementation from design documents before introducing shared contracts or training.
 
 ## Summary
@@ -57,3 +57,29 @@ The Spatial branch has a large synthetic research pipeline, but its labels are r
 - No model or feature is promoted by appearing in the repository.
 - No raw audio or generated WAV artifacts are committed.
 - No production or Resonate behavior is changed by this inventory.
+
+
+## Evidence exchange prototype — 2026-12-22
+
+The shared package now contains `specialists/shared/evidence_exchange.py`. Its first coordinator operation, `assemble_exchange_packet`, validates specialist records against the v1.0.0 evidence contract, requires a common analysis ID, rejects duplicate specialist records, and returns an explicitly ordered packet with participating and missing specialists.
+
+This is a deliberately conservative interoperability milestone, not cooperative inference:
+- evidence remains owned and namespaced by its originating specialist;
+- partial participation and missing specialists are explicit;
+- the coordinator does not average or fuse measurements;
+- it does not infer semantic agreement or contradiction from unrelated feature names;
+- it does not recalibrate confidence, promote DSP proxies to labels, or override specialist abstention.
+
+A focused test module covers four-specialist ordering, partial participation, mixed-analysis rejection, duplicate rejection, invalid evidence rejection and input immutability. CI for the exact commits must pass before this prototype is treated as verified.
+
+### Integration maturity and next gates
+
+The project has a common interchange contract and a first evidence-bundling operation. It does not yet have:
+1. four equally mature specialists with validated, comparable measurements;
+2. a canonical shared-scene manifest and synchronized feature timebase;
+3. explicit cross-specialist semantic relation definitions (which evidence can support, qualify or challenge which other evidence);
+4. calibrated specialist confidence and a conflict/abstention policy;
+5. a cooperative challenger evaluation proving that exchange improves held-out outcomes over independent specialists;
+6. rollback and drift-monitoring integration for any learned cooperative layer.
+
+Next, establish shared-scene analysis identity/time alignment, then define a small number of typed evidence relations grounded in measured semantics. Only after those are independently tested should a coordinator produce hypotheses or a cooperative model be trained. Independent specialist baselines remain the control group.

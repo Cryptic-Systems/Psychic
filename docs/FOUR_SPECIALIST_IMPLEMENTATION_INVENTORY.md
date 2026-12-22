@@ -1,6 +1,6 @@
 # Four-Specialist Implementation Inventory
 
-**Snapshot:** branch `research/psychoacoustic-foundation`, updated after Tonal adapter implementation and CI validation  
+**Snapshot:** branch `research/psychoacoustic-foundation`, updated after four-specialist shared-WAV CI validation  
 **Purpose:** distinguish existing implementation from design documents before introducing shared contracts or training.
 
 ## Summary
@@ -40,11 +40,17 @@ The CTest integration `shared_scene_bass_bridge_integration` invokes the Python 
 
 The adapter does not compute PSDs or assert that its input came from a production analysis path. The research bridge supplies a declared test-only PSD with complete metadata, but the current Tonality PSD view lacks window identity, hop size and normalization metadata, and no canonical production PSD producer has been found in `src/`. A test-only FFT/window pipeline must not be mislabeled as canonical production evidence.
 
+## Four-specialist shared-WAV checkpoint — verified 2026-12-22
+
+The initial CMake include-path failure was corrected by adding `${CMAKE_SOURCE_DIR}/src` to the research Tonal bridge target. No DSP algorithm or measurement semantics changed.
+
+**Exact verification:** fix commit [`4949d7ac`](https://github.com/Cryptic-Systems/Psychic/commit/4949d7ac305bbc54cb52b52589b235e8c7b6c5f9), CI run [`51065466298`](https://github.com/Cryptic-Systems/Psychic/actions/runs/51065466298). Linux and Windows each passed all 70 CTest tests, including `shared_scene_bass_bridge_integration` and `shared_scene_four_specialist_integration`; Android NDK, Flutter FFI and dataset-contract validation passed; macOS was skipped. The four-specialist test confirms common-WAV evidence exchange with no fusion, no construction-truth feature leakage and no retained audio.
+
 ## Next implementation gates
 
-1. Verify the complete four-specialist shared-WAV CTest integration on Linux and Windows; adapter-only CI is already green, but the new bridge and end-to-end test are awaiting their full run.
-2. Identify or define the canonical PSD producer and its window/normalization/hop metadata contract before any Tonal production runtime integration.
-3. Extend matched-scene counterfactuals and independently score each specialist; never let construction truth leak into feature extraction.
+1. Build a matched-scene counterfactual harness that changes one controlled acoustic factor at a time while preserving scene identity, waveform hashes, provenance and specialist independence.
+2. Quantify each specialist's response, support and abstention across those matched pairs; characterize cross-specialist correlations and failure cases without fusing evidence.
+3. Identify or define the canonical PSD producer and its window/normalization/hop metadata contract before any Tonal production runtime integration.
 4. Define typed cross-specialist evidence relations only after the measurements and semantics they connect have passed independent tests.
 5. Evaluate any cooperative challenger against independent specialist baselines on held-out scenes, with selective risk, abstention and rollback gates.
 

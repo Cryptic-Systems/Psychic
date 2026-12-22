@@ -61,6 +61,8 @@ The shared-scene runner can accept an explicit `SceneConfig` and returns validat
 1. Run the five-factor matrix over multiple deterministic seeds and summarize per-feature response distributions without pooling incompatible units.
 2. Characterize support/abstention and failure cases; only consider cross-specialist correlation after repeated scenes provide enough paired observations and feature semantics are compatible.
 3. Identify or define the canonical PSD producer and its window/normalization/hop metadata contract before any Tonal production runtime integration.
+4. Define typed cross-specialist evidence relations only after the measurements and semantics they connect have passed independent tests.
+5. Evaluate any cooperative challenger against independent specialist baselines on held-out scenes, with selective risk, abstention and rollback gates.
 3. Identify or define the canonical PSD producer and its window/normalization/hop metadata contract before any Tonal production runtime integration.
 4. Define typed cross-specialist evidence relations only after the measurements and semantics they connect have passed independent tests.
 5. Evaluate any cooperative challenger against independent specialist baselines on held-out scenes, with selective risk, abstention and rollback gates.

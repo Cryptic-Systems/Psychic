@@ -1,0 +1,130 @@
+"""Shared-waveform integration smoke runner for independent specialists.
+
+Renders one ephemeral procedural stereo WAV, hashes its exact PCM container bytes,
+and sends that same artifact to Rhythm and Spatial extractors. Bass currently
+consumes TrackAnalysisSummary rather than a waveform API; Tonal remains test-side,
+so neither is represented by a fabricated placeholder.
+"""
+from __future__ import annotations
+
+import hashlib
+import struct
+import tempfile
+import wave
+from pathlib import Path
+
+from specialists.rhythm_percussion.features import (
+    SCHEMA_VERSION as RHYTHM_VERSION,
+    extract_rhythm_features,
+    to_shared_evidence_record as rhythm_record,
+)
+from specialists.shared.scene_exchange import assemble_scene_exchange
+from specialists.spatial_production.evidence_adapter import (
+    SPECIALIST_VERSION as SPATIAL_ADAPTER_VERSION,
+    to_shared_evidence_record as spatial_record,
+)
+from specialists.spatial_production.synthetic.feature_extraction import (
+    FEATURE_SCHEMA_VERSION as SPATIAL_FEATURE_VERSION,
+    extract_audio_features,
+)
+from specialists.spatial_production.synthetic.generator import (
+    GENERATOR_VERSION,
+    SceneConfig,
+    render_scene,
+)
+from specialists.spatial_production.synthetic.dsp_measurements import measure_stereo
+
+
+def _read_pcm16_mono(path: Path) -> tuple[int, list[float], int]:
+    with wave.open(str(path), "rb") as stream:
+        if stream.getcomptype() != "NONE" or stream.getsampwidth() != 2:
+            raise ValueError("shared-scene runner requires uncompressed PCM16")
+        channels = stream.getnchannels()
+        if channels not in (1, 2):
+            raise ValueError("shared-scene runner supports mono or stereo")
+        rate = stream.getframerate()
+        frames = stream.readframes(stream.getnframes())
+    stride = channels * 2
+    mono = []
+    for offset in range(0, len(frames), stride):
+        values = struct.unpack_from("<" + "h" * channels, frames, offset)
+        mono.append(sum(values) / (32768.0 * channels))
+    return rate, mono, channels
+
+
+def run_shared_scene(seed: int = 731, split: str = "diagnostic") -> dict:
+    """Run Rhythm and Spatial independently on one exact ephemeral WAV."""
+    if split not in {"train", "validation", "test", "diagnostic"}:
+        raise ValueError("invalid split")
+    with tempfile.TemporaryDirectory(prefix="psychic-shared-scene-") as directory:
+        wav_path = Path(directory) / "shared_scene.wav"
+        config = SceneConfig(
+            seed=seed,
+            sample_rate=24000,
+            duration_s=3.0,
+            source_count=2,
+            source_kinds=("harmonic", "percussive"),
+            source_pan_offsets=(-0.25, 0.25),
+            movement_extent=0.18,
+            movement_cycles=1.0,
+            stereo_width=0.15,
+        )
+        generated = render_scene(config, wav_path)
+        audio_bytes = wav_path.read_bytes()
+        digest = hashlib.sha256(audio_bytes).hexdigest()
+        sample_rate, mono, channels = _read_pcm16_mono(wav_path)
+        duration = generated["frames"] / sample_rate
+        scene_id = "synthetic-" + digest[:16]
+        analysis_id = "analysis-" + digest[:16]
+
+        # Both extractors consume the same WAV artifact: Rhythm receives only a
+        # deterministic mono downmix decoded from it; Spatial reads the WAV.
+        rhythm = extract_rhythm_features(mono, sample_rate)
+        rhythm_evidence = rhythm_record(rhythm, analysis_id)
+
+        spatial = extract_audio_features(wav_path)
+        spatial_support = measure_stereo(wav_path, window_s=0.05)["pan_window_validity"]
+        spatial_evidence = spatial_record(
+            spatial,
+            analysis_id,
+            {
+                "observations": spatial_support["total_windows"],
+                "coverage": (
+                    spatial_support["valid_windows"] / spatial_support["total_windows"]
+                    if spatial_support["total_windows"] else 0.0
+                ),
+                "reference": (
+                    "spatial-feature-extractor-" + SPATIAL_FEATURE_VERSION
+                    + "; generator-" + GENERATOR_VERSION
+                ),
+            },
+        )
+
+        manifest = {
+            "scene_id": scene_id,
+            "analysis_id": analysis_id,
+            "audio_sha256": digest,
+            "sample_rate_hz": sample_rate,
+            "channels": channels,
+            "duration_seconds": duration,
+            "split": split,
+            "specialist_versions": {
+                "rhythm_percussion": RHYTHM_VERSION,
+                "spatial_production": SPATIAL_ADAPTER_VERSION,
+            },
+        }
+        packet = assemble_scene_exchange(
+            manifest, [rhythm_evidence, spatial_evidence]
+        )
+        return {
+            "scene": packet["scene"],
+            "participating_specialists": packet["exchange"]["participating_specialists"],
+            "missing_specialists": packet["exchange"]["missing_specialists"],
+            "fusion_performed": packet["fusion_performed"],
+            "evidence_record_count": len(packet["exchange"]["records"]),
+            "rhythm_status": rhythm["status"],
+            "spatial_feature_schema": spatial["feature_schema_version"],
+            "generator_version": GENERATOR_VERSION,
+            "audio_artifact_retained": False,
+            "construction_truth_used_as_features": False,
+        }

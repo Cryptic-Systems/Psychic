@@ -188,16 +188,18 @@ def render_scene(config: SceneConfig, output_wav: str | Path) -> dict:
 
     for source_id in range(config.source_count):
         source_rng = random.Random(source_seed + 1009 * (source_id + 1))
-        phase = source_rng.uniform(-math.pi, math.pi)
+        correlation = (config.source_waveform_correlation[source_id]
+                       if config.source_waveform_correlation else 0.0)
+        shared_seed = (source_seed + 1000003
+                       + 7919 * (config.source_waveform_group_ids[source_id] + 1))
+        shared_noise = random.Random(shared_seed) if correlation > 0.0 else None
+        phase_rng = random.Random(shared_seed) if correlation > 0.0 else source_rng
+        phase = phase_rng.uniform(-math.pi, math.pi)
         freq = source_frequency_hz(config, base_frequency, source_id)
         kind = config.source_kinds[source_id] if config.source_kinds else "harmonic"
         mono_sources.append([
-            _source(i, config.sample_rate, config.duration_s, freq, phase, source_rng, kind,
-                    (random.Random(source_seed + 1000003 + 7919 * (config.source_waveform_group_ids[source_id] + 1))
-                     if config.source_waveform_correlation and config.source_waveform_correlation[source_id] > 0.0
-                     else None),
-                    (config.source_waveform_correlation[source_id]
-                     if config.source_waveform_correlation else 0.0))
+            _source(i, config.sample_rate, config.duration_s, freq, phase, source_rng,
+                    kind, shared_noise, correlation)
             for i in range(n)
         ])
 

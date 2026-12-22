@@ -65,13 +65,14 @@ def _read_pcm16_mono(path: Path) -> tuple[int, list[float], int]:
 
 def run_shared_scene(seed: int = 731, split: str = "diagnostic",
                     bass_bridge_path: str | Path | None = None,
-                    tonal_bridge_path: str | Path | None = None) -> dict:
+                    tonal_bridge_path: str | Path | None = None,
+                    scene_config: SceneConfig | None = None) -> dict:
     """Run available specialists independently on one exact ephemeral WAV."""
     if split not in {"train", "validation", "test", "diagnostic"}:
         raise ValueError("invalid split")
     with tempfile.TemporaryDirectory(prefix="psychic-shared-scene-") as directory:
         wav_path = Path(directory) / "shared_scene.wav"
-        config = SceneConfig(
+        config = scene_config or SceneConfig(
             seed=seed,
             sample_rate=24000,
             duration_s=10.0,
@@ -82,6 +83,8 @@ def run_shared_scene(seed: int = 731, split: str = "diagnostic",
             movement_cycles=1.0,
             stereo_width=0.15,
         )
+        if config.seed != seed:
+            raise ValueError("scene_config.seed must match the runner seed")
         generated = render_scene(config, wav_path)
         audio_bytes = wav_path.read_bytes()
         digest = hashlib.sha256(audio_bytes).hexdigest()
@@ -170,6 +173,7 @@ def run_shared_scene(seed: int = 731, split: str = "diagnostic",
             "missing_specialists": packet["exchange"]["missing_specialists"],
             "fusion_performed": packet["fusion_performed"],
             "evidence_record_count": len(packet["exchange"]["records"]),
+            "evidence_records": packet["exchange"]["records"],
             "rhythm_status": rhythm["status"],
             "spatial_feature_schema": spatial["feature_schema_version"],
             "bass_sufficient_data": (

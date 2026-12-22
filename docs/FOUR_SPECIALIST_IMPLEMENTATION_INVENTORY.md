@@ -10,9 +10,13 @@ The repository already contains meaningful Bass and Spatial implementation, a di
 | Specialist | Verified repository evidence | Current interpretation |
 | --- | --- | --- |
 | Bass | `src/core/bass_character_intelligence.h`, `src/core/bass_character_model.h`, C API and tests, existing Bass workflows and data-contract docs | Existing specialist implementation. Preserve its taxonomy, model, data and evaluation independently. |
-| Rhythm | `docs/RHYTHM_PERCUSSION_SPECIALIST.md`, `docs/RHYTHM_PERCUSSION_LABEL_PILOT.md` | Design and taxonomy-pilot stage. No dedicated Rhythm specialist implementation package or extractor was found in the repository tree at this snapshot. |
-| Tonal | `tests/psychoacoustic_tonality_features.h/.cpp`, `tests/psychoacoustic_tonality_features_tests.cpp`, `docs/PSYCHOACOUSTIC_TONALITY_FEATURES_DESIGN.md` | A bounded diagnostic per-Bark-band PSD feature extractor exists in the research/test area. It is not a complete Tonal specialist, trained model or perceptual masking-strength estimator. |
+| Rhythm | `specialists/rhythm_percussion/features.py`, `tests/test_rhythm_percussion_features.py`, specialist README and taxonomy pilot | Initial mono-envelope diagnostic extractor and shared-evidence adapter exist. Synthetic mechanical tests cover periodic clicks, silence, support, gain scaling and an amplitude-modulation confound. Not a perceptual classifier or beat tracker. |
+| Tonal | `specialists/tonal_harmonic/README.md`, `tests/psychoacoustic_tonality_features.h/.cpp`, `tests/psychoacoustic_tonality_features_tests.cpp`, harmonicity research tests | A specialist package scaffold now records the existing bounded diagnostic per-Bark-band PSD and harmonicity work. The extractor remains test-side, not a complete Tonal specialist, trained model or perceptual masking-strength estimator. |
 | Spatial | `specialists/spatial_production/` synthetic generator, measurement/extraction, audits, tiered training, decision/evidence docs and workflows | Active research specialist. Current claims remain limited to synthetic renderer-setting recovery and engineering proxies; movement under mixed conditions remains unresolved. |
+
+## Initial Rhythm implementation
+
+The Rhythm package now contains a deterministic mono-envelope diagnostic extractor and a serializer into the shared evidence contract. It reports envelope-change onset density, envelope variability and broad autocorrelation periodicity with explicit support and abstention. It deliberately does not identify kick/snare, infer genre, or claim beat tracking. A smooth amplitude-modulated sustained tone is an adversarial example: periodic envelope rises can look rhythmic to this measurement. The implementation is offline/worker-only and synthetic tests are mechanical, not perceptual validation.
 
 ## Important existing Tonal implementation
 
@@ -33,14 +37,14 @@ The Spatial branch has a large synthetic research pipeline, but its labels are r
 
 1. Do not create a second Tonal PSD extractor before reviewing and testing the existing one.
 2. Do not create a new Bass pipeline or alter Bass labels to fit the shared architecture.
-3. Rhythm needs a real implementation plan after the taxonomy pilot: define onset/periodicity/transient evidence, build deterministic fixtures, and validate features independently.
+3. Rhythm has an initial diagnostic baseline; next improve its time-frequency/onset evidence, test counterfactual confounds and compare against the current envelope-only baseline.
 4. Spatial should expose only typed, supported evidence from its existing measurement pipeline; its current uncertain movement proxy must remain explicitly uncertain.
 5. A shared evidence contract must accommodate both frame-local worker measurements (Tonal/Spatial/Rhythm) and track-level summaries (Bass) without forcing them into one time resolution or one feature vector.
 6. Shared scene identity and provenance must distinguish construction truth from DSP-derived proxies and human-reviewed labels.
 
 ## Recommended next implementation order
 
-1. Review the existing Tonal extractor and tests; identify any missing numerical/oracle tests before packaging it as a specialist component.
+1. Review the existing Tonal extractor and tests; identify missing numerical/oracle tests before promoting it from test-side research code into a specialist-owned source module.
 2. Design Rhythm's first deterministic, diagnostic feature contract and synthetic fixtures.
 3. Define the cross-specialist evidence envelope around typed time scope, units, validity, provenance and uncertainty; keep specialist payloads namespaced.
 4. Add schema/contract tests for missing, invalid, unsupported, conflicting and out-of-domain evidence.

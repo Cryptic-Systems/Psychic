@@ -1,9 +1,10 @@
 """Shared-waveform integration smoke runner for independent specialists.
 
-Renders one ephemeral procedural stereo WAV, hashes its exact PCM container bytes,
-and sends that same artifact to Rhythm and Spatial extractors. Bass currently
-consumes TrackAnalysisSummary rather than a waveform API; Tonal remains test-side,
-so neither is represented by a fabricated placeholder.
+Renders one ephemeral procedural stereo WAV and hashes its exact PCM container
+bytes. Rhythm and Spatial analyze it directly; optional host-side bridges route
+the same bytes through the existing Bass classifier and a research-only Tonal
+PSD diagnostic. Tonal bridge output is explicitly a DSP proxy, not production
+or perceptual evidence. No fusion or training occurs here.
 """
 from __future__ import annotations
 
@@ -89,8 +90,9 @@ def run_shared_scene(seed: int = 731, split: str = "diagnostic",
         scene_id = "synthetic-" + digest[:16]
         analysis_id = "analysis-" + digest[:16]
 
-        # Both extractors consume the same WAV artifact: Rhythm receives only a
-        # deterministic mono downmix decoded from it; Spatial reads the WAV.
+        # Each specialist consumes only the shared WAV artifact: Rhythm receives
+        # a deterministic mono downmix decoded from it; Spatial reads the WAV;
+        # optional native bridges independently read the exact same WAV bytes.
         rhythm = extract_rhythm_features(mono, sample_rate)
         rhythm_evidence = rhythm_record(rhythm, analysis_id)
 

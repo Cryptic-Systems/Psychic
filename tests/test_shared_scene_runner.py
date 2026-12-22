@@ -34,6 +34,28 @@ class SharedSceneRunnerTests(unittest.TestCase):
         self.assertFalse(result["fusion_performed"])
         self.assertFalse(result["audio_artifact_retained"])
         self.assertFalse(result["construction_truth_used_as_features"])
+    @unittest.skipUnless(
+        os.environ.get("PSYCHIC_BASS_WAV_BRIDGE") and
+        os.environ.get("PSYCHIC_TONAL_WAV_BRIDGE"),
+        "native Bass and research Tonal bridges are only available in CMake integration tests")
+    def test_four_specialists_exchange_evidence_from_same_wav(self):
+        result = run_shared_scene(
+            seed=731,
+            bass_bridge_path=os.environ["PSYCHIC_BASS_WAV_BRIDGE"],
+            tonal_bridge_path=os.environ["PSYCHIC_TONAL_WAV_BRIDGE"],
+        )
+        self.assertEqual(result["participating_specialists"], [
+            "bass_character", "rhythm_percussion",
+            "tonal_harmonic", "spatial_production",
+        ])
+        self.assertEqual(result["missing_specialists"], [])
+        self.assertEqual(result["evidence_record_count"], 4)
+        self.assertFalse(result["fusion_performed"])
+        self.assertFalse(result["audio_artifact_retained"])
+        self.assertFalse(result["construction_truth_used_as_features"])
+        self.assertEqual(result["tonal_psd_reference"], "radix2-fft-research-bridge-v1")
+        self.assertIsInstance(result["tonal_frame_index"], int)
+
     def test_same_seed_is_byte_deterministic(self):
         first = run_shared_scene(seed=991)
         second = run_shared_scene(seed=991)

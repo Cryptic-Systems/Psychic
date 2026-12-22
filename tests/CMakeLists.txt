@@ -406,6 +406,17 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(shared_scene_bass_bridge_integration PROPERTIES
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         TIMEOUT 90)
+
+    add_test(NAME shared_scene_four_specialist_integration
+        COMMAND ${CMAKE_COMMAND} -E env
+            "PYTHONPATH=${CMAKE_SOURCE_DIR}"
+            "PSYCHIC_BASS_WAV_BRIDGE=$<TARGET_FILE:bass_shared_wav_bridge>"
+            "PSYCHIC_TONAL_WAV_BRIDGE=$<TARGET_FILE:tonal_shared_wav_diagnostic>"
+            ${Python3_EXECUTABLE} -m unittest discover
+            -s ${CMAKE_SOURCE_DIR}/tests -p test_shared_scene_runner.py)
+    set_tests_properties(shared_scene_four_specialist_integration PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        TIMEOUT 120)
 endif()
 
 

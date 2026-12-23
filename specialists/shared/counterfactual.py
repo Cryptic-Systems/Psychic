@@ -187,9 +187,14 @@ def summarize_counterfactual_matrix(results: list[dict]) -> dict:
                 median_delta = None
                 mad = None
                 sign_consistency = None
+                median_absolute_delta = None
+                max_absolute_delta = None
                 if deltas:
                     median_delta = statistics.median(deltas)
                     mad = statistics.median(abs(value - median_delta) for value in deltas)
+                    absolute_deltas = [abs(value) for value in deltas]
+                    median_absolute_delta = statistics.median(absolute_deltas)
+                    max_absolute_delta = max(absolute_deltas)
                     if any(value != 0 for value in deltas):
                         sign_consistency = max(
                             sum(value > 0 for value in deltas),
@@ -203,6 +208,9 @@ def summarize_counterfactual_matrix(results: list[dict]) -> dict:
                     "status_transition_counts": transition_pairs,
                     "median_delta": median_delta,
                     "median_absolute_deviation": mad,
+                    "median_absolute_delta": median_absolute_delta,
+                    "max_absolute_delta": max_absolute_delta,
+                    "zero_delta_replicates": sum(value == 0 for value in deltas),
                     "nonzero_direction_consistency": sign_consistency,
                 })
 
@@ -231,7 +239,8 @@ def summarize_counterfactual_matrix(results: list[dict]) -> dict:
         "fusion_performed": False,
         "interpretation": (
             "Repeated-seed descriptive feature-level median deltas, median absolute "
-            "deviation, nonzero direction consistency, coverage and status transitions. "
+            "deviation, median/max absolute delta magnitudes, zero-delta counts, "
+            "nonzero direction consistency, coverage and status transitions. "
             "Units are never pooled; no statistical significance, perceptual sensitivity, "
             "causal truth or cross-specialist agreement is inferred."
         ),

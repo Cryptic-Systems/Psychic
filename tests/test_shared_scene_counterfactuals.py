@@ -180,6 +180,9 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
         self.assertEqual(feature["valid_in_both_replicates"], 3)
         self.assertEqual(feature["median_delta"], 2.0)
         self.assertEqual(feature["median_absolute_deviation"], 1.0)
+        self.assertEqual(feature["median_absolute_delta"], 2.0)
+        self.assertEqual(feature["max_absolute_delta"], 3.0)
+        self.assertEqual(feature["zero_delta_replicates"], 0)
         self.assertEqual(feature["nonzero_direction_consistency"], 1.0)
         self.assertEqual(
             report["factors"]["width"]["spatial_production"]["replicate_count"], 3
@@ -216,6 +219,9 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
         self.assertEqual(feature["valid_in_both_replicates"], 1)
         self.assertEqual(feature["changed_valid_replicates"], 1)
         self.assertEqual(feature["status_transitions"], 2)
+        self.assertEqual(feature["median_absolute_delta"], 0.25)
+        self.assertEqual(feature["max_absolute_delta"], 0.25)
+        self.assertEqual(feature["zero_delta_replicates"], 0)
         self.assertEqual(
             feature["status_transition_counts"],
             {

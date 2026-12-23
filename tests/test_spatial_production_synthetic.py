@@ -31,6 +31,7 @@ from specialists.spatial_production.synthetic.test_movement_transfer_evaluation 
 from specialists.spatial_production.synthetic.test_condition_aware_movement import ConditionAwareMovementTests
 from specialists.spatial_production.synthetic.test_feature_scale import FeatureScaleTests
 from specialists.spatial_production.synthetic.test_feature_scale_identifiability_audit import FeatureScaleIdentifiabilityAuditTests
+from specialists.spatial_production.synthetic.test_movement_geometry_width_factorial_audit import MovementGeometryWidthFactorialAuditTests
 from specialists.spatial_production.test_human_dataset_contract import SpatialHumanDatasetContractTests
 
 __all__ = [
@@ -44,6 +45,6 @@ __all__ = [
     "SpatialTieredTrainingTests", "MovementEvidenceTests",
     "MovementCalibrationTests", "MovementTransferEvaluationTests",
     "ConditionAwareMovementTests", "TimeFrequencySpatialCueTests", "TimeFrequencyCounterfactualAuditTests",
-    "FeatureScaleTests", "FeatureScaleIdentifiabilityAuditTests",
+    "FeatureScaleTests", "FeatureScaleIdentifiabilityAuditTests", "MovementGeometryWidthFactorialAuditTests",
     "SourceDominanceCounterfactualAuditTests", "FrameLocalTrajectoryAuditTests",
 ]

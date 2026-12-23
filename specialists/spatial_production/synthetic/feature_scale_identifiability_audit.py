@@ -146,9 +146,9 @@ def run_feature_scale_identifiability_audit(output_dir, seed_count=30, seed_offs
         "production_features_changed": False,
         "truth_semantics": "synthetic renderer construction only; not perceptual labels",
         "interpretation": (
-            "Each feature is evaluated in its native units. The normalized effect is 
-            "median absolute paired delta divided by 1.4826 times baseline-only MAD. 
-            "It is undefined when baseline MAD is zero and must not be interpreted 
+            "Each feature is evaluated in its native units. The normalized effect is "
+            "median absolute paired delta divided by 1.4826 times baseline-only MAD. "
+            "It is undefined when baseline MAD is zero and must not be interpreted "
             "as perceptual salience or compared across feature dimensions."
         ),
         "limitations": [
@@ -171,7 +171,7 @@ def main(argv=None):
     report = run_feature_scale_identifiability_audit(args.output_dir, args.seeds, args.seed_offset)
     destination = Path(args.report)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    destination.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0
 

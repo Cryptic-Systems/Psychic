@@ -111,9 +111,17 @@ def measure_frequency_resolved_ild(path: str | Path) -> dict:
 
     means = [row["mean_ild_db"] for row in band_summaries.values()
              if row["mean_ild_db"] is not None]
+    temporal_stds = [row["std_ild_db"] for row in band_summaries.values()
+                     if row["std_ild_db"] is not None]
+    temporal_ranges = [row["p90_p10_ild_range_db"] for row in band_summaries.values()
+                       if row["p90_p10_ild_range_db"] is not None]
     return {
         "frame_count": frame_count,
         "band_summaries": band_summaries,
+        "median_band_temporal_ild_std_db": (
+            statistics.median(temporal_stds) if temporal_stds else None),
+        "median_band_temporal_ild_range_db": (
+            statistics.median(temporal_ranges) if temporal_ranges else None),
         "mean_band_ild_spread_db": max(means) - min(means) if len(means) >= 2 else None,
         "median_within_frame_cross_band_spread_db": (
             statistics.median(cross_band_spread) if cross_band_spread else None),

@@ -197,6 +197,19 @@ jobs:
           python specialists/spatial_production/synthetic/condition_aware_movement.py \
             --features /tmp/psychic-spatial-movement-holdout/features.jsonl \
             --output /tmp/psychic-spatial-movement-holdout/condition-aware-metrics.json
+      - name: Run feature-group identifiability audit
+        run: |
+          python specialists/spatial_production/synthetic/feature_group_identifiability_audit.py \\
+            --output-dir /tmp/psychic-spatial-feature-groups \\
+            --report /tmp/psychic-spatial-feature-groups/report.json \\
+            --seeds 12
+      - name: Retain aggregate feature-group identifiability report
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-feature-groups-${{ github.run_number }}
+          path: /tmp/psychic-spatial-feature-groups/report.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Run counterfactual stability abstention challenger
         run: |
           python specialists/spatial_production/synthetic/counterfactual_stability_abstention.py \

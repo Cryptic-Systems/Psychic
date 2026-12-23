@@ -34,6 +34,7 @@ from specialists.spatial_production.synthetic.test_feature_scale_identifiability
 from specialists.spatial_production.synthetic.test_movement_geometry_width_factorial_audit import MovementGeometryWidthFactorialAuditTests
 from specialists.spatial_production.synthetic.test_counterfactual_stability_abstention import CounterfactualStabilityAbstentionTests
 from specialists.spatial_production.synthetic.test_training_support_abstention import TrainingSupportAbstentionTests
+from specialists.spatial_production.synthetic.test_feature_group_identifiability_audit import FeatureGroupIdentifiabilityAuditTests
 from specialists.spatial_production.test_human_dataset_contract import SpatialHumanDatasetContractTests
 
 __all__ = [
@@ -50,4 +51,5 @@ __all__ = [
     "FeatureScaleTests", "FeatureScaleIdentifiabilityAuditTests", "MovementGeometryWidthFactorialAuditTests",
     "SourceDominanceCounterfactualAuditTests", "FrameLocalTrajectoryAuditTests",
     "CounterfactualStabilityAbstentionTests", "TrainingSupportAbstentionTests",
+    "FeatureGroupIdentifiabilityAuditTests",
 ]

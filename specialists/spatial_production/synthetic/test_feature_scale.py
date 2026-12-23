@@ -17,7 +17,9 @@ class FeatureScaleTests(unittest.TestCase):
             result["normalized_median_absolute_delta"],
             0.5 / 1.4826,
         )
-        self.assertEqual(result["delta_p10"], 0.0)
+        # Linear interpolation at the 10th percentile lies 40% of the way
+        # from the minimum delta (0.0) to the next delta (0.5).
+        self.assertAlmostEqual(result["delta_p10"], 0.2)
         self.assertEqual(result["delta_p90"], 0.5)
 
     def test_zero_baseline_spread_has_no_invented_normalized_effect(self):

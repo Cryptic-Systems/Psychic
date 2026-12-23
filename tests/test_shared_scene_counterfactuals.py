@@ -247,6 +247,29 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
                 result(22, "valid", "valid", None),
             ])
 
+    def test_rejects_inconsistent_specialist_aggregate_counts(self):
+        malformed = {
+            "fusion_performed": False,
+            "changed_parameter": "aggregate_probe",
+            "seed": 41,
+            "specialists": {
+                "spatial_production": {
+                    "feature_count": 1,
+                    "valid_in_both": 1,
+                    "changed_valid_values": 0,
+                    "status_transitions": 0,
+                    "features": [{
+                        "name": "spatial_production.aggregate_probe",
+                        "delta": 0.5,
+                        "reference_status": "valid",
+                        "variant_status": "valid",
+                    }],
+                }
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "changed_valid_values does not match"):
+            summarize_counterfactual_matrix([malformed])
+
     def test_rejects_unknown_evidence_status_in_matrix(self):
         malformed = {
             "fusion_performed": False,

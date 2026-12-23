@@ -61,7 +61,7 @@ def _render_views(work: Path, index: int, seed: int, source_seed: int,
     scores = []
     for view_index, view_condition in enumerate([condition, *_variant_conditions(condition)]):
         single_cfg, mixture_cfg = _build_configs(
-            seed + view_index * 101, source_seed + view_index * 103,
+            seed, source_seed,
             primary, secondary, view_condition)
         for label, config in ((0, single_cfg), (1, mixture_cfg)):
             wav = work / f"{index:06d}-v{view_index}-y{label}.wav"
@@ -158,10 +158,12 @@ def _summarize(records: list[dict], threshold: float) -> dict:
         "examples": len(records),
         "classification": _confusion(labels, scores, threshold),
         "roc_auc": _auc(labels, scores),
-        "mean_instability_correct": statistics.mean(
-            row["instability"] for row in records if row["correct"]),
-        "mean_instability_incorrect": statistics.mean(
-            row["instability"] for row in records if not row["correct"]),
+        "mean_instability_correct": (statistics.mean(
+            row["instability"] for row in records if row["correct"])
+            if any(row["correct"] for row in records) else None),
+        "mean_instability_incorrect": (statistics.mean(
+            row["instability"] for row in records if not row["correct"])
+            if any(not row["correct"] for row in records) else None),
         "spearman_not_computed": "rank association omitted; risk/coverage is primary",
         "risk_coverage": {
             "raw_margin": _risk_curve(records, "margin", True),

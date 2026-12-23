@@ -34,13 +34,13 @@ def validate_scene_manifest(record: Mapping) -> None:
             or not math.isfinite(duration) or duration <= 0):
         raise ValueError("duration_seconds must be positive")
     split = record.get("split")
-    if split not in _SPLITS:
+    if not isinstance(split, str) or split not in _SPLITS:
         raise ValueError("split must be train, validation, test, or diagnostic")
     versions = record.get("specialist_versions")
     if not isinstance(versions, Mapping):
         raise ValueError("specialist_versions mapping is required")
     for specialist, version in versions.items():
-        if specialist not in {
+        if not isinstance(specialist, str) or specialist not in {
             "bass_character", "rhythm_percussion", "tonal_harmonic", "spatial_production"
         }:
             raise ValueError(f"unknown specialist: {specialist}")

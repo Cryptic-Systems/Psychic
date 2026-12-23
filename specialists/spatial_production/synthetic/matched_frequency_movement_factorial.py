@@ -36,7 +36,8 @@ def _percentile(values: list[float], q: float) -> float:
         return 0.0
     pos = (len(values) - 1) * q
     lo, hi = math.floor(pos), math.ceil(pos)
-    return values[lo] * (hi - pos) + values[hi] * (pos - lo)
+    weight = pos - lo
+    return values[lo] * (1.0 - weight) + values[hi] * weight
 
 
 def _summary(values: list[float]) -> dict:
@@ -117,8 +118,6 @@ def run_factorial(output_dir: str | Path, pairs_per_cell: int = 4,
         for factor_value in factor_values:
             display = "+".join(factor_value) if isinstance(factor_value, tuple) else str(factor_value)
             cell_deltas = defaultdict(list)
-            for (recipe, offset, level, cycles, width), band, metric, pair_index in []:
-                pass
             for (key, band, metric, condition), value in deltas.items():
                 factor_tuple = key[:5]
                 if factor_tuple[factor_index] == factor_value and condition == "moving":

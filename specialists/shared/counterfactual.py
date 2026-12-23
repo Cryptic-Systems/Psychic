@@ -155,6 +155,41 @@ def summarize_counterfactual_matrix(results: list[dict]) -> dict:
                     expected_names = names
                 elif names != expected_names:
                     raise ValueError(f"feature set changed across {factor}/{specialist} replicates")
+                # Validate cached per-specialist aggregates against the actual
+                # feature rows before using the matrix. This prevents stale or
+                # hand-edited summary counters from silently biasing coverage.
+                expected_valid = 0
+                expected_changed = 0
+                expected_transitions = 0
+                for feature in feature_map.values():
+                    ref_status = feature.get("reference_status")
+                    var_status = feature.get("variant_status")
+                    allowed_statuses = {
+                        "valid", "insufficient_support", "not_observable",
+                        "invalid", "abstained",
+                    }
+                    if ref_status not in allowed_statuses or var_status not in allowed_statuses:
+                        raise ValueError("feature comparison contains an unknown evidence status")
+                    both_valid = ref_status == "valid" and var_status == "valid"
+                    delta = feature.get("delta")
+                    if both_valid:
+                        if delta is None or not _finite(delta):
+                            raise ValueError("valid matched evidence must have a finite delta")
+                        expected_valid += 1
+                        expected_changed += int(delta != 0)
+                    elif delta is not None:
+                        raise ValueError("non-valid matched evidence must not carry a numeric delta")
+                    expected_transitions += int(ref_status != var_status)
+                expected_counts = {
+                    "valid_in_both": expected_valid,
+                    "changed_valid_values": expected_changed,
+                    "status_transitions": expected_transitions,
+                }
+                for field, expected in expected_counts.items():
+                    if summary.get(field) != expected:
+                        raise ValueError(
+                            f"{factor}/{specialist} {field} does not match feature rows"
+                        )
                 per_replicate.append(feature_map)
 
             feature_summaries = []

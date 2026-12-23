@@ -25,7 +25,7 @@ def _manifest():
         "specialist_versions": {
             "bass_character": "bass-test",
             "rhythm_percussion": "rhythm-test",
-            "tonal_harmonic": "tonal-test",
+            "tonal_harmonic": "tonal-harmonic-evidence-0.1.0",
             "spatial_production": "spatial-test",
         },
     }

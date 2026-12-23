@@ -34,7 +34,7 @@ jobs:
       - name: Retain aggregate reports only
         uses: actions/upload-artifact@v4
         with:
-          name: psychic-spatial-false-movement-$\{\{ github.run_number \}\}
+          name: psychic-spatial-false-movement-${{ github.run_number }}
           path: |
             /tmp/false-movement-primary.json
             /tmp/false-movement-independent.json

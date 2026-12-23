@@ -57,7 +57,8 @@ def _variant_conditions(condition: dict) -> list[dict]:
 
 
 def _render_views(work: Path, index: int, seed: int, source_seed: int,
-                  primary: str, secondary: str, condition: dict) -> tuple[int, list[float]]:
+                  primary: str, secondary: str, condition: dict,
+                  transform, weights) -> list[tuple[int, float]]:
     scores = []
     for view_index, view_condition in enumerate([condition, *_variant_conditions(condition)]):
         single_cfg, mixture_cfg = _build_configs(
@@ -67,14 +68,11 @@ def _render_views(work: Path, index: int, seed: int, source_seed: int,
             wav = work / f"{index:06d}-v{view_index}-y{label}.wav"
             render_scene(config, wav)
             row = {"features": extract_audio_features(wav)["features"], "label": label}
-            scores.append((label, _score(row, _ACTIVE_TRANSFORM[0], _ACTIVE_WEIGHTS[0])))
+            scores.append((label, _score(row, transform, weights)))
     # Return the matched single/mixture scores separately. The label is stable
     # across views; the caller retains the paired rows for aggregate metrics.
     return scores
 
-
-_ACTIVE_TRANSFORM = [None]
-_ACTIVE_WEIGHTS = [None]
 
 
 def _scenario_rows(work: Path, count: int, seed_offset: int,
@@ -102,12 +100,10 @@ def _evaluate_scenarios(work: Path, scenarios: list[dict], transform,
                         weights, threshold: float) -> dict:
     records = []
     for i, scenario in enumerate(scenarios):
-        global _ACTIVE_TRANSFORM, _ACTIVE_WEIGHTS
-        _ACTIVE_TRANSFORM[0] = transform
-        _ACTIVE_WEIGHTS[0] = weights
         view_scores = _render_views(
             work, i, scenario["seed"], scenario["source_seed"],
-            scenario["primary"], scenario["secondary"], scenario["condition"])
+            scenario["primary"], scenario["secondary"], scenario["condition"],
+            transform, weights)
         # Four views, two labels, fixed order: view-major then label.
         for label in (0, 1):
             scores = [view_scores[v * 2 + label][1] for v in range(4)]
@@ -122,7 +118,8 @@ def _evaluate_scenarios(work: Path, scenarios: list[dict], transform,
     return _summarize(records, threshold)
 
 
-def _risk_curve(records: list[dict], key: str, descending: bool) -> list[dict]:
+def _risk_curve(records: list[dict], key: str, descending: bool,
+                threshold: float) -> list[dict]:
     ordered = sorted(records, key=lambda row: row[key], reverse=descending)
     result = []
     for coverage in COVERAGES:
@@ -130,7 +127,7 @@ def _risk_curve(records: list[dict], key: str, descending: bool) -> list[dict]:
         selected = ordered[:n]
         labels = [row["label"] for row in selected]
         scores = [row["base_score"] for row in selected]
-        metrics = _confusion(labels, scores, _ACTIVE_THRESHOLD[0])
+        metrics = _confusion(labels, scores, threshold)
         result.append({
             "target_coverage": coverage,
             "actual_coverage": n / len(ordered),
@@ -143,11 +140,8 @@ def _risk_curve(records: list[dict], key: str, descending: bool) -> list[dict]:
     return result
 
 
-_ACTIVE_THRESHOLD = [0.5]
-
 
 def _summarize(records: list[dict], threshold: float) -> dict:
-    _ACTIVE_THRESHOLD[0] = threshold
     labels = [row["label"] for row in records]
     scores = [row["base_score"] for row in records]
     instability = [row["instability"] for row in records]
@@ -166,8 +160,8 @@ def _summarize(records: list[dict], threshold: float) -> dict:
             if any(not row["correct"] for row in records) else None),
         "spearman_not_computed": "rank association omitted; risk/coverage is primary",
         "risk_coverage": {
-            "raw_margin": _risk_curve(records, "margin", True),
-            "counterfactual_stability": _risk_curve(records, "instability", False),
+            "raw_margin": _risk_curve(records, "margin", True, threshold),
+            "counterfactual_stability": _risk_curve(records, "instability", False, threshold),
         },
         "error_count": sum(errors),
     }

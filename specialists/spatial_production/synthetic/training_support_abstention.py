@@ -17,7 +17,7 @@ from pathlib import Path
 try:
     from .feature_extraction import extract_audio_features
     from .generator import render_scene
-    from .baseline_training import _vector
+    from .baseline_training import _fit_transform, _vector
     from .mixture_ambiguity_detector import (
         _auc, _confusion, _fit_binary_ridge, _score, _select_threshold,
     )
@@ -27,7 +27,7 @@ try:
 except ImportError:
     from feature_extraction import extract_audio_features
     from generator import render_scene
-    from baseline_training import _vector
+    from baseline_training import _fit_transform, _vector
     from mixture_ambiguity_detector import (
         _auc, _confusion, _fit_binary_ridge, _score, _select_threshold,
     )
@@ -38,8 +38,8 @@ except ImportError:
 COVERAGES = (0.25, 0.50, 0.75, 1.0)
 
 
-def _nearest_support_distance(row: dict, train_vectors: list[list[float]]) -> float:
-    vector = _vector(row, _TRANSFORM)
+def _nearest_support_distance(row: dict, train_vectors: list[list[float]], transform) -> float:
+    vector = _vector(row, transform)
     distances = [
         math.sqrt(sum((a - b) ** 2 for a, b in zip(vector[1:], candidate[1:])))
         for candidate in train_vectors
@@ -76,9 +76,7 @@ def _risk_curve(records: list[dict], key: str, descending: bool,
 
 
 def _render_heldout(work: Path, scenarios: list[dict], transform,
-                    weights, train_vectors: list[list[float]]) -> list[dict]:
-    global _TRANSFORM
-    _TRANSFORM = transform
+                    weights, train_vectors: list[list[float]], threshold: float) -> list[dict]:
     records = []
     for index, scenario in enumerate(scenarios):
         single, mixture = _build_configs(
@@ -93,8 +91,8 @@ def _render_heldout(work: Path, scenarios: list[dict], transform,
             records.append({
                 "label": label,
                 "score": score,
-                "margin": abs(score - _THRESHOLD),
-                "support_distance": _nearest_support_distance(row, train_vectors),
+                "margin": abs(score - threshold),
+                "support_distance": _nearest_support_distance(row, train_vectors, transform),
             })
     return records
 
@@ -107,7 +105,6 @@ def run_audit(output_dir: str | Path, train_scenarios: int = 60,
               seed_offset: int = 0) -> dict:
     if min(train_scenarios, validation_scenarios, test_scenarios) < 4:
         raise ValueError("each split needs at least four paired scenarios")
-    global _THRESHOLD
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="psychic-spatial-support-") as tmp:
@@ -116,20 +113,16 @@ def run_audit(output_dir: str | Path, train_scenarios: int = 60,
         validation = _make_split(
             work, "validation", validation_scenarios, seed_offset + 1000000,
         )
-        transform = __import__(
-            "specialists.spatial_production.synthetic.baseline_training",
-            fromlist=["_fit_transform"],
-        )._fit_transform(train)
+        transform = _fit_transform(train)
         weights = _fit_binary_ridge(train, transform)
         validation_labels = [row["label"] for row in validation]
         validation_scores = [_score(row, transform, weights) for row in validation]
         threshold = _select_threshold(validation_labels, validation_scores)
-        _THRESHOLD = threshold
         train_vectors = [_vector(row, transform) for row in train]
         scenarios = _scenario_rows(
             work, test_scenarios, seed_offset + 3000000, "heldout_pairs",
         )
-        records = _render_heldout(work, scenarios, transform, weights, train_vectors)
+        records = _render_heldout(work, scenarios, transform, weights, train_vectors, threshold)
 
     labels = [row["label"] for row in records]
     scores = [row["score"] for row in records]
@@ -158,14 +151,14 @@ def run_audit(output_dir: str | Path, train_scenarios: int = 60,
             "test_used_for_threshold_or_model_selection": False,
             "classification": _confusion(labels, scores, threshold),
             "roc_auc": _auc(labels, scores),
-            "mean_support_distance_correct": statistics.mean(
+            "mean_support_distance_correct": (statistics.mean(
                 row["support_distance"] for row in records
                 if (row["score"] >= threshold) == bool(row["label"])
-            ),
-            "mean_support_distance_incorrect": statistics.mean(
+            ) if any((row["score"] >= threshold) == bool(row["label"]) for row in records) else None),
+            "mean_support_distance_incorrect": (statistics.mean(
                 row["support_distance"] for row in records
                 if (row["score"] >= threshold) != bool(row["label"])
-            ),
+            ) if any((row["score"] >= threshold) != bool(row["label"]) for row in records) else None),
             "risk_coverage": {
                 "raw_margin": _risk_curve(records, "margin", True, threshold),
                 "training_support_distance": _risk_curve(

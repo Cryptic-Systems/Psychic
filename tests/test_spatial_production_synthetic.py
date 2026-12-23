@@ -44,5 +44,6 @@ __all__ = [
     "SpatialTieredTrainingTests", "MovementEvidenceTests",
     "MovementCalibrationTests", "MovementTransferEvaluationTests",
     "ConditionAwareMovementTests", "TimeFrequencySpatialCueTests", "TimeFrequencyCounterfactualAuditTests",
+    "FeatureScaleTests", "FeatureScaleIdentifiabilityAuditTests",
     "SourceDominanceCounterfactualAuditTests", "FrameLocalTrajectoryAuditTests",
 ]

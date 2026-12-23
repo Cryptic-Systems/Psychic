@@ -1,0 +1,42 @@
+name: Spatial Matched False Movement Confound Audit
+on:
+  push:
+    branches: [research/psychoacoustic-foundation]
+    paths:
+      - specialists/spatial_production/synthetic/matched_false_movement_confounds.py
+      - specialists/spatial_production/synthetic/test_matched_false_movement_confounds.py
+      - specialists/spatial_production/synthetic/frequency_resolved_spatial_ild.py
+      - specialists/spatial_production/synthetic/generator.py
+      - specialists/spatial_production/synthetic/dsp_measurements.py
+      - .github/workflows/spatial-matched-false-movement.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  false-movement-confounds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/psychoacoustic-foundation
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run regression tests
+        run: python -m unittest specialists.spatial_production.synthetic.test_matched_false_movement_confounds -v
+      - name: Run primary audit
+        run: |
+          python specialists/spatial_production/synthetic/matched_false_movement_confounds.py --output-dir /tmp/false-movement-primary --report /tmp/false-movement-primary.json
+      - name: Run independent seed audit
+        run: |
+          python specialists/spatial_production/synthetic/matched_false_movement_confounds.py --output-dir /tmp/false-movement-independent --report /tmp/false-movement-independent.json --seed-offset 1907000
+      - name: Retain aggregate reports only
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-false-movement-$\{\{ github.run_number \}\}
+          path: |
+            /tmp/false-movement-primary.json
+            /tmp/false-movement-independent.json
+          if-no-files-found: error
+          retention-days: 30

@@ -199,9 +199,9 @@ jobs:
             --output /tmp/psychic-spatial-movement-holdout/condition-aware-metrics.json
       - name: Run feature-group identifiability audit
         run: |
-          python specialists/spatial_production/synthetic/feature_group_identifiability_audit.py \\
-            --output-dir /tmp/psychic-spatial-feature-groups \\
-            --report /tmp/psychic-spatial-feature-groups/report.json \\
+          python specialists/spatial_production/synthetic/feature_group_identifiability_audit.py \
+            --output-dir /tmp/psychic-spatial-feature-groups \
+            --report /tmp/psychic-spatial-feature-groups/report.json \
             --seeds 12
       - name: Retain aggregate feature-group identifiability report
         uses: actions/upload-artifact@v4

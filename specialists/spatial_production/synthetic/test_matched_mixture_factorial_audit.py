@@ -40,7 +40,7 @@ class MatchedMixtureFactorialAuditTests(unittest.TestCase):
         self.assertEqual(audit._level_offsets(3, "moving_source_quiet", "one_moves"), (-12.0, 0.0, 0.0))
         self.assertEqual(audit._source_pans(3, 0.6), (-0.6, 0.0, 0.6))
 
-    def test_rejects_too_few_seeds(self):
+    def test_creates_missing_temporary_output_root(self):\n        with tempfile.TemporaryDirectory() as tmp:\n            output = Path(tmp) / "new-output-root"\n            with patch.object(audit, "render_scene"):\n                with patch.object(audit, "extract_audio_features", return_value={"features": {name: 0.25 for name in audit.FEATURE_NAMES}}):\n                    audit.run_matched_mixture_audit(output, seed_count=6)\n            self.assertTrue(output.is_dir())\n\n    def test_rejects_too_few_seeds(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
                 audit.run_matched_mixture_audit(tmp, seed_count=5)

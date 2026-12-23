@@ -197,6 +197,19 @@ jobs:
           python specialists/spatial_production/synthetic/condition_aware_movement.py \
             --features /tmp/psychic-spatial-movement-holdout/features.jsonl \
             --output /tmp/psychic-spatial-movement-holdout/condition-aware-metrics.json
+      - name: Run counterfactual stability abstention challenger
+        run: |
+          python specialists/spatial_production/synthetic/counterfactual_stability_abstention.py \
+            --output-dir /tmp/psychic-spatial-counterfactual-stability \
+            --report /tmp/psychic-spatial-counterfactual-stability/report.json \
+            --train-scenarios 60 --validation-scenarios 24 --test-scenarios 32
+      - name: Retain aggregate counterfactual stability report
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-counterfactual-stability-${{ github.run_number }}
+          path: /tmp/psychic-spatial-counterfactual-stability/report.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Retain metadata-only metrics and split audits
         uses: actions/upload-artifact@v4
         with:

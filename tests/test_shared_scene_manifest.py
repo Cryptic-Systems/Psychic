@@ -56,5 +56,18 @@ class SharedSceneManifestTests(unittest.TestCase):
             validate_scene_manifest(item)
 
 
+    def test_malformed_split_type_raises_value_error(self):
+        item = record("bass_character")
+        item["split"] = ["test"]
+        with self.assertRaisesRegex(ValueError, "split"):
+            validate_scene_manifest(item)
+
+    def test_non_string_specialist_version_key_is_rejected(self):
+        item = record("bass_character")
+        item["specialist_versions"] = {("bass_character",): "0.1.0"}
+        with self.assertRaisesRegex(ValueError, "unknown specialist"):
+            validate_scene_manifest(item)
+
+
 if __name__ == "__main__":
     unittest.main()

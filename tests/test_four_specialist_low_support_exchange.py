@@ -76,6 +76,10 @@ class FourSpecialistLowSupportExchangeTests(unittest.TestCase):
         )
 
         records = [bass, rhythm, tonal, spatial]
+        spatial["specialist_version"] = "unexpected-version"
+        with self.assertRaisesRegex(ValueError, "specialist_version does not match"):
+            assemble_scene_exchange(_manifest(), records)
+        spatial["specialist_version"] = "spatial-test"
         result = assemble_scene_exchange(_manifest(), records)
 
         self.assertFalse(result["fusion_performed"])

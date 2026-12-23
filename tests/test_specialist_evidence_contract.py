@@ -92,5 +92,33 @@ class SpecialistEvidenceContractTests(unittest.TestCase):
         self.assertEqual(item, before)
 
 
+    def test_malformed_enum_types_raise_value_error_not_type_error(self):
+        mutations = [
+            (("specialist_id",), []),
+            (("evidence", 0, "status"), []),
+            (("evidence", 0, "time_scope", "kind"), []),
+            (("evidence", 0, "provenance", "origin"), []),
+            (("evidence", 0, "confidence", "semantics"), []),
+        ]
+        for path, value in mutations:
+            with self.subTest(path=path):
+                item = record()
+                target = item
+                for key in path[:-1]:
+                    target = target[key]
+                target[path[-1]] = value
+                with self.assertRaises(ValueError):
+                    validate_evidence_record(item)
+
+    def test_frame_index_rejects_boolean(self):
+        item = record()
+        item["evidence"][0]["time_scope"] = {
+            "kind": "frame", "frame_index": True,
+            "start_seconds": 0.0, "end_seconds": 0.1,
+        }
+        with self.assertRaisesRegex(ValueError, "frame_index"):
+            validate_evidence_record(item)
+
+
 if __name__ == "__main__":
     unittest.main()

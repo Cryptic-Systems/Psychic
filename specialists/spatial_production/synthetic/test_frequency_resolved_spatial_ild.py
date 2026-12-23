@@ -36,7 +36,7 @@ class FrequencyResolvedSpatialIldTests(unittest.TestCase):
     def test_probe_reports_all_counterfactual_cases_without_fitting(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = run_probe(tmp, scenes_per_case=4)
-        self.assertEqual(report["record_count"], 40)
+        self.assertEqual(report["record_count"], 48)
         self.assertFalse(report["estimator_fitted"])
         self.assertFalse(report["thresholds_calibrated"])
         self.assertFalse(report["human_gold_present"])
@@ -44,9 +44,18 @@ class FrequencyResolvedSpatialIldTests(unittest.TestCase):
         self.assertEqual(family["mixture_source_recipe"], ["harmonic", "harmonic"])
         self.assertEqual(family["single_source_control_recipe"], ["harmonic"])
         self.assertEqual(family["frequency_offsets_hz"], [0.0, 30.0, 180.0, 600.0])
+        self.assertEqual(report["schema_version"], 2)
+        self.assertEqual(set(report["paired_movement_contrasts"]), {
+            "low", "low_mid", "high_mid", "high"
+        })
+        for metrics in report["paired_movement_contrasts"].values():
+            for result in metrics.values():
+                self.assertEqual(result["paired_count"], 4)
+                self.assertIsNotNone(result["median_delta_moving_minus_static"])
         self.assertEqual(set(report["groups"]), {
             "colocated_static_pair", "separated_static_pair",
-            "separated_equal_movers", "single_moving_source",
+            "separated_equal_movers", "one_of_two_sources_static_control",
+            "one_of_two_sources_moves", "single_moving_source",
             "single_frequency_panned_source",
             "single_frequency_panned_matched_control",
             "mixture_exact_frequency_overlap", "mixture_near_frequency_overlap",

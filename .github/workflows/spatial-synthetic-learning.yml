@@ -32,6 +32,19 @@ jobs:
           python-version: '3.12'
       - name: Run spatial synthetic tests
         run: python -m unittest discover -s tests -p 'test_spatial_production_synthetic.py' -v
+      - name: Run feature-scaled Spatial identifiability audit
+        run: |
+          python specialists/spatial_production/synthetic/feature_scale_identifiability_audit.py \
+            --output-dir /tmp/psychic-spatial-feature-scale-audit \
+            --report /tmp/psychic-spatial-feature-scale-audit/report.json \
+            --seeds 30
+      - name: Retain aggregate feature-scale audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-feature-scale-audit-${{ github.run_number }}
+          path: /tmp/psychic-spatial-feature-scale-audit/report.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Generate local synthetic scenes
         run: |
           python specialists/spatial_production/synthetic/parameter_sweep.py \

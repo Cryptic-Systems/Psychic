@@ -85,6 +85,8 @@ def run_matched_mixture_audit(output_dir: str | Path, seed_count: int = 8,
                               seed_offset: int = 731000) -> dict:
     if not isinstance(seed_count, int) or isinstance(seed_count, bool) or seed_count < 6:
         raise ValueError("seed_count must be an integer of at least six")
+    root = Path(output_dir)
+    root.mkdir(parents=True, exist_ok=True)
     observations = {}
     # The full crossed design includes recipe, source level, geometry, motion,
     # and width. Source waveforms are regenerated from identical seeds across

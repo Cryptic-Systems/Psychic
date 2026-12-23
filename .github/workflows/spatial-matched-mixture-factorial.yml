@@ -1,0 +1,56 @@
+name: Spatial Matched Mixture Factorial Audit
+
+on:
+  push:
+    branches:
+      - research/psychoacoustic-foundation
+    paths:
+      - specialists/spatial_production/synthetic/matched_mixture_factorial_audit.py
+      - specialists/spatial_production/synthetic/test_matched_mixture_factorial_audit.py
+      - specialists/spatial_production/synthetic/generator.py
+      - specialists/spatial_production/synthetic/feature_extraction.py
+      - specialists/spatial_production/synthetic/dsp_measurements.py
+      - .github/workflows/spatial-matched-mixture-factorial.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matched-mixture-factorial:
+    name: Test matched multi-recipe identifiability
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/psychoacoustic-foundation
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run audit unit tests
+        run: python -m unittest specialists.spatial_production.synthetic.test_matched_mixture_factorial_audit -v
+      - name: Run primary matched factorial
+        run: |
+          python specialists/spatial_production/synthetic/matched_mixture_factorial_audit.py \
+            --output-dir /tmp/psychic-matched-mixture \
+            --report /tmp/psychic-matched-mixture-primary.json
+      - name: Run independent seed replication
+        run: |
+          python specialists/spatial_production/synthetic/matched_mixture_factorial_audit.py \
+            --output-dir /tmp/psychic-matched-mixture-independent \
+            --report /tmp/psychic-matched-mixture-independent.json \
+            --seed-offset 1731000
+      - name: Print aggregate reports
+        run: |
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-matched-mixture-primary.json')), indent=2, sort_keys=True))"
+          python -c "import json; print(json.dumps(json.load(open('/tmp/psychic-matched-mixture-independent.json')), indent=2, sort_keys=True))"
+      - name: Retain aggregate-only reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-matched-mixture-${{ github.run_number }}
+          path: |
+            /tmp/psychic-matched-mixture-primary.json
+            /tmp/psychic-matched-mixture-independent.json
+          if-no-files-found: error
+          retention-days: 30

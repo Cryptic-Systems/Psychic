@@ -1,0 +1,52 @@
+name: Spatial Matched Frequency Movement Robustness
+
+on:
+  push:
+    branches:
+      - research/psychoacoustic-foundation
+    paths:
+      - specialists/spatial_production/synthetic/matched_frequency_movement_factorial.py
+      - specialists/spatial_production/synthetic/test_matched_frequency_movement_factorial.py
+      - specialists/spatial_production/synthetic/frequency_resolved_spatial_ild.py
+      - specialists/spatial_production/synthetic/generator.py
+      - specialists/spatial_production/synthetic/dsp_measurements.py
+      - .github/workflows/spatial-matched-frequency-movement.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matched-frequency-movement:
+    name: Run paired frequency movement robustness factorial
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/psychoacoustic-foundation
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run factorial tests
+        run: python -m unittest specialists.spatial_production.synthetic.test_matched_frequency_movement_factorial -v
+      - name: Run primary factorial
+        run: |
+          python specialists/spatial_production/synthetic/matched_frequency_movement_factorial.py \
+            --output-dir /tmp/psychic-frequency-movement-primary \
+            --report /tmp/psychic-frequency-movement-primary.json
+      - name: Run independent seed factorial
+        run: |
+          python specialists/spatial_production/synthetic/matched_frequency_movement_factorial.py \
+            --output-dir /tmp/psychic-frequency-movement-independent \
+            --report /tmp/psychic-frequency-movement-independent.json \
+            --seed-offset 1703000
+      - name: Retain aggregate reports only
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-frequency-movement-${{ github.run_number }}
+          path: |
+            /tmp/psychic-frequency-movement-primary.json
+            /tmp/psychic-frequency-movement-independent.json
+          if-no-files-found: error
+          retention-days: 30

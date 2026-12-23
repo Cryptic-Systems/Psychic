@@ -45,6 +45,19 @@ jobs:
           path: /tmp/psychic-spatial-feature-scale-audit/report.json
           if-no-files-found: error
           retention-days: 30
+      - name: Run factorial movement, geometry, and width audit
+        run: |
+          python specialists/spatial_production/synthetic/movement_geometry_width_factorial_audit.py \
+            --output-dir /tmp/psychic-spatial-factorial-audit \
+            --report /tmp/psychic-spatial-factorial-audit/report.json \
+            --seeds 20
+      - name: Retain aggregate factorial identifiability report
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-factorial-audit-${{ github.run_number }}
+          path: /tmp/psychic-spatial-factorial-audit/report.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Generate local synthetic scenes
         run: |
           python specialists/spatial_production/synthetic/parameter_sweep.py \

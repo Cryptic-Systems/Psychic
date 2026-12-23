@@ -1,7 +1,7 @@
 import unittest
 
 from specialists.spatial_production.synthetic.counterfactual_stability_abstention import (
-    _ACTIVE_THRESHOLD, _risk_curve, _variant_conditions,
+    _risk_curve, _variant_conditions,
 )
 
 
@@ -23,15 +23,14 @@ class CounterfactualStabilityAbstentionTests(unittest.TestCase):
         self.assertEqual(condition["width"], 0.2)
 
     def test_stability_and_margin_curves_have_matched_coverages(self):
-        _ACTIVE_THRESHOLD[0] = 0.5
         rows = [
             {"label": 0, "base_score": 0.1, "margin": 0.4, "instability": 0.01},
             {"label": 1, "base_score": 0.9, "margin": 0.4, "instability": 0.02},
             {"label": 0, "base_score": 0.8, "margin": 0.3, "instability": 0.4},
             {"label": 1, "base_score": 0.2, "margin": 0.3, "instability": 0.5},
         ]
-        margin = _risk_curve(rows, "margin", True)
-        stability = _risk_curve(rows, "instability", False)
+        margin = _risk_curve(rows, "margin", True, 0.5)
+        stability = _risk_curve(rows, "instability", False, 0.5)
         self.assertEqual([x["actual_coverage"] for x in margin],
                          [x["actual_coverage"] for x in stability])
         self.assertEqual([x["retained_examples"] for x in margin],

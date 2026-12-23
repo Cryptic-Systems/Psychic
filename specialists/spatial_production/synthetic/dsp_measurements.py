@@ -31,6 +31,25 @@ def _rms(values):
 
 
 MIN_WINDOW_RMS_RELATIVE = 0.03
+MS_RATIO_RELATIVE_FLOOR = 1e-12
+MS_SILENCE_ENERGY_FLOOR = 1e-20
+
+
+def _mid_side_ratio(mid_energy: float, side_energy: float) -> tuple[float | None, str]:
+    """Return gain-invariant M/S dB and an explicit validity/censoring state.
+
+    The floor is relative to mid energy, not an absolute energy constant. This
+    keeps the exact-mono floor invariant under common gain. Near-total silence
+    is unobservable; a vanishing mid channel is reported as a censored upper
+    bound rather than an unbounded/unstable ratio.
+    """
+    total_energy = mid_energy + side_energy
+    if total_energy <= MS_SILENCE_ENERGY_FLOOR:
+        return None, "insufficient_signal_energy"
+    if mid_energy <= total_energy * MS_RATIO_RELATIVE_FLOOR:
+        return 10.0 * math.log10(1.0 / MS_RATIO_RELATIVE_FLOOR), "upper_censored_mid_energy"
+    ratio = max(side_energy / mid_energy, MS_RATIO_RELATIVE_FLOOR)
+    return 10.0 * math.log10(ratio), "measured_proxy"
 
 
 def measure_stereo(path: str | Path, window_s: float = 0.1) -> dict:
@@ -48,6 +67,7 @@ def measure_stereo(path: str | Path, window_s: float = 0.1) -> dict:
     side = [(l - r) * 0.5 for l, r in zip(left, right)]
     mid_energy = sum(x * x for x in mid)
     side_energy = sum(x * x for x in side)
+    ms_ratio_db, ms_ratio_status = _mid_side_ratio(mid_energy, side_energy)
     denom = math.sqrt(sum(x * x for x in left) * sum(x * x for x in right))
     correlation = (sum(l * r for l, r in zip(left, right)) / denom) if denom > 1e-15 else None
     rms_l, rms_r = _rms(left), _rms(right)
@@ -71,7 +91,9 @@ def measure_stereo(path: str | Path, window_s: float = 0.1) -> dict:
         "sample_rate_hz": rate,
         "duration_s": len(left) / rate,
         "width_proxy": {
-            "mid_side_energy_ratio_db": 10 * math.log10(max(side_energy, 1e-20) / max(mid_energy, 1e-20)),
+            "mid_side_energy_ratio_db": ms_ratio_db,
+            "status": ms_ratio_status,
+            "relative_energy_floor_db": 10.0 * math.log10(MS_RATIO_RELATIVE_FLOOR),
             "interpretation": "M/S side-to-mid energy ratio; content-dependent, not perceived width"
         },
         "interchannel_correlation": correlation,
@@ -84,7 +106,7 @@ def measure_stereo(path: str | Path, window_s: float = 0.1) -> dict:
             "rule": "exclude windows below 3% of peak window RMS from ILD trajectory summaries",
         },
         "observability": {
-            "width": "measured_proxy",
+            "width": ms_ratio_status,
             "placement": "windowed_ild_proxy",
             "movement": "trajectory_available_not_perceptual_judgement",
             "depth": "not_observable_from_these_measurements",

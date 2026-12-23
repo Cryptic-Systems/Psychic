@@ -55,3 +55,14 @@ Build a targeted invariance/identifiability audit around the candidate movement 
 5. Keep all rendering settings out of extraction, retain aggregate results only, and fit no production model until the candidate features survive these tests.
 
 No production changes are authorized or justified by this audit.
+
+
+## Subsequent audit qualification — intervention recipes are not cross-matched
+
+A deeper repository audit identified an important limitation in the comparisons above. The intended-movement pair uses one harmonic source, while the static-geometry and stereo-width pairs use two sources (harmonic plus noise). Each intervention's before/after scenes share seeds and source seeds, so the within-intervention paired deltas are valid descriptions of those particular changes. However, the intervention arms do not share a common base scene or source recipe.
+
+Therefore, cross-intervention comparisons such as pan total variation 0.920 under intended movement versus 0.958 under static geometry are **not a controlled movement-versus-geometry selectivity estimate**. They are a warning that both recipes can produce large changes in the same feature, but source count and source content differ between the arms. The earlier wording that directly compared their magnitudes should not be used as a quantitative conclusion.
+
+A proper selectivity estimate requires a common-base factorial: same source count, source waveforms, source family, levels, seeds, and baseline geometry, with movement and nuisance factors varied independently and in matched combinations. The earlier movement/geometry/width factorial audit is closer to this design and should be treated as stronger evidence for geometry confounding.
+
+This qualification does not remove the core conclusion that the current aggregate ILD/pan features are not source-specific and are vulnerable to mixture geometry. It narrows what can be inferred from this particular five-intervention audit.

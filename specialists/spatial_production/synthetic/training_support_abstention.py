@@ -22,8 +22,9 @@ try:
         _auc, _confusion, _fit_binary_ridge, _score, _select_threshold,
     )
     from .mixture_ambiguity_domain_randomization import (
-        _build_configs, _make_split, _scenario_rows,
+        _build_configs, _make_split,
     )
+    from .counterfactual_stability_abstention import _scenario_rows
 except ImportError:
     from feature_extraction import extract_audio_features
     from generator import render_scene
@@ -32,8 +33,9 @@ except ImportError:
         _auc, _confusion, _fit_binary_ridge, _score, _select_threshold,
     )
     from mixture_ambiguity_domain_randomization import (
-        _build_configs, _make_split, _scenario_rows,
+        _build_configs, _make_split,
     )
+    from counterfactual_stability_abstention import _scenario_rows
 
 COVERAGES = (0.25, 0.50, 0.75, 1.0)
 

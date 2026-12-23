@@ -66,3 +66,15 @@ Therefore, cross-intervention comparisons such as pan total variation 0.920 unde
 A proper selectivity estimate requires a common-base factorial: same source count, source waveforms, source family, levels, seeds, and baseline geometry, with movement and nuisance factors varied independently and in matched combinations. The earlier movement/geometry/width factorial audit is closer to this design and should be treated as stronger evidence for geometry confounding.
 
 This qualification does not remove the core conclusion that the current aggregate ILD/pan features are not source-specific and are vulnerable to mixture geometry. It narrows what can be inferred from this particular five-intervention audit.
+
+
+## Follow-up measurement correction — M/S gain invariance
+
+The stereo measurement implementation was corrected after the global-level anomaly above.
+
+- The M/S side-to-mid ratio now uses a floor relative to mid-channel energy rather than independent absolute floors on numerator and denominator.
+- Near-zero mid energy is explicitly marked as an upper-censored measurement; silence is marked as insufficient signal energy and returns no numeric width value.
+- The result includes a width-proxy status and the relative floor used.
+- Regression tests cover common-gain invariance for exact mono and near-mono signals, silence observability, and existing stereo measurement behavior.
+
+This is a measurement-integrity correction, not evidence that the feature is perceptually valid or source-specific. The next validation gate is to run the full test suite and repeat the level-only and matched movement/geometry/width audits against the corrected extractor. Existing feature datasets and model results should not be silently mixed across the old and corrected measurement behavior.

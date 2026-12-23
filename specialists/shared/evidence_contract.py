@@ -52,7 +52,7 @@ def validate_evidence_record(record: Mapping[str, Any]) -> None:
     _require(isinstance(record, Mapping), "record must be an object")
     _require(record.get("schema_version") == SCHEMA_VERSION, "unsupported schema_version")
     specialist = record.get("specialist_id")
-    _require(specialist in SPECIALISTS, "unknown specialist_id")
+    _require(isinstance(specialist, str) and specialist in SPECIALISTS, "unknown specialist_id")
     _require(isinstance(record.get("specialist_version"), str) and bool(record["specialist_version"].strip()),
              "specialist_version must be a non-empty string")
     _require(isinstance(record.get("analysis_id"), str) and bool(record["analysis_id"].strip()),
@@ -72,7 +72,7 @@ def validate_evidence_record(record: Mapping[str, Any]) -> None:
                  f"{prefix}.unit is required")
 
         status = item.get("status")
-        _require(status in STATUSES, f"{prefix}.status is invalid")
+        _require(isinstance(status, str) and status in STATUSES, f"{prefix}.status is invalid")
         value = item.get("value")
         if status == "valid":
             _require(_finite_number(value), f"{prefix}.value must be finite when status is valid")
@@ -82,7 +82,7 @@ def validate_evidence_record(record: Mapping[str, Any]) -> None:
         scope = item.get("time_scope")
         _require(isinstance(scope, Mapping), f"{prefix}.time_scope is required")
         scope_kind = scope.get("kind")
-        _require(scope_kind in TIME_SCOPES, f"{prefix}.time_scope.kind is invalid")
+        _require(isinstance(scope_kind, str) and scope_kind in TIME_SCOPES, f"{prefix}.time_scope.kind is invalid")
         if scope_kind == "track":
             _require("start_seconds" not in scope and "end_seconds" not in scope,
                      f"{prefix}: track scope must not invent interval bounds")
@@ -92,7 +92,7 @@ def validate_evidence_record(record: Mapping[str, Any]) -> None:
             _require(_finite_number(start) and _finite_number(end) and start >= 0 and end > start,
                      f"{prefix}: non-track scopes require finite increasing time bounds")
         if scope_kind == "frame":
-            _require(isinstance(scope.get("frame_index"), int) and scope["frame_index"] >= 0,
+            _require(isinstance(scope.get("frame_index"), int) and not isinstance(scope["frame_index"], bool) and scope["frame_index"] >= 0,
                      f"{prefix}: frame scope requires a non-negative frame_index")
 
         support = item.get("support")
@@ -108,7 +108,7 @@ def validate_evidence_record(record: Mapping[str, Any]) -> None:
                      f"{prefix}: valid evidence requires non-zero support")
 
         provenance = item.get("provenance")
-        _require(isinstance(provenance, Mapping) and provenance.get("origin") in PROVENANCE,
+        _require(isinstance(provenance, Mapping) and isinstance(provenance.get("origin"), str) and provenance["origin"] in PROVENANCE,
                  f"{prefix}.provenance.origin is invalid")
         if provenance.get("origin") in {"human_gold", "silver", "synthetic_construction", "dsp_proxy"}:
             _require(isinstance(provenance.get("reference"), str) and bool(provenance["reference"].strip()),
@@ -119,7 +119,7 @@ def validate_evidence_record(record: Mapping[str, Any]) -> None:
             _require(isinstance(confidence, Mapping), f"{prefix}.confidence must be an object")
             _require(_finite_number(confidence.get("value")) and 0.0 <= confidence["value"] <= 1.0,
                      f"{prefix}.confidence.value must be in [0, 1]")
-            _require(confidence.get("semantics") in CONFIDENCE_SEMANTICS,
+            _require(isinstance(confidence.get("semantics"), str) and confidence["semantics"] in CONFIDENCE_SEMANTICS,
                      f"{prefix}.confidence.semantics is invalid")
             if confidence.get("semantics") == "calibrated":
                 _require(isinstance(confidence.get("calibration_reference"), str) and

@@ -30,6 +30,10 @@ def assemble_scene_exchange(scene_manifest: Mapping, evidence_records) -> dict:
         specialist = record.get("specialist_id")
         if specialist not in declared:
             raise ValueError("evidence specialist is not declared in scene manifest")
+        if record.get("specialist_version") != scene_manifest["specialist_versions"][specialist]:
+            raise ValueError(
+                f"evidence specialist_version does not match scene manifest for {specialist}"
+            )
     exchange = assemble_exchange_packet(records, analysis_id)
     return {
         "scene": {

@@ -172,7 +172,7 @@ def run_matched_mixture_audit(output_dir: str | Path, seed_count: int = 8,
         "width_conditions": list(WIDTHS),
         "source_level_profiles": {
             "balanced": "all sources at equal relative level",
-            "moving_source_quiet": "the source assigned movement is 12 dB below stationary sources",
+            "moving_source_quiet": "source 0 is 12 dB below the other sources; this balance is held fixed across motion counterfactuals",
         },
         "rendered_scene_count": seed_count * len(RECIPES) * len(LEVEL_PROFILES) * len(GEOMETRIES) * len(MOTIONS) * len(WIDTHS),
         "movement_effects_at_fixed_nuisance": movement_effects,

@@ -89,7 +89,7 @@ def run_matched_mixture_audit(output_dir: str | Path, seed_count: int = 8,
     # The full crossed design includes recipe, source level, geometry, motion,
     # and width. Source waveforms are regenerated from identical seeds across
     # every counterfactual cell; only the declared factor changes.
-    with tempfile.TemporaryDirectory(dir=Path(output_dir)) as temp_dir:
+    with tempfile.TemporaryDirectory(dir=root) as temp_dir:
         temp = Path(temp_dir)
         for recipe_name, kinds in RECIPES.items():
             count = len(kinds)

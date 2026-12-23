@@ -203,6 +203,19 @@ jobs:
             --output-dir /tmp/psychic-spatial-counterfactual-stability \
             --report /tmp/psychic-spatial-counterfactual-stability/report.json \
             --train-scenarios 60 --validation-scenarios 24 --test-scenarios 32
+      - name: Run training-support distance abstention challenger
+        run: |
+          python specialists/spatial_production/synthetic/training_support_abstention.py \
+            --output-dir /tmp/psychic-spatial-training-support \
+            --report /tmp/psychic-spatial-training-support/report.json \
+            --train-scenarios 60 --validation-scenarios 24 --test-scenarios 32
+      - name: Retain aggregate training-support report
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychic-spatial-training-support-${{ github.run_number }}
+          path: /tmp/psychic-spatial-training-support/report.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Retain aggregate counterfactual stability report
         uses: actions/upload-artifact@v4
         with:

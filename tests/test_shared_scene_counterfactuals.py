@@ -163,6 +163,9 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
                 "specialists": {
                     "spatial_production": {
                         "feature_count": 1,
+                        "valid_in_both": 1,
+                        "changed_valid_values": int(delta != 0),
+                        "status_transitions": 0,
                         "features": [{
                             "name": "spatial.width_proxy",
                             "delta": delta,
@@ -199,6 +202,9 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
                 "specialists": {
                     "spatial_production": {
                         "feature_count": 1,
+                        "valid_in_both": int(reference_status == "valid" and variant_status == "valid"),
+                        "changed_valid_values": int(delta is not None and delta != 0),
+                        "status_transitions": int(reference_status != variant_status),
                         "features": [{
                             "name": "spatial_production.support_probe",
                             "delta": delta,
@@ -249,6 +255,9 @@ class SharedSceneCounterfactualTests(unittest.TestCase):
             "specialists": {
                 "spatial_production": {
                     "feature_count": 1,
+                    "valid_in_both": 0,
+                    "changed_valid_values": 0,
+                    "status_transitions": 1,
                     "features": [{
                         "name": "spatial_production.status_probe",
                         "delta": None,

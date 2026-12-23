@@ -13,7 +13,7 @@ def manifest():
         "duration_seconds": 8.0,
         "split": "test",
         "specialist_versions": {
-            "bass_character": "0.1", "rhythm_percussion": "0.2",
+            "bass_character": "0.1", "rhythm_percussion": "0.1",
             "tonal_harmonic": "0.1", "spatial_production": "0.1",
         },
     }

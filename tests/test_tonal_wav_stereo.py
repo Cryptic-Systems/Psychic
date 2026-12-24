@@ -1,0 +1,66 @@
+"""Regression test: Tonal PSD must not cancel anti-phase stereo channels."""
+from __future__ import annotations
+
+import json
+import math
+import os
+import struct
+import subprocess
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+
+class TonalStereoWavBridgeTests(unittest.TestCase):
+    @unittest.skipUnless(
+        os.environ.get("PSYCHIC_TONAL_WAV_BRIDGE"),
+        "Tonal WAV diagnostic is supplied by the CMake research target",
+    )
+    def test_antiphase_stereo_tone_survives_channel_power_averaging(self):
+        bridge = os.environ["PSYCHIC_TONAL_WAV_BRIDGE"]
+        sample_rate = 24000
+        frame_count = 16384
+        frequency = 1000.0
+        amplitude = 0.4
+
+        with tempfile.TemporaryDirectory(prefix="psychic-tonal-stereo-") as directory:
+            wav_path = Path(directory) / "antiphase.wav"
+            with wave.open(str(wav_path), "wb") as output:
+                output.setnchannels(2)
+                output.setsampwidth(2)
+                output.setframerate(sample_rate)
+                frames = bytearray()
+                for index in range(frame_count):
+                    sample = amplitude * math.sin(
+                        2.0 * math.pi * frequency * index / sample_rate
+                    )
+                    left = max(-32768, min(32767, round(sample * 32767)))
+                    right = -left
+                    frames.extend(struct.pack("<hh", left, right))
+                output.writeframes(frames)
+
+            completed = subprocess.run(
+                [bridge, str(wav_path)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            report = json.loads(completed.stdout)
+
+        self.assertEqual(report["sample_rate_hz"], sample_rate)
+        self.assertEqual(report["fft_size"], 8192)
+        matching = [
+            band for band in report["bands"]
+            if band["status"] == "valid"
+            and abs(band["peak_frequency_hz"] - frequency) <= 6.0
+        ]
+        self.assertTrue(
+            matching,
+            "anti-phase stereo tone vanished before Tonal PSD extraction",
+        )
+        self.assertGreater(max(item["peak_prominence_db"] for item in matching), 10.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

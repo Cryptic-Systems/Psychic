@@ -384,8 +384,8 @@ endif()
 # test-side extractor and does not enter the production DSP library.
 add_executable(tonal_shared_wav_diagnostic
     tonal_shared_wav_diagnostic.cpp
-    psychoacoustic_tonality_features.cpp
-    psychoacoustic_harmonicity.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/tonality_features.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/harmonicity.cpp
     ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/bark_bands.cpp)
 target_include_directories(tonal_shared_wav_diagnostic PRIVATE
     ${CMAKE_SOURCE_DIR}/src
@@ -682,7 +682,7 @@ add_test(NAME psychoacoustic_peaq_bounded_adapter_tests
 # Research-only diagnostic Bark tonality features. Kept test-side and not
 # linked into dsp_engine or any playback/decision path.
 add_executable(psychoacoustic_tonality_features_tests
-    psychoacoustic_tonality_features.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/tonality_features.cpp
     psychoacoustic_tonality_features_tests.cpp
     ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/bark_bands.cpp)
 target_include_directories(psychoacoustic_tonality_features_tests PRIVATE
@@ -704,7 +704,7 @@ endif()
 
 # Research-only harmonic-comb evidence estimator. Not linked into dsp_engine.
 add_executable(psychoacoustic_harmonicity_tests
-    psychoacoustic_harmonicity.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/harmonicity.cpp
     psychoacoustic_harmonicity_tests.cpp)
 target_include_directories(psychoacoustic_harmonicity_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR})
@@ -720,7 +720,7 @@ add_test(NAME psychoacoustic_harmonicity_tests
 # Synthetic PSD grid-sensitivity sweep for the research harmonicity estimator.
 # This quantifies bin quantization only; it is not a window/leakage experiment.
 add_executable(psychoacoustic_harmonicity_resolution_tests
-    psychoacoustic_harmonicity.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/harmonicity.cpp
     psychoacoustic_harmonicity_resolution_tests.cpp)
 target_include_directories(psychoacoustic_harmonicity_resolution_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR})
@@ -736,7 +736,7 @@ add_test(NAME psychoacoustic_harmonicity_resolution_tests
 # Actual time-domain FFT window/leakage sensitivity for harmonicity evidence.
 # Uses the isolated test-side KISS FFT candidate; no production linkage.
 add_executable(psychoacoustic_harmonicity_window_tests
-    psychoacoustic_harmonicity.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/harmonicity.cpp
     psychoacoustic_harmonicity_window_tests.cpp)
 target_include_directories(psychoacoustic_harmonicity_window_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -756,7 +756,7 @@ add_test(NAME psychoacoustic_harmonicity_window_tests
 # reports status, f0 error, matched peaks, and score at controlled SNR levels.
 # It is an estimator robustness characterization, not perceptual validation.
 add_executable(psychoacoustic_harmonicity_noise_tests
-    psychoacoustic_harmonicity.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/harmonicity.cpp
     psychoacoustic_harmonicity_noise_tests.cpp)
 target_include_directories(psychoacoustic_harmonicity_noise_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -775,7 +775,7 @@ add_test(NAME psychoacoustic_harmonicity_noise_tests
 # Stiff-string-inspired inharmonicity sweep for harmonic-comb estimator.
 # Actual time-domain synthesis and test-side FFT; no production linkage.
 add_executable(psychoacoustic_harmonicity_inharmonicity_tests
-    psychoacoustic_harmonicity.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/harmonicity.cpp
     psychoacoustic_harmonicity_inharmonicity_tests.cpp)
 target_include_directories(psychoacoustic_harmonicity_inharmonicity_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -793,7 +793,7 @@ add_test(NAME psychoacoustic_harmonicity_inharmonicity_tests
 # Transient-duration, onset-placement, and decay sensitivity characterization
 # for the harmonic-comb estimator. Test-side synthesis/FFT only.
 add_executable(psychoacoustic_harmonicity_transient_tests
-    psychoacoustic_harmonicity.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/harmonicity.cpp
     psychoacoustic_harmonicity_transient_tests.cpp)
 target_include_directories(psychoacoustic_harmonicity_transient_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}

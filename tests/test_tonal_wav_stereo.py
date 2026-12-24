@@ -1,4 +1,4 @@
-""""Regression test: Tonal PSD must not cancel anti-phase stereo channels."""
+"""Regression test: Tonal PSD must not cancel anti-phase stereo channels."""
 from __future__ import annotations
 
 import json

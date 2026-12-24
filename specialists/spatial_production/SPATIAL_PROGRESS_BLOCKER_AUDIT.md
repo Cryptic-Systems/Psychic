@@ -176,3 +176,26 @@ Until then, retain the dimension as measured proxy, research-only, or not observ
 Spatial has improved as an engineering research pipeline, but the evidence does not show that it has improved as a real-recording spatial-perception specialist. The strongest blockers are the missing perceptual evaluation set, the single-source-to-mixture mismatch, unstable movement measurements under nuisance conditions, and at least one concrete M/S scale-invariance bug.
 
 The recommended next work is **measurement correction plus a genuinely matched movement/mixture benchmark**, not another unconstrained model or another abstention heuristic. No production integration, shared-platform change, or merge is implied by this audit.
+
+
+## Re-audit addendum — 2026-12-24
+
+**Current branch head at re-audit:** `3168c4dc2b9e59a19b483f5f0e2c995ca87c9cab`
+
+### Measurement-integrity correction: M/S scale floor
+
+The earlier P1 finding about the fixed absolute M/S numerator floor is **resolved in the current research branch**. `synthetic/dsp_measurements.py` now uses a side-to-mid ratio floor relative to mid energy, reports near-zero mid energy as an explicitly upper-censored state, and abstains on insufficient total signal energy. The test suite includes common-gain invariance for mono and near-mono signals and explicit silence abstention. The current branch-head CI run (51533575698) passed Linux, Windows, Android NDK, Flutter FFI and dataset-contract validation. This closes the identified numerical scale-floor defect; it does not establish that M/S ratio is a perceptually valid width measure.
+
+### Listening-pilot protocol consistency
+
+The pilot documents previously disagreed on sample size, excerpt duration, reviewer coverage and ordinal scale. The protocol is now aligned to:
+- 30 rights-cleared excerpts, 20–30 seconds each;
+- three independent reviewers per excerpt (90 primary annotations);
+- six blind repeat excerpts per reviewer after at least seven days;
+- six independent dimensions, each scored 0–3 using the reviewer-guide anchors, with separate `uncertain` and `not observable` states.
+
+No excerpts have been acquired or rights-cleared, no reviewers have been recruited, and no labels exist. This documentation correction does not close the P0 perceptual-validation blocker.
+
+### Remaining promotion blockers
+
+The principal unresolved blockers remain the absence of rights-cleared recordings and human annotations, mixture/source attribution ambiguity, and lack of independent real-recording evaluation. The matched false-movement confound audit has now been replicated across independent seeds and documents that stationary frequency-dependent panning and combined confounds can create temporal-ILD changes resembling movement. Therefore no movement classifier or perceptual model should be promoted from the synthetic results. The next useful gate is completion of the rights-cleared listening pilot, not another regression model fitted to the same renderer.

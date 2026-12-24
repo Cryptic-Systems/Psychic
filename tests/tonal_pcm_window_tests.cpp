@@ -44,7 +44,7 @@ int main() {
     assert(std::abs(result.frame_end_seconds - (12.5 + n / rate)) < 1.0e-12);
     assert(result.sample_rate_hz == rate && result.fft_size == n);
     assert(result.hop_size == 4096u && result.channel_count == channels);
-    assert(result.channel_power_average == 1u);
+    assert(result.channel_power_averaged);
     assert(result.harmonicity.status == HarmonicityStatus::valid);
     assert(std::abs(result.harmonicity.candidate_fundamental_hz - f0) < 8.0);
     assert(result.harmonicity.matched_harmonic_count >= 3u);

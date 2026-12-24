@@ -1,6 +1,6 @@
 # Stage A — Pilot Sampling Plan
 
-**Status:** Approved proposal; candidate selection and rights clearance not yet completed  
+**Status:** Protocol aligned; candidate selection and rights clearance not yet completed  
 **Specialist:** `spatial_production`  
 **Pilot target:** 30 excerpts, approximately 20–30 seconds each
 
@@ -90,14 +90,14 @@ Do not expose artist, title, genre, tags, source URL, curator notes, silver labe
 
 ## 7. Reviewer allocation
 
-Proposed allocation:
+Required allocation:
 - 30 unique excerpts.
-- 12 excerpts independently annotated by both reviewers.
-- Remaining 18 excerpts assigned to one reviewer each, balanced as evenly as possible.
-- Each reviewer therefore annotates 21 excerpts.
-- The shared subset should span the six curator-side sampling strata; do not reveal strata to reviewers.
+- Three independent reviewers annotate every excerpt (90 primary annotations total).
+- Each reviewer annotates all 30 excerpts, with excerpt order randomized independently.
+- After at least seven days, each reviewer receives six repeated excerpts under new anonymous IDs (18 repeat annotations total).
+- Repeats must not be adjacent to the original presentation and must not reveal that they are repeats.
 
-The double-annotated subset is for agreement analysis, not consensus-by-default. Preserve each original annotation before any adjudication discussion.
+All three independent annotations are retained for agreement analysis, not consensus-by-default. Preserve each original annotation before any adjudication discussion. Repeats are used only for intra-reviewer stability and remain linked through a restricted curator-side key.
 
 ## 8. Rights-safe data handling
 

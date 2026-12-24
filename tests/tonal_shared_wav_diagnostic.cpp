@@ -227,13 +227,13 @@ int main(int argc, char** argv) {
     HarmonicityEstimate harmonicity{};
     if (!estimate_spectral_harmonicity(harmonicity_view, harmonicity_config, harmonicity))
         return fail("harmonicity estimator rejected research PSD");
-    std::cout << "],\\"harmonicity\\":{"
-              << "\\"status\\":\\"" << harmonicity_status_name(harmonicity.status) << "\\""
-              << ",\\"candidate_fundamental_hz\\":" << harmonicity.candidate_fundamental_hz
-              << ",\\"harmonic_peak_power_fraction\\":" << harmonicity.harmonic_peak_power_fraction
-              << ",\\"detected_peak_count\\":" << harmonicity.detected_peak_count
-              << ",\\"matched_harmonic_count\\":" << harmonicity.matched_harmonic_count
-              << ",\\"maximum_harmonic_index\\":" << harmonicity.maximum_harmonic_index
-              << "}}\\n";
+    std::cout << "],\"harmonicity\":{"
+              << "\"status\":\"" << harmonicity_status_name(harmonicity.status) << "\""
+              << ",\"candidate_fundamental_hz\":" << harmonicity.candidate_fundamental_hz
+              << ",\"harmonic_peak_power_fraction\":" << harmonicity.harmonic_peak_power_fraction
+              << ",\"detected_peak_count\":" << harmonicity.detected_peak_count
+              << ",\"matched_harmonic_count\":" << harmonicity.matched_harmonic_count
+              << ",\"maximum_harmonic_index\":" << harmonicity.maximum_harmonic_index
+              << "}}\n";
     return 0;
 }

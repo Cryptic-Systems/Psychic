@@ -1,4 +1,4 @@
-#include "audio/psychoacoustic/tonality_features.h"
+#include "tonality_features.h"
 
 #include <algorithm>
 #include <cmath>

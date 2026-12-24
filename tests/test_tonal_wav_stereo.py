@@ -32,8 +32,11 @@ class TonalStereoWavBridgeTests(unittest.TestCase):
                 output.setframerate(sample_rate)
                 frames = bytearray()
                 for index in range(frame_count):
-                    sample = amplitude * math.sin(
-                        2.0 * math.pi * frequency * index / sample_rate
+                    phase = 2.0 * math.pi * frequency * index / sample_rate
+                    sample = (
+                        amplitude * math.sin(phase)
+                        + 0.2 * math.sin(2.0 * phase)
+                        + 0.1 * math.sin(3.0 * phase)
                     )
                     left = max(-32768, min(32767, round(sample * 32767)))
                     right = -left
@@ -63,6 +66,12 @@ class TonalStereoWavBridgeTests(unittest.TestCase):
         # A positive local peak is sufficient; prominence depends on Bark-band
         # neighbourhood and FFT resolution and is not calibrated to 10 dB.
         self.assertGreater(max(item["peak_prominence_db"] for item in matching), 0.0)
+        harmonicity = report["harmonicity"]
+        self.assertEqual(harmonicity["status"], "valid")
+        self.assertGreaterEqual(harmonicity["matched_harmonic_count"], 3)
+        self.assertAlmostEqual(
+            harmonicity["candidate_fundamental_hz"], frequency, delta=6.0
+        )
 
 
 if __name__ == "__main__":

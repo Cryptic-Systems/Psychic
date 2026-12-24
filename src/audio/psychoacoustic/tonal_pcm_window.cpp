@@ -129,7 +129,7 @@ bool analyze_tonal_pcm_window(
     output.fft_size = n;
     output.hop_size = input.hop_size;
     output.channel_count = input.channel_count;
-    output.channel_power_average = 1u;
+    output.channel_power_averaged = true;
     output.tonality = tonality;
     output.harmonicity = harmonicity;
     return true;

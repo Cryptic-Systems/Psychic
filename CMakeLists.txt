@@ -83,6 +83,7 @@ set(DSP_LIB_SOURCES
     src/audio/psychoacoustic/bark_bands.cpp
     src/audio/psychoacoustic/tonality_features.cpp
     src/audio/psychoacoustic/harmonicity.cpp
+    src/audio/psychoacoustic/tonal_pcm_window.cpp
     src/audio/psychoacoustic/calibration.cpp
     src/audio/psychoacoustic/masking.cpp
     src/audio/backends/backend_stubs.cpp
@@ -97,7 +98,7 @@ set(DSP_LIB_SOURCES
 # Track-scan input validation relies on IEEE non-finite checks. Keep this
 # host-facing adapter precise even when the DSP hot path uses fast-math flags.
 if(MSVC)
-    set_source_files_properties(src/core/track_scan_c_api.cpp src/core/output_device_intelligence_c_api.cpp src/core/autonomous_intelligence_c_api.cpp src/core/bass_character_model_c_api.cpp src/audio/psychoacoustic/calibration.cpp
+    set_source_files_properties(src/core/track_scan_c_api.cpp src/core/output_device_intelligence_c_api.cpp src/core/autonomous_intelligence_c_api.cpp src/core/bass_character_model_c_api.cpp src/audio/psychoacoustic/calibration.cpp src/audio/psychoacoustic/tonality_features.cpp src/audio/psychoacoustic/harmonicity.cpp src/audio/psychoacoustic/tonal_pcm_window.cpp
         PROPERTIES COMPILE_OPTIONS "/fp:precise")
 else()
     set_source_files_properties(src/core/track_scan_c_api.cpp src/core/output_device_intelligence_c_api.cpp src/core/autonomous_intelligence_c_api.cpp src/core/bass_character_model_c_api.cpp src/audio/psychoacoustic/calibration.cpp

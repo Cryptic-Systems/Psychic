@@ -25,7 +25,7 @@ The platform provides shared infrastructure for identity, provenance, schema val
 | --- | --- | --- |
 | `bass_character` | Perceived bass character | Existing experimental specialist; not deployable |
 | `rhythm_percussion` | Rhythmic and percussive character | Label pilot; no production model |
-| `tonal_harmonic` | Tonal, melodic and harmonic character | Planned |
+| `tonal_harmonic` | Tonal, melodic and harmonic character | Feature-validation research: Bark PSD descriptors and harmonicity proxies; no perceptual model or human-gold validation |
 | `spatial_production` | Spatial and production character | Planned |
 
 The registry is metadata, not a claim that a specialist is trained or available. Every specialist has an explicit lifecycle state: `proposed`, `taxonomy_pilot`, `data_pilot`, `feature_validation`, `training_experimental`, `validated`, `shadow`, or `retired`.
@@ -142,11 +142,13 @@ Separate Hugging Face accounts do not create extra compute entitlement and must 
 1. Land this architecture as documentation and agree on the package/manifest contract.
 2. Complete the rhythm/percussion taxonomy pilot and revise its taxonomy if listening reveals ambiguity.
 3. Define and test a rhythm-specific feature schema independently of the bass feature vector.
-4. Use the existing `Cryptic-Systems/psychic-rhythm-percussion-training` dataset repository (currently public); record its actual visibility in the specialist manifest and apply least-privilege write access for its workflow token.
-5. Build one small, resumable rhythm/percussion pilot from approved sources.
-6. Validate annotation export, provenance, feature reproducibility and artist isolation.
-7. Only then consider a larger corpus and experimental training.
-8. Implement registry and orchestrator against validated specialist manifests; keep inference disconnected from Resonate.
+4. For Tonal, validate the existing Bark PSD descriptors and harmonicity estimator across FFT sizes, windows, sample rates, stereo channel configurations, and adversarial/inadequate-support cases. Keep these as DSP proxies, not perceptual labels.
+5. Add a specialist-specific Tonal evidence contract with extractor/PSD provenance, frame timing, support and abstention tests.
+6. Use rights-cleared, representative audio and blinded human-gold judgments before making perceptual Tonal claims or training a classifier.
+7. Use the existing `Cryptic-Systems/psychic-rhythm-percussion-training` dataset repository for the Rhythm pilot; record its actual visibility and apply least-privilege workflow access.
+8. Build small, resumable pilots from approved sources; validate annotation export, provenance, feature reproducibility and artist isolation.
+9. Only then consider larger corpora and experimental training.
+10. Implement registry and orchestrator against validated specialist manifests; keep inference disconnected from Resonate.
 
 ## 12. Non-goals for this phase
 

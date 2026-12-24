@@ -419,6 +419,14 @@ if(Python3_Interpreter_FOUND)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         TIMEOUT 120)
 
+    add_test(NAME tonal_antiphase_stereo_wav_regression
+        COMMAND ${CMAKE_COMMAND} -E env
+            "PSYCHIC_TONAL_WAV_BRIDGE=$<TARGET_FILE:tonal_shared_wav_diagnostic>"
+            ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_tonal_wav_stereo.py)
+    set_tests_properties(tonal_antiphase_stereo_wav_regression PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        TIMEOUT 30)
+
     add_test(NAME shared_scene_counterfactual_diagnostics
         COMMAND ${CMAKE_COMMAND} -E env
             "PYTHONPATH=${CMAKE_SOURCE_DIR}"

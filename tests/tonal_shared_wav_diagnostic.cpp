@@ -1,6 +1,7 @@
 // Research-only Tonal diagnostic bridge for one shared-scene PCM16 WAV frame.
 // Uses the existing test-side Bark extractor; it is not a production PSD path.
 #include "psychoacoustic_tonality_features.h"
+#include "psychoacoustic_harmonicity.h"
 
 #include <algorithm>
 #include <cmath>
@@ -57,6 +58,20 @@ void radix2_fft(std::vector<std::complex<double>>& values) {
             }
         }
     }
+}
+const char* harmonicity_status_name(dsp::psychoacoustic::research::HarmonicityStatus s) {
+    using S = dsp::psychoacoustic::research::HarmonicityStatus;
+    switch (s) {
+        case S::valid: return "valid";
+        case S::insufficient_bins: return "insufficient_bins";
+        case S::insufficient_peaks: return "insufficient_peaks";
+        case S::insufficient_harmonics: return "insufficient_harmonics";
+        case S::silence_or_below_floor: return "silence_or_below_floor";
+        case S::invalid_input: return "invalid_input";
+        case S::numerical_failure: return "numerical_failure";
+        case S::not_observable: return "not_observable";
+    }
+    return "invalid_input";
 }
 const char* status_name(dsp::psychoacoustic::research::TonalityFeatureStatus s) {
     using S = dsp::psychoacoustic::research::TonalityFeatureStatus;
@@ -206,6 +221,19 @@ int main(int argc, char** argv) {
                   << ",\"peak_energy_concentration\":" << band.peak_energy_concentration
                   << ",\"peak_frequency_hz\":" << band.peak_frequency_hz << '}';
     }
-    std::cout << "]}\n";
+    HarmonicityPsdView harmonicity_view{psd.data(), psd.size(), kFftSize,
+                                         static_cast<double>(rate)};
+    HarmonicityConfig harmonicity_config{};
+    HarmonicityEstimate harmonicity{};
+    if (!estimate_spectral_harmonicity(harmonicity_view, harmonicity_config, harmonicity))
+        return fail("harmonicity estimator rejected research PSD");
+    std::cout << "],\\"harmonicity\\":{"
+              << "\\"status\\":\\"" << harmonicity_status_name(harmonicity.status) << "\\""
+              << ",\\"candidate_fundamental_hz\\":" << harmonicity.candidate_fundamental_hz
+              << ",\\"harmonic_peak_power_fraction\\":" << harmonicity.harmonic_peak_power_fraction
+              << ",\\"detected_peak_count\\":" << harmonicity.detected_peak_count
+              << ",\\"matched_harmonic_count\\":" << harmonicity.matched_harmonic_count
+              << ",\\"maximum_harmonic_index\\":" << harmonicity.maximum_harmonic_index
+              << "}}\\n";
     return 0;
 }

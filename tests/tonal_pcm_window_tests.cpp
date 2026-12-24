@@ -52,6 +52,71 @@ int main() {
     assert(std::abs(result.harmonicity.candidate_fundamental_hz - f0) < 8.0);
     assert(result.harmonicity.matched_harmonic_count >= 3u);
 
+    // Channel-power averaging is invariant to channel count and polarity.
+    // Eight-channel layouts are accepted by the API, but this test only
+    // verifies the documented equal-channel-power average; it does not claim
+    // a surround downmix or perceptual weighting policy.
+    const std::vector<double> stereo_reference_psd = psd;
+    constexpr std::size_t eight_channels = 8u;
+    std::vector<float> eight_channel_pcm(n * eight_channels);
+    for (std::size_t i = 0; i < n; ++i) {
+        const float sample = pcm[i * channels];
+        for (std::size_t channel = 0; channel < eight_channels; ++channel)
+            eight_channel_pcm[i * eight_channels + channel] =
+                (channel & 1u) ? -sample : sample;
+    }
+    input.interleaved_pcm = eight_channel_pcm.data();
+    input.channel_count = eight_channels;
+    assert(analyze_tonal_pcm_window(input, tonality_config, harmonicity_config,
+                                    workspace, result));
+    assert(result.channel_count == eight_channels);
+    for (std::size_t bin = 0; bin < psd.size(); ++bin)
+        assert(std::abs(psd[bin] - stereo_reference_psd[bin]) <=
+               std::max(1.0e-18, stereo_reference_psd[bin] * 1.0e-10));
+
+    // At the minimum supported sample rate, bands above Nyquist must be
+    // explicitly unobservable rather than reported as silent or valid.
+    constexpr double low_rate = 8000.0;
+    std::vector<float> low_rate_pcm(n * 2u);
+    for (std::size_t i = 0; i < n; ++i) {
+        const float sample = static_cast<float>(0.3 * std::sin(
+            2.0 * 3.14159265358979323846 * 1000.0 *
+            static_cast<double>(i) / low_rate));
+        low_rate_pcm[i * 2u] = sample;
+        low_rate_pcm[i * 2u + 1u] = -sample;
+    }
+    input.interleaved_pcm = low_rate_pcm.data();
+    input.channel_count = 2u;
+    input.sample_rate_hz = low_rate;
+    assert(analyze_tonal_pcm_window(input, tonality_config, harmonicity_config,
+                                    workspace, result));
+    bool saw_unobservable = false;
+    for (const auto& feature : result.tonality.bands) {
+        if (feature.status == TonalityFeatureStatus::not_observable)
+            saw_unobservable = true;
+    }
+    assert(saw_unobservable);
+
+    // DC and Nyquist-only input must not leak into the open Bark-band
+    // intervals. It is valid analysis with no in-band tonal support.
+    std::fill(low_rate_pcm.begin(), low_rate_pcm.end(), 0.25f);
+    for (std::size_t i = 0; i < n; ++i)
+        low_rate_pcm[i * 2u + 1u] = 0.25f;
+    input.interleaved_pcm = low_rate_pcm.data();
+    assert(analyze_tonal_pcm_window(input, tonality_config, harmonicity_config,
+                                    workspace, result));
+    for (const auto& feature : result.tonality.bands) {
+        if (feature.status == TonalityFeatureStatus::valid)
+            assert(feature.peak_frequency_hz > 0.0 &&
+                   feature.peak_frequency_hz < low_rate * 0.5);
+    }
+
+    // Restore the original stereo fixture for the timestamp and invalid-input
+    // checks below.
+    input.interleaved_pcm = pcm.data();
+    input.channel_count = channels;
+    input.sample_rate_hz = rate;
+
     // Disjoint windows retain independent timestamps; no continuity is inferred.
     input.frame_start_seconds = 42.0;
     assert(analyze_tonal_pcm_window(input, tonality_config, harmonicity_config,

@@ -1,7 +1,7 @@
 #ifndef PSYCHOACOUSTIC_TONALITY_FEATURES_H
 #define PSYCHOACOUSTIC_TONALITY_FEATURES_H
 
-#include "audio/psychoacoustic/bark_bands.h"
+#include "bark_bands.h"
 
 #include <array>
 #include <cstddef>

@@ -1,4 +1,4 @@
-#include "audio/psychoacoustic/harmonicity.h"
+#include "harmonicity.h"
 
 #include <algorithm>
 #include <array>

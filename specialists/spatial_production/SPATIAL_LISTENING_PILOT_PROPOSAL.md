@@ -28,14 +28,14 @@ Use a small, deliberately diverse, legally cleared sample. The goal is coverage 
 
 ### Proposed initial scope
 
-- 24 excerpts for the first feasibility pass.
-- 8-15 seconds each, with enough context to hear stable spatial cues.
+- 30 excerpts for the first feasibility pass, matching the approved sampling matrix.
+- 20-30 seconds each, with enough context to hear stable spatial cues.
 - Stereo originals only for the primary pilot; mono or deliberately downmixed material may be used as explicit negative/control examples, never silently mixed into the main set.
 - Broadly vary acoustic density, transient density, sustained content, number of audible layers, vocal/instrumental balance, and degree of spatial contrast.
 - Include examples expected to be clear, ambiguous, and apparently absent for each dimension. Do not select only spectacular stereo examples.
 - Avoid allowing genre or artist to stand in for a spatial judgment. Reviewers must not see metadata.
 
-The sample should be selected using a written sampling matrix before listening labels are collected. No one artist or artist group should dominate. Keep all excerpts from the same artist/group in one eventual data split. The pilot is too small to support model training or performance claims.
+The sample should be selected using `annotations/pilot_sampling_plan.md` before listening labels are collected. That plan is authoritative for the 30-excerpt allocation and reviewer workload. No one artist or artist group should dominate. Keep all excerpts from the same artist/group in one eventual data split. The pilot is too small to support model training or performance claims.
 
 ### Rights and provenance gate
 
@@ -50,7 +50,7 @@ Do not use a recording merely because it is publicly streamable or downloadable.
 
 ## 3. Reviewer protocol and blinding
 
-Use at least three independent reviewers for the initial set. All reviewers receive identical playback conditions and randomized anonymous excerpt IDs.
+Use three independent reviewers for every excerpt (90 independent annotations total). All reviewers receive identical playback conditions and separately randomized anonymous excerpt IDs.
 
 Reviewers must be blind to:
 - artist, title, genre, tags, album, and source platform;
@@ -64,16 +64,13 @@ Each reviewer completes the same independent annotation sheet. They may replay e
 
 ## 4. Annotation sheet
 
-For each dimension, use an ordinal five-point scale plus explicit abstention choices. The score is a perceptual strength judgment, not a physical unit.
+For each dimension, use the four-point ordinal scale defined in the reviewer guide (0–3), plus explicit `uncertain` and `not observable` states. The score is a perceptual strength judgment, not a physical unit.
 
 Common response choices:
-- **0 — Not apparent:** no reliable audible evidence in this excerpt.
-- **1 — Very slight:** weak impression; easy to miss or disagree about.
-- **2 — Somewhat apparent:** audible but limited or inconsistent.
-- **3 — Clearly apparent:** consistent and readily audible.
-- **4 — Strongly apparent:** dominant or unmistakable.
-- **Unclear / cannot judge:** evidence is ambiguous, masked, or contradictory.
-- **Not observable in this excerpt:** the excerpt does not expose this dimension adequately.
+- **0–3:** use the dimension-specific anchors in `annotations/pilot_annotation_guide.md`.
+- **Uncertain:** an impression exists, but evidence does not support a defensible score.
+- **Not observable:** the excerpt does not provide enough evidence to judge the dimension.
+- **Playback problem:** use only for a technical listening failure; exclude from perceptual scoring.
 - **Playback problem:** use only for a technical listening failure; exclude from perceptual scoring.
 
 For every nonzero rating, collect a short evidence note and optional time interval(s). Ask reviewers to describe what they heard, not how it was produced. “A layer seems left-biased” is acceptable; “the guitar was panned 30% left” is not. Do not force a score if the reviewer cannot distinguish a real cue from masking or arrangement.

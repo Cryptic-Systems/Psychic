@@ -45,9 +45,18 @@ int main() {
     assert(result.sample_rate_hz == rate && result.fft_size == n);
     assert(result.hop_size == 4096u && result.channel_count == channels);
     assert(result.channel_power_averaged);
+    assert(result.window_function == TonalWindowFunction::hann_symmetric_n_minus_one);
+    assert(result.psd_normalization ==
+           TonalPsdNormalization::one_sided_power_per_hz_window_energy);
     assert(result.harmonicity.status == HarmonicityStatus::valid);
     assert(std::abs(result.harmonicity.candidate_fundamental_hz - f0) < 8.0);
     assert(result.harmonicity.matched_harmonic_count >= 3u);
+
+    // Disjoint windows retain independent timestamps; no continuity is inferred.
+    input.frame_start_seconds = 42.0;
+    assert(analyze_tonal_pcm_window(input, tonality_config, harmonicity_config,
+                                    workspace, result));
+    assert(result.frame_start_seconds == 42.0);
 
     // Invalid samples fail closed and clear the result.
     pcm[10] = std::numeric_limits<float>::quiet_NaN();

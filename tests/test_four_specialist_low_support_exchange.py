@@ -25,7 +25,7 @@ def _manifest():
         "specialist_versions": {
             "bass_character": "bass-test",
             "rhythm_percussion": "rhythm-test",
-            "tonal_harmonic": "tonal-harmonic-evidence-0.1.0",
+            "tonal_harmonic": "tonal-harmonic-evidence-0.2.0",
             "spatial_production": "spatial-test",
         },
     }
@@ -55,11 +55,21 @@ class FourSpecialistLowSupportExchangeTests(unittest.TestCase):
             "psd_reference": "research-radix2-fft-v1",
         }
         tonal = tonal_record(
-            {"bands": [{
-                "status": "silence_or_below_floor",
-                "valid_bin_count": 0,
-                "expected_bin_count": 12,
-            } for _ in range(24)]},
+            {
+                "bands": [{
+                    "status": "silence_or_below_floor",
+                    "valid_bin_count": 0,
+                    "expected_bin_count": 12,
+                } for _ in range(24)],
+                "harmonicity": {
+                    "status": "silence_or_below_floor",
+                    "candidate_fundamental_hz": 0.0,
+                    "harmonic_peak_power_fraction": 0.0,
+                    "detected_peak_count": 0,
+                    "matched_harmonic_count": 0,
+                    "maximum_harmonic_index": 0,
+                },
+            },
             ANALYSIS_ID,
             frame,
         )

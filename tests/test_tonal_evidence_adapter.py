@@ -33,7 +33,17 @@ def _result():
             "peak_energy_concentration": 0.4,
             "peak_frequency_hz": 500.0 + index * 100.0,
         })
-    return {"bands": bands}
+    return {
+        "bands": bands,
+        "harmonicity": {
+            "status": "valid",
+            "candidate_fundamental_hz": 220.0,
+            "harmonic_peak_power_fraction": 0.82,
+            "detected_peak_count": 8,
+            "matched_harmonic_count": 6,
+            "maximum_harmonic_index": 7,
+        },
+    }
 
 
 class TonalEvidenceAdapterTests(unittest.TestCase):
@@ -42,7 +52,7 @@ class TonalEvidenceAdapterTests(unittest.TestCase):
         validate_evidence_record(record)
         self.assertEqual(record["specialist_id"], "tonal_harmonic")
         self.assertEqual(record["specialist_version"], SPECIALIST_VERSION)
-        self.assertEqual(len(record["evidence"]), 24 * 4)
+        self.assertEqual(len(record["evidence"]), 24 * 4 + 5)
         item = record["evidence"][0]
         self.assertEqual(item["time_scope"]["kind"], "frame")
         self.assertEqual(item["time_scope"]["frame_index"], 3)
@@ -50,6 +60,11 @@ class TonalEvidenceAdapterTests(unittest.TestCase):
         self.assertEqual(item["provenance"]["origin"], "dsp_proxy")
         self.assertIn("hann-symmetric-n-minus-one", item["provenance"]["reference"])
         self.assertIsNone(item["confidence"])
+        harmonic = record["evidence"][-5]
+        self.assertEqual(harmonic["name"], "tonal_harmonic.harmonicity.candidate_fundamental_hz")
+        self.assertEqual(harmonic["value"], 220.0)
+        self.assertEqual(harmonic["support"], {"observations": 8, "coverage": 0.75})
+        self.assertIn("estimator=harmonic-comb-v1", harmonic["provenance"]["reference"])
 
     def test_non_valid_extractor_statuses_remain_null_and_explicit(self):
         result = _result()
@@ -96,6 +111,27 @@ class TonalEvidenceAdapterTests(unittest.TestCase):
         result = _result()
         result["bands"][3]["valid_bin_count"] = 13
         with self.assertRaisesRegex(ValueError, "bin support"):
+            to_shared_evidence_record(result, "analysis-tonal", _frame())
+
+    def test_harmonicity_abstention_is_preserved_without_numeric_values(self):
+        result = _result()
+        result["harmonicity"].update({
+            "status": "insufficient_harmonics",
+            "candidate_fundamental_hz": 0.0,
+            "harmonic_peak_power_fraction": 0.0,
+            "matched_harmonic_count": 0,
+            "maximum_harmonic_index": 0,
+        })
+        record = to_shared_evidence_record(result, "analysis-tonal", _frame())
+        validate_evidence_record(record)
+        harmonic = record["evidence"][-5:]
+        self.assertTrue(all(item["status"] == "insufficient_support" for item in harmonic))
+        self.assertTrue(all(item["value"] is None for item in harmonic))
+
+    def test_missing_harmonicity_result_is_rejected(self):
+        result = _result()
+        del result["harmonicity"]
+        with self.assertRaisesRegex(ValueError, "harmonicity result"):
             to_shared_evidence_record(result, "analysis-tonal", _frame())
 
     def test_empty_analysis_identity_is_rejected(self):

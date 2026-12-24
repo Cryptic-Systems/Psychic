@@ -1,6 +1,7 @@
 // Research-only Tonal diagnostic bridge for one shared-scene PCM16 WAV frame.
 // Uses the existing test-side Bark extractor; it is not a production PSD path.
 #include "psychoacoustic_tonality_features.h"
+#include "psychoacoustic_harmonicity.h"
 
 #include <algorithm>
 #include <cmath>
@@ -57,6 +58,20 @@ void radix2_fft(std::vector<std::complex<double>>& values) {
             }
         }
     }
+}
+const char* harmonicity_status_name(dsp::psychoacoustic::research::HarmonicityStatus s) {
+    using S = dsp::psychoacoustic::research::HarmonicityStatus;
+    switch (s) {
+        case S::valid: return "valid";
+        case S::insufficient_bins: return "insufficient_bins";
+        case S::insufficient_peaks: return "insufficient_peaks";
+        case S::insufficient_harmonics: return "insufficient_harmonics";
+        case S::silence_or_below_floor: return "silence_or_below_floor";
+        case S::invalid_input: return "invalid_input";
+        case S::numerical_failure: return "numerical_failure";
+        case S::not_observable: return "not_observable";
+    }
+    return "invalid_input";
 }
 const char* status_name(dsp::psychoacoustic::research::TonalityFeatureStatus s) {
     using S = dsp::psychoacoustic::research::TonalityFeatureStatus;
@@ -132,7 +147,13 @@ int main(int argc, char** argv) {
     const double start_seconds = static_cast<double>(frame_start) / rate;
     const double end_seconds = static_cast<double>(frame_start + kFftSize) / rate;
 
-    std::vector<std::complex<double>> fft(kFftSize);
+    // Compute each channel's PSD independently, then average channel power.
+    // Averaging waveforms before the FFT can cancel legitimate tonal content
+    // in anti-phase stereo material. The power-domain average avoids that
+    // failure while keeping the output a single, explicitly mono-equivalent
+    // diagnostic spectrum. This is not a binaural or spatial estimator.
+    std::vector<std::vector<std::complex<double>>> channel_fft(
+        channels, std::vector<std::complex<double>>(kFftSize));
     double window_energy = 0.0;
     for (std::size_t i = 0; i < kFftSize; ++i) {
         const double window = 0.5 - 0.5 * std::cos(
@@ -140,23 +161,25 @@ int main(int argc, char** argv) {
         window_energy += window * window;
         const std::size_t sample_frame = frame_start + i;
         const std::size_t p = data_offset + sample_frame * align;
-        double mono = 0.0;
-        for (std::size_t c = 0; c < channels; ++c) {
-            const uint16_t raw = u16(bytes, p + c * 2u);
+        for (std::size_t channel = 0; channel < channels; ++channel) {
+            const uint16_t raw = u16(bytes, p + channel * 2u);
             const int32_t signed_sample = raw < 0x8000U
                 ? static_cast<int32_t>(raw) : static_cast<int32_t>(raw) - 65536;
-            mono += static_cast<double>(signed_sample) / 32768.0;
+            const double sample = static_cast<double>(signed_sample) / 32768.0;
+            channel_fft[channel][i] = std::complex<double>(window * sample, 0.0);
         }
-        mono /= static_cast<double>(channels);
-        fft[i] = std::complex<double>(window * mono, 0.0);
     }
-    radix2_fft(fft);
+    for (auto& channel : channel_fft) radix2_fft(channel);
 
     std::vector<double> psd(kFftSize / 2u + 1u, 0.0);
     for (std::size_t bin = 0; bin < psd.size(); ++bin) {
         const double one_sided = (bin == 0u || bin == kFftSize / 2u) ? 1.0 : 2.0;
-        psd[bin] = one_sided * std::norm(fft[bin]) /
-                   (static_cast<double>(rate) * window_energy);
+        double channel_power = 0.0;
+        for (const auto& channel : channel_fft)
+            channel_power += std::norm(channel[bin]);
+        psd[bin] = one_sided * channel_power /
+                   (static_cast<double>(channels) * static_cast<double>(rate) *
+                    window_energy);
     }
 
     BarkBandMap map{};
@@ -198,6 +221,19 @@ int main(int argc, char** argv) {
                   << ",\"peak_energy_concentration\":" << band.peak_energy_concentration
                   << ",\"peak_frequency_hz\":" << band.peak_frequency_hz << '}';
     }
-    std::cout << "]}\n";
+    HarmonicityPsdView harmonicity_view{psd.data(), psd.size(), kFftSize,
+                                         static_cast<double>(rate)};
+    HarmonicityConfig harmonicity_config{};
+    HarmonicityEstimate harmonicity{};
+    if (!estimate_spectral_harmonicity(harmonicity_view, harmonicity_config, harmonicity))
+        return fail("harmonicity estimator rejected research PSD");
+    std::cout << "],\"harmonicity\":{"
+              << "\"status\":\"" << harmonicity_status_name(harmonicity.status) << "\""
+              << ",\"candidate_fundamental_hz\":" << harmonicity.candidate_fundamental_hz
+              << ",\"harmonic_peak_power_fraction\":" << harmonicity.harmonic_peak_power_fraction
+              << ",\"detected_peak_count\":" << harmonicity.detected_peak_count
+              << ",\"matched_harmonic_count\":" << harmonicity.matched_harmonic_count
+              << ",\"maximum_harmonic_index\":" << harmonicity.maximum_harmonic_index
+              << "}}\n";
     return 0;
 }

@@ -1187,3 +1187,22 @@ else()
 endif()
 add_test(NAME adaptive_perceptual_change_diagnostics_tests
     COMMAND adaptive_perceptual_change_diagnostics_tests)
+
+
+# Bounded single-window Tonal PCM API. Offline/background only; caller-owned
+# scratch buffers and anti-phase stereo regression are exercised here.
+add_executable(tonal_pcm_window_tests
+    tonal_pcm_window_tests.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/tonal_pcm_window.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/tonality_features.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/harmonicity.cpp
+    ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/bark_bands.cpp)
+target_include_directories(tonal_pcm_window_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(tonal_pcm_window_tests PRIVATE /fp:precise /UNDEBUG)
+else()
+    target_compile_options(tonal_pcm_window_tests PRIVATE -fno-fast-math -UNDEBUG)
+endif()
+add_test(NAME tonal_pcm_window_tests COMMAND tonal_pcm_window_tests)

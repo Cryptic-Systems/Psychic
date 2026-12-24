@@ -60,7 +60,7 @@ Reviewers must be blind to:
 
 Normalize playback level consistently without altering stereo balance or applying spatial processing. Provide a brief headphone check and ask reviewers to use headphones in a quiet environment. Record playback device/headphone self-report as protocol metadata only; do not use it to alter labels.
 
-Each reviewer completes the same independent annotation sheet. They may replay each excerpt, but must not discuss labels before submission. A shared double-annotated subset is not enough: all 24 excerpts should receive at least three independent annotations in this feasibility pass, with a subset repeated after a delay to assess intra-reviewer stability.
+Each reviewer completes the same independent annotation sheet. They may replay each excerpt, but must not discuss labels before submission. A shared double-annotated subset is not enough: all 30 excerpts receive three independent annotations. Each reviewer also receives six repeated excerpts under new anonymous IDs after at least seven days to assess intra-reviewer stability.
 
 ## 4. Annotation sheet
 
@@ -89,7 +89,7 @@ For every nonzero rating, collect a short evidence note and optional time interv
 ### Required per-dimension fields
 
 For each of the six dimensions, record:
-- ordinal score 0-4, or one explicit abstention state;
+- ordinal score 0-3, or one explicit abstention state;
 - confidence: low / medium / high;
 - evidence note (one sentence);
 - optional time interval(s);
@@ -152,4 +152,4 @@ No model or feature promotion follows automatically from a successful pilot. Any
 - No Resonate/shared-platform integration.
 - No conversion of synthetic construction settings or DSP proxies into human Gold labels.
 
-**Recommendation:** run this as a small feasibility pilot with 24 rights-cleared excerpts, three independent reviewers per excerpt, and six separate perceptual dimensions. Keep observations multidimensional; decide whether a taxonomy is warranted only after inspecting agreement and confusion evidence.
+**Recommendation:** run this as a feasibility pilot with 30 rights-cleared excerpts, three independent reviewers per excerpt, six repeated excerpts per reviewer after at least seven days, and six separate perceptual dimensions. Keep observations multidimensional; decide whether a taxonomy is warranted only after inspecting agreement and confusion evidence.

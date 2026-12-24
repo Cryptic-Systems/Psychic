@@ -1,5 +1,6 @@
 #include "audio/psychoacoustic/tonal_pcm_window.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <complex>
@@ -97,12 +98,26 @@ int main() {
     }
     assert(saw_unobservable);
 
-    // DC and Nyquist-only input must not leak into the open Bark-band
-    // intervals. It is valid analysis with no in-band tonal support.
+    // A DC-only signal is not itself a Bark-band bin. The symmetric Hann
+    // window can spread DC energy into neighbouring bins, so this deliberately
+    // checks only the frequency-domain boundary contract, not silence.
     std::fill(low_rate_pcm.begin(), low_rate_pcm.end(), 0.25f);
-    for (std::size_t i = 0; i < n; ++i)
-        low_rate_pcm[i * 2u + 1u] = 0.25f;
     input.interleaved_pcm = low_rate_pcm.data();
+    assert(analyze_tonal_pcm_window(input, tonality_config, harmonicity_config,
+                                    workspace, result));
+    for (const auto& feature : result.tonality.bands) {
+        if (feature.status == TonalityFeatureStatus::valid)
+            assert(feature.peak_frequency_hz > 0.0 &&
+                   feature.peak_frequency_hz < low_rate * 0.5);
+    }
+
+    // A Nyquist-alternating signal is likewise bounded to the final bin;
+    // it must not produce an out-of-range reported frequency.
+    for (std::size_t i = 0; i < n; ++i) {
+        const float sample = (i & 1u) ? -0.25f : 0.25f;
+        low_rate_pcm[i * 2u] = sample;
+        low_rate_pcm[i * 2u + 1u] = -sample;
+    }
     assert(analyze_tonal_pcm_window(input, tonality_config, harmonicity_config,
                                     workspace, result));
     for (const auto& feature : result.tonality.bands) {

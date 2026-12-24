@@ -380,8 +380,8 @@ else()
     target_compile_options(bass_shared_wav_bridge PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 
-# Research-only Tonal PSD diagnostic bridge. It deliberately reuses the
-# test-side extractor and does not enter the production DSP library.
+# Shared-scene Tonal diagnostic harness. WAV parsing and JSON serialization
+# remain test-only; PSD and harmonicity measurements use the promoted module.
 add_executable(tonal_shared_wav_diagnostic
     tonal_shared_wav_diagnostic.cpp
     ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/tonality_features.cpp
@@ -679,8 +679,8 @@ add_test(NAME psychoacoustic_peaq_bounded_adapter_tests
     COMMAND psychoacoustic_peaq_bounded_adapter_tests)
 
 
-# Research-only diagnostic Bark tonality features. Kept test-side and not
-# linked into dsp_engine or any playback/decision path.
+# Validate the promoted bounded Bark descriptor implementation. The same
+# source is compiled into dsp_engine, but no playback/decision path calls it.
 add_executable(psychoacoustic_tonality_features_tests
     ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/tonality_features.cpp
     psychoacoustic_tonality_features_tests.cpp
@@ -702,7 +702,7 @@ else()
 endif()
 
 
-# Research-only harmonic-comb evidence estimator. Not linked into dsp_engine.
+# Validate the promoted bounded harmonic-comb implementation compiled into dsp_engine.
 add_executable(psychoacoustic_harmonicity_tests
     ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/harmonicity.cpp
     psychoacoustic_harmonicity_tests.cpp)

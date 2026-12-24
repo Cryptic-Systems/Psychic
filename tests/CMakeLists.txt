@@ -385,6 +385,7 @@ endif()
 add_executable(tonal_shared_wav_diagnostic
     tonal_shared_wav_diagnostic.cpp
     psychoacoustic_tonality_features.cpp
+    psychoacoustic_harmonicity.cpp
     ${CMAKE_SOURCE_DIR}/src/audio/psychoacoustic/bark_bands.cpp)
 target_include_directories(tonal_shared_wav_diagnostic PRIVATE
     ${CMAKE_SOURCE_DIR}/src

@@ -101,7 +101,7 @@ if(MSVC)
     set_source_files_properties(src/core/track_scan_c_api.cpp src/core/output_device_intelligence_c_api.cpp src/core/autonomous_intelligence_c_api.cpp src/core/bass_character_model_c_api.cpp src/audio/psychoacoustic/calibration.cpp src/audio/psychoacoustic/tonality_features.cpp src/audio/psychoacoustic/harmonicity.cpp src/audio/psychoacoustic/tonal_pcm_window.cpp
         PROPERTIES COMPILE_OPTIONS "/fp:precise")
 else()
-    set_source_files_properties(src/core/track_scan_c_api.cpp src/core/output_device_intelligence_c_api.cpp src/core/autonomous_intelligence_c_api.cpp src/core/bass_character_model_c_api.cpp src/audio/psychoacoustic/calibration.cpp
+    set_source_files_properties(src/core/track_scan_c_api.cpp src/core/output_device_intelligence_c_api.cpp src/core/autonomous_intelligence_c_api.cpp src/core/bass_character_model_c_api.cpp src/audio/psychoacoustic/calibration.cpp src/audio/psychoacoustic/tonality_features.cpp src/audio/psychoacoustic/harmonicity.cpp src/audio/psychoacoustic/tonal_pcm_window.cpp
         PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
 endif()
 

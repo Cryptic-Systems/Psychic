@@ -10,13 +10,30 @@ from typing import Any, Mapping
 
 from specialists.shared.evidence_contract import SCHEMA_VERSION
 
-SPECIALIST_VERSION = "tonal-harmonic-evidence-0.1.0"
+SPECIALIST_VERSION = "tonal-harmonic-evidence-0.2.0"
 BAND_COUNT = 24
 _FEATURES = {
     "partial_spectral_flatness": "ratio",
     "peak_prominence_db": "dB",
     "peak_energy_concentration": "ratio",
     "peak_frequency_hz": "Hz",
+}
+_HARMONICITY_STATUS = {
+    "valid": "valid",
+    "insufficient_bins": "insufficient_support",
+    "insufficient_peaks": "insufficient_support",
+    "insufficient_harmonics": "insufficient_support",
+    "silence_or_below_floor": "abstained",
+    "not_observable": "not_observable",
+    "invalid_input": "invalid",
+    "numerical_failure": "invalid",
+}
+_HARMONICITY_FEATURES = {
+    "candidate_fundamental_hz": "Hz",
+    "harmonic_peak_power_fraction": "ratio",
+    "detected_peak_count": "count",
+    "matched_harmonic_count": "count",
+    "maximum_harmonic_index": "harmonic_index",
 }
 _STATUS = {
     "valid": "valid",
@@ -145,6 +162,58 @@ def to_shared_evidence_record(
                 },
                 "confidence": None,
             })
+
+    harmonicity = result.get("harmonicity")
+    if not isinstance(harmonicity, Mapping):
+        raise ValueError("explicit harmonicity result is required")
+    harmonicity_status = harmonicity.get("status")
+    if harmonicity_status not in _HARMONICITY_STATUS:
+        raise ValueError("unknown harmonicity estimator status")
+    detected = harmonicity.get("detected_peak_count")
+    matched = harmonicity.get("matched_harmonic_count")
+    maximum_harmonic = harmonicity.get("maximum_harmonic_index")
+    if (isinstance(detected, bool) or not isinstance(detected, int) or detected < 0 or
+            isinstance(matched, bool) or not isinstance(matched, int) or matched < 0 or
+            matched > detected or isinstance(maximum_harmonic, bool) or
+            not isinstance(maximum_harmonic, int) or maximum_harmonic < 0):
+        raise ValueError("invalid harmonicity peak support")
+    harmonicity_evidence_status = _HARMONICITY_STATUS[harmonicity_status]
+    harmonicity_support = {
+        "observations": detected,
+        "coverage": matched / detected if detected else 0.0,
+    }
+    for feature, unit in _HARMONICITY_FEATURES.items():
+        value = harmonicity.get(feature)
+        if harmonicity_status == "valid":
+            if not _finite(value):
+                raise ValueError(f"valid harmonicity requires finite {feature}")
+            serialized = float(value)
+        else:
+            serialized = None
+        evidence.append({
+            "evidence_id": f"tonal-frame-{frame['frame_index']}-harmonicity-{feature}",
+            "name": f"tonal_harmonic.harmonicity.{feature}",
+            "value": serialized,
+            "unit": unit,
+            "status": harmonicity_evidence_status,
+            "time_scope": {
+                "kind": "frame",
+                "frame_index": frame["frame_index"],
+                "start_seconds": float(frame["start_seconds"]),
+                "end_seconds": float(frame["end_seconds"]),
+            },
+            "support": harmonicity_support,
+            "provenance": {
+                "origin": "dsp_proxy",
+                "reference": (
+                    f"{frame['psd_reference']};window={frame['window_id']};"
+                    f"normalization={frame['psd_normalization']};"
+                    f"fft={frame['fft_size']};hop={frame['hop_size']};"
+                    f"rate={frame['sample_rate_hz']};estimator=harmonic-comb-v1"
+                ),
+            },
+            "confidence": None,
+        })
 
     record = {
         "schema_version": SCHEMA_VERSION,

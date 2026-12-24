@@ -2,7 +2,7 @@
 
 **Specialist:** `tonal_harmonic`  
 **Current lifecycle:** `feature_validation`  
-**Specialist evidence adapter:** `tonal-harmonic-evidence-0.1.0`  
+**Specialist evidence adapter:** `tonal-harmonic-evidence-0.2.0`  
 **Shared evidence envelope:** `1.0.0`
 
 ## Existing work retained
@@ -25,9 +25,9 @@ Both are research/test-side code. Neither is linked into `dsp_engine` or the rea
 
 ## Shared-scene WAV diagnostic
 
-`tonal_shared_wav_diagnostic` reads the same ephemeral PCM16 WAV used by the shared-scene integration harness. It selects one centered 8192-sample frame with a 4096-sample hop, applies a symmetric Hann window, calculates a one-sided power-per-Hz PSD, and emits 24-band evidence with frame and PSD provenance.
+`tonal_shared_wav_diagnostic` reads the same ephemeral PCM16 WAV used by the shared-scene integration harness. It selects one centered 8192-sample frame with a 4096-sample hop, applies a symmetric Hann window, calculates a one-sided power-per-Hz PSD, and emits 24-band evidence plus bounded harmonic-comb measurements with frame and PSD provenance.
 
-The stereo analysis now computes each channel's spectrum independently and averages channel power. This prevents anti-phase stereo content from disappearing through pre-FFT waveform downmix. It is still a single mono-equivalent diagnostic PSD: it does not estimate interaural timing, width, localization, or binaural perception.
+The stereo analysis now computes each channel's spectrum independently and averages channel power. The same PSD is also passed to the existing bounded harmonicity estimator; its candidate fundamental, matched-peak support and harmonic index are serialized as separate frame-scoped `dsp_proxy` evidence. The adapter preserves insufficient-support and abstention states rather than emitting numeric guesses. This prevents anti-phase stereo content from disappearing through pre-FFT waveform downmix. It is still a single mono-equivalent diagnostic PSD: it does not estimate interaural timing, width, localization, or binaural perception.
 
 The regression `tonal_antiphase_stereo_wav_regression` writes an anti-phase stereo 1 kHz tone to a temporary WAV and verifies that the Tonal diagnostic retains its spectral peak. No audio fixture is retained in the repository.
 

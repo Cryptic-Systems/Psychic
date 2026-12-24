@@ -11,6 +11,14 @@ namespace dsp::psychoacoustic::research {
 
 constexpr std::size_t kMaximumTonalPcmWindowFrames = 65536u;
 
+enum class TonalWindowFunction : std::uint8_t {
+    hann_symmetric_n_minus_one = 1
+};
+
+enum class TonalPsdNormalization : std::uint8_t {
+    one_sided_power_per_hz_window_energy = 1
+};
+
 struct TonalPcmWindowInput {
     const float* interleaved_pcm = nullptr;
     std::size_t frame_count = 0;

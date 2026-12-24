@@ -5,6 +5,7 @@
 #include "audio/psychoacoustic/tonality_features.h"
 
 #include <complex>
+#include <cstdint>
 #include <cstddef>
 
 namespace dsp::psychoacoustic::research {
@@ -45,6 +46,8 @@ struct TonalPcmWindowResult {
     std::size_t fft_size = 0;
     std::size_t hop_size = 0;
     std::size_t channel_count = 0;
+    TonalWindowFunction window_function = TonalWindowFunction::hann_symmetric_n_minus_one;
+    TonalPsdNormalization psd_normalization = TonalPsdNormalization::one_sided_power_per_hz_window_energy;
     bool channel_power_averaged = false;
     TonalityFeatureFrame tonality{};
     HarmonicityEstimate harmonicity{};

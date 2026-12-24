@@ -37,7 +37,7 @@ struct TonalPcmWindowResult {
     std::size_t fft_size = 0;
     std::size_t hop_size = 0;
     std::size_t channel_count = 0;
-    std::uint32_t channel_power_average = 0;
+    bool channel_power_averaged = false;
     TonalityFeatureFrame tonality{};
     HarmonicityEstimate harmonicity{};
 };

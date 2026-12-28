@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.model_training.fetch_audio_resources import fetch_manifest, validate_manifest
+from tools.model_training.fetch_audio_resources import (\n    _validate_public_https_url, fetch_manifest, validate_manifest,\n)
 
 
 def item(**overrides):
@@ -87,6 +87,22 @@ class AudioResourceFetcherTests(unittest.TestCase):
             self.assertEqual(report["rejected_assets"], 1)
             self.assertEqual(report["rejections"][0]["id"], "sample-001")
             self.assertIn("SHA-256 mismatch", report["rejections"][0]["reason"])
+
+    def test_rejects_private_and_loopback_download_destinations(self):
+        for url in ("https://127.0.0.1/audio.wav", "https://[::1]/audio.wav"):
+            with self.assertRaisesRegex(ValueError, "non-public IP"):
+                _validate_public_https_url(url)
+
+    def test_rejects_hostname_resolving_to_private_address(self):
+        with patch("socket.getaddrinfo", return_value=[
+            (2, 1, 6, "", ("10.0.0.8", 443))
+        ]):
+            with self.assertRaisesRegex(ValueError, "non-public IP"):
+                _validate_public_https_url("https://audio.example.org/track.wav")
+
+    def test_rejects_nonstandard_https_port(self):
+        with self.assertRaisesRegex(ValueError, "port 443"):
+            _validate_public_https_url("https://audio.example.org:8443/track.wav")
 
     def test_total_size_budget_is_enforced_before_download(self):
         row, _ = item(bytes=1024**3 + 1)

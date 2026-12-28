@@ -81,12 +81,13 @@ def main() -> int:
             folder_path=str(args.output),
             path_in_repo=destination,
             commit_message=f"Acquire licensed audio corpus: {scope} / {run_id}",
-            allow_patterns=["audio/**", "manifest.lock.jsonl", "acquisition-audit.json"],
+            allow_patterns=["audio/**", "manifest.lock.jsonl", "acquisition-audit.json", "acquisition-report.json"],
         )
         remote_after = set(api.list_repo_files(repo_id=repo_id, repo_type="dataset"))
         expected = {
             f"{destination}/manifest.lock.jsonl",
             f"{destination}/acquisition-audit.json",
+            f"{destination}/acquisition-report.json",
         }
         expected.update(
             f"{destination}/audio/{path.name}"

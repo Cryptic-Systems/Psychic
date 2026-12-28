@@ -8,6 +8,7 @@ and provenance only, while the normal weak-supervision exporter handles labels.
 from __future__ import annotations
 import argparse, hashlib, json, math
 from pathlib import Path
+from urllib.parse import urlparse
 
 ALLOWED={"CC0-1.0","CC-BY-4.0"}
 def canonical_id(value):
@@ -55,7 +56,7 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
         valid_track_url = (
             isinstance(track_url, str)
             and track_url.startswith("https://")
-            and __import__("urllib.parse", fromlist=["urlparse"]).urlparse(track_url).hostname
+            and urlparse(track_url).hostname
                 in {"freemusicarchive.org", "www.freemusicarchive.org"}
         )
         if raw.get("license") == "CC-BY-4.0" and not valid_track_url:
@@ -103,11 +104,11 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
             "attribution_required":raw["license"]=="CC-BY-4.0","share_alike":False,
             "license_source_url":(
                 track_url if valid_track_url else
-                "https://os.unil.cloud.switch.ch/fma/fma_metadata.zip"
+                inventory.get("archive_url", "https://os.unil.cloud.switch.ch/fma/fma_metadata.zip")
             ),
             "license_source":(
                 raw.get("license_source","")
-                + (f"; official FMA metadata archive SHA-1 {inventory.get('archive_sha1','unrecorded')}; track ID {tid}"
+                + (f"; official FMA metadata archive SHA-1 {inventory.get("archive_sha1", "unrecorded")}; track ID {tid}"
                    if not valid_track_url else "")
             ),
             "metadata_source":"FMA catalogue allowlist; no descriptive tags supplied"

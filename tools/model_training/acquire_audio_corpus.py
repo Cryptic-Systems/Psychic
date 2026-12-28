@@ -104,7 +104,7 @@ def filter_duplicate_tracks(manifest_path: Path, audio_root: Path,
 
     temporary = manifest_path.with_suffix(manifest_path.suffix + ".tmp")
     temporary.write_text(
-        "".join(json.dumps(row, sort_keys=True) + "\\n" for row in kept),
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in kept),
         encoding="utf-8",
     )
     temporary.replace(manifest_path)

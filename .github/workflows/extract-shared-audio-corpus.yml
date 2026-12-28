@@ -150,6 +150,12 @@ jobs:
               ("feature-extraction-report.json", "feature-extraction-report.json"),
               ("manifest.lock.jsonl", "source-manifest.lock.jsonl"),
           ]
+          existing = set(api.list_repo_files(
+              repo_id="innotrepid/psychic-bass-character-training", repo_type="dataset"
+          ))
+          expected_paths = {f"{prefix}/{remote}" for _, remote in files}
+          if expected_paths & existing:
+              raise SystemExit(f"feature run already exists; choose a new output_run_id: {run_id}")
           operations = []
           for local, remote in files:
               path = root / local
@@ -164,5 +170,11 @@ jobs:
               operations=operations,
               commit_message=f"Save unlabelled shared-audio features: {run_id}",
           )
-          print(f"Saved feature-only artifacts: {commit.commit_url}")
+          after = set(api.list_repo_files(
+              repo_id="innotrepid/psychic-bass-character-training", repo_type="dataset"
+          ))
+          missing = sorted(expected_paths - after)
+          if missing:
+              raise SystemExit(f"feature artifact read-back failed; missing: {missing}")
+          print(f"Saved and read-back verified {len(expected_paths)} feature-only artifacts: {commit.commit_url}")
           PY

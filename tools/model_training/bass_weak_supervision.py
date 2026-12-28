@@ -214,6 +214,8 @@ def fit_source_models(rows: list[dict], min_coverage: int = 5) -> dict:
     """Gold-free consensus with declared source priors, not claimed accuracy."""
     coverage = Counter()
     for row in rows:
+        if row.get("split") != "train":
+            continue
         for family, vote in labeling_functions(row).items():
             if vote in LABELS:
                 coverage[family] += 1

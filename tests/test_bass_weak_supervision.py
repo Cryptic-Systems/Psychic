@@ -1,0 +1,97 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.model_training.bass_weak_supervision import build, fit_source_models, posterior_for
+
+
+LABELS = (
+    "deep_sub_dominant", "upper_bass_dominant",
+    "transient_weighted", "broad_or_balanced",
+)
+
+
+def features_for(label):
+    x = [0.5] * 19
+    x[10] = 0.60
+    x[18] = 0.95
+    if label == "deep_sub_dominant":
+        x[0], x[1], x[2], x[3] = 0.82, 0.78, 0.38, 0.42
+    elif label == "upper_bass_dominant":
+        x[0], x[1], x[2], x[3] = 0.38, 0.42, 0.82, 0.78
+    elif label == "transient_weighted":
+        x[11], x[12] = 0.82, 0.45
+    else:
+        x[0], x[1], x[2], x[3] = 0.53, 0.52, 0.51, 0.52
+    return x
+
+
+def row(record_id, label, split="train", tier="gold"):
+    return {
+        "record_id": record_id,
+        "track_group_id": record_id,
+        "split_group_id": "artist:" + record_id,
+        "split": split,
+        "features": features_for(label),
+        "targets": {"bass_character": {
+            "label": label, "tier": tier, "confidence": 0.9,
+            "source": "human_annotation" if tier == "gold" else "explicit_metadata_rule",
+        }},
+        "provenance": {"license": "CC0-1.0"},
+    }
+
+
+class BassWeakSupervisionTests(unittest.TestCase):
+    def test_fit_uses_train_gold_only_and_produces_probabilities(self):
+        rows = []
+        for label in LABELS:
+            for index in range(3):
+                rows.append(row(f"{label}-{index}", label))
+        fitted = fit_source_models(rows, min_coverage=3)
+        self.assertEqual(fitted["calibration_split"], "train_gold_only")
+        self.assertTrue(fitted["source_models"]["spectral_shape"]["enabled"])
+        prediction = posterior_for(row("unseen", "deep_sub_dominant", tier="silver"), fitted)
+        self.assertAlmostEqual(sum(prediction["probabilities"].values()), 1.0)
+        self.assertIn(prediction["prediction"], (*LABELS, None))
+
+    def test_validation_and_test_gold_are_not_required_for_fitting(self):
+        rows = [row(f"train-{label}-{i}", label)
+                for label in LABELS for i in range(3)]
+        rows += [row("validation-a", "deep_sub_dominant", "validation"),
+                 row("test-a", "upper_bass_dominant", "test")]
+        fitted = fit_source_models(rows, min_coverage=3)
+        self.assertEqual(fitted["calibration_split"], "train_gold_only")
+
+    def test_rejects_group_leakage(self):
+        rows = [row("a", "deep_sub_dominant"),
+                row("b", "upper_bass_dominant", "test")]
+        rows[1]["split_group_id"] = rows[0]["split_group_id"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "in.jsonl"
+            source.write_text("".join(json.dumps(x) + "\n" for x in rows))
+            with self.assertRaisesRegex(ValueError, "leaks across splits"):
+                build(source, root / "out.jsonl", root / "report.json", 1)
+
+    def test_preserves_gold_and_never_promotes_silver(self):
+        rows = [row(f"gold-{label}-{i}", label)
+                for label in LABELS for i in range(3)]
+        silver = row("silver-row", "deep_sub_dominant", tier="silver")
+        silver["split"] = "train"
+        rows.append(silver)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "in.jsonl"
+            source.write_text("".join(json.dumps(x) + "\n" for x in rows))
+            report = build(source, root / "out.jsonl", root / "report.json", 3)
+            output = [json.loads(line) for line in (root / "out.jsonl").read_text().splitlines()]
+            original = next(x for x in output if x["record_id"] == "silver-row")
+            self.assertEqual(original["targets"]["bass_character"]["tier"], "silver")
+            self.assertTrue(original["bass_weak_supervision"]["training_eligible"])
+            self.assertTrue(report["silver_never_promoted_to_gold"])
+            self.assertFalse(report["validation_test_gold_used_for_fitting"])
+
+
+if __name__ == "__main__":
+    unittest.main()

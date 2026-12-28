@@ -125,6 +125,18 @@ jobs:
             --features build/silver-first/data/fma_features_v2.json \
             --heuristic-silver-threshold 0.75
 
+      - name: Export blind, class-balanced Bass gold-review queue
+        run: |
+          python tools/model_training/export_bass_gold_review_queue.py \
+            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            --jsonl build/silver-first/data/bass_gold_review_queue.jsonl \
+            --csv build/silver-first/data/bass_gold_review_queue.csv \
+            --report build/silver-first/data/bass_gold_review_queue_report.json
+          cat build/silver-first/data/bass_gold_review_queue_report.json
+          {
+            echo "## Blind Bass gold-review queue"
+            cat build/silver-first/data/bass_gold_review_queue_report.json
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Audit Bass labeling-family coverage on train gold
         run: |
           python tools/model_training/bass_weak_supervision.py \
@@ -228,6 +240,9 @@ jobs:
               "data/fma_flamingo_silver_v1.jsonl": "pilot/exports/fma_flamingo_silver_v1.jsonl",
               "data/fma_flamingo_silver_report_v1.json": "pilot/exports/fma_flamingo_silver_report_v1.json",
               "data/fma_silver_first_corpus_v2.jsonl": "pilot/exports/fma_silver_first_corpus_v2.jsonl",
+              "data/bass_gold_review_queue.jsonl": f"{prefix}/bass_gold_review_queue.jsonl",
+              "data/bass_gold_review_queue.csv": f"{prefix}/bass_gold_review_queue.csv",
+              "data/bass_gold_review_queue_report.json": f"{prefix}/bass_gold_review_queue_report.json",
               "data/bass_weak_supervision_v1.jsonl": f"{prefix}/bass_weak_supervision_v1.jsonl",
               "data/bass_weak_supervision_report_v1.json": f"{prefix}/bass_weak_supervision_report_v1.json",
               "data/bass-weak-supervision-summary.json": f"{prefix}/bass-weak-supervision-summary.json",

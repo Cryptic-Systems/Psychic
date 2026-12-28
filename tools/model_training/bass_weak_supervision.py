@@ -129,13 +129,14 @@ def _dynamics_vote(x: list[float]) -> str | None:
 def _metadata_vote(row: dict) -> str | None:
     evidence = ((row.get("weak_sources") or {}).get("bass_character_metadata") or {})
     confidence = evidence.get("confidence")
-    if (evidence.get("source") == "explicit_metadata_rule"
-            and evidence.get("label") in LABELS
-            and isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
-            and math.isfinite(confidence) and confidence >= 0.70):
-        return evidence["label"]
-    # Backward compatibility for older silver exports, but require the same
-    # explicit confidence floor; absent confidence is an abstention.
+    if evidence:
+        if (evidence.get("source") == "explicit_metadata_rule"
+                and evidence.get("label") in LABELS
+                and isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
+                and math.isfinite(confidence) and confidence >= 0.70):
+            return evidence["label"]
+        return None
+    # Backward compatibility for exports that predate weak_sources entirely.
     target = ((row.get("targets") or {}).get("bass_character") or {})
     confidence = target.get("confidence")
     if (target.get("tier") == "silver"

@@ -47,7 +47,7 @@ class BassWeakSupervisionTests(unittest.TestCase):
         rows = [row(f"gold-{label}", label) for label in LABELS]
         rows[0]["features"][18] = 0.2  # no signal vote for this gold row
         rows[1]["weak_sources"] = {"bass_character_metadata": {
-            "label": "upper_bass_dominant", "source": "explicit_metadata_rule",
+            "label": "upper_bass_dominant", "source": "explicit_metadata_rule", "confidence": 0.70,
         }}
         rows.append(row("validation-only", "deep_sub_dominant", "validation"))
         audit = audit_train_gold_coverage(rows, min_coverage=2)
@@ -75,7 +75,7 @@ class BassWeakSupervisionTests(unittest.TestCase):
         metadata = row("metadata-only", "upper_bass_dominant", tier="silver")
         metadata["targets"]["bass_character"]["source"] = "autonomous_dsp_heuristic"
         metadata["weak_sources"] = {"bass_character_metadata": {
-            "label": "upper_bass_dominant", "source": "explicit_metadata_rule",
+            "label": "upper_bass_dominant", "source": "explicit_metadata_rule", "confidence": 0.70,
         }}
         rows.append(metadata)
         fitted = fit_source_models(rows, min_coverage=3)
@@ -120,6 +120,19 @@ class BassWeakSupervisionTests(unittest.TestCase):
         item["heuristic"] = {"label": "indeterminate", "confidence": 0.0}
         self.assertIsNone(labeling_functions(item)["signal_measurements"])
 
+    def test_low_confidence_native_heuristic_abstains(self):
+        item = row("low-confidence-native", "deep_sub_dominant")
+        item["heuristic"] = {"label": "deep_sub_dominant", "confidence": 0.74}
+        self.assertIsNone(labeling_functions(item)["signal_measurements"])
+
+    def test_low_confidence_metadata_abstains(self):
+        item = row("low-confidence-metadata", "deep_sub_dominant", tier="silver")
+        item["weak_sources"] = {"bass_character_metadata": {
+            "label": "deep_sub_dominant", "source": "explicit_metadata_rule",
+            "confidence": 0.69,
+        }}
+        self.assertIsNone(labeling_functions(item)["explicit_metadata"])
+
     def test_validation_and_test_gold_are_not_required_for_fitting(self):
         rows = [row(f"train-{label}-{i}", label)
                 for label in LABELS for i in range(3)]
@@ -134,7 +147,7 @@ class BassWeakSupervisionTests(unittest.TestCase):
             for index in range(3):
                 item = row(f"gold-{label}-{index}", label)
                 item["weak_sources"] = {"bass_character_metadata": {
-                    "label": label, "source": "explicit_metadata_rule",
+                    "label": label, "source": "explicit_metadata_rule", "confidence": 0.70,
                 }}
                 source_rows.append(item)
         fitted = fit_source_models(source_rows, min_coverage=3)
@@ -181,7 +194,7 @@ class BassWeakSupervisionTests(unittest.TestCase):
         for label in LABELS:
             item = row("train-" + label, label, tier="silver")
             item["weak_sources"] = {"bass_character_metadata": {
-                "label": label, "source": "explicit_metadata_rule",
+                "label": label, "source": "explicit_metadata_rule", "confidence": 0.70,
             }}
             rows.append(item)
         holdout = row("validation-only", "deep_sub_dominant", "validation", tier="gold")

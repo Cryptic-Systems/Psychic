@@ -86,6 +86,24 @@ def _download(row: dict, destination: Path, max_bytes: int) -> None:
         if destination.stat().st_size == expected_size and _sha256(destination) == row["sha256"].lower():
             return
         raise ValueError(f"{row['id']}: existing cached file does not match manifest")
+    cached_file = row.get("cached_file")
+    if cached_file:
+        source = Path(cached_file)
+        if not source.is_file():
+            raise ValueError(f"{row['id']}: source adapter cache file is missing")
+        if source.stat().st_size != expected_size or _sha256(source) != row["sha256"].lower():
+            raise ValueError(f"{row['id']}: source adapter cache failed size/SHA-256 verification")
+        temporary_copy = destination.with_suffix(destination.suffix + ".part")
+        try:
+            import shutil
+            shutil.copyfile(source, temporary_copy)
+            if temporary_copy.stat().st_size != expected_size or _sha256(temporary_copy) != row["sha256"].lower():
+                raise ValueError(f"{row['id']}: copied source cache failed verification")
+            temporary_copy.replace(destination)
+            return
+        except Exception:
+            temporary_copy.unlink(missing_ok=True)
+            raise
     request = urllib.request.Request(row["url"], headers={"User-Agent": "Psychic-Audio-Dataset/1.0"})
     temporary = destination.with_suffix(destination.suffix + ".part")
     digest = hashlib.sha256()

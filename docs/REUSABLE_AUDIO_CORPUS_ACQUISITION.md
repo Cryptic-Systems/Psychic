@@ -29,7 +29,7 @@ No NC, ND, Sampling+, unclear, or unverified licence records are accepted.
 
 ## Dispatch
 
-Run **Reusable licensed audio corpus acquisition** in Actions. Use `scope=shared`
+Run **Reusable licensed audio corpus acquisition** in Actions. Choose `source_mode=fma_cc0` to discover FMA automatically, or `source_mode=manifest` to ingest a separately prepared checksum-pinned manifest. Use `scope=shared`
 for common source audio. This avoids duplicating the same audio for the four specialists.
 Use a specialist identifier only for data that is genuinely specialist-exclusive.
 Choose a new `run_id` for each batch; uploads are immutable run folders and can be
@@ -51,7 +51,7 @@ public HTTPS URL reachable by GitHub Actions; audio URLs must also be HTTPS.
 
 ## FMA CC0 source adapter (first source)
 
-Run **Acquire FMA CC0 audio into shared corpus** in Actions. The adapter queries the
+Run **Reusable licensed audio corpus acquisition** in Actions with `source_mode=fma_cc0`. The adapter queries the
 Hugging Face Dataset Viewer for the FMA collection
 `benjamin-paine/free-music-archive-commercial-16khz-full`, filters the track-level
 `license` ClassLabel to index `6` (CC0 1.0), requires an original Free Music Archive

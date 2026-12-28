@@ -14,6 +14,38 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
     def test_split_is_deterministic(self):
         self.assertEqual(split_for_group("artist:fixture"), split_for_group("artist:fixture"))
 
+    def test_legacy_track_group_is_recomputed_from_artist_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = []
+            for record_id, track_id in (("artist-track-a", "track-a"), ("artist-track-b", "track-b")):
+                source = root / f"{record_id}.wav"
+                source.write_bytes(record_id.encode())
+                rows.append({
+                    "id": record_id, "track_group_id": track_id,
+                    # This was the legacy acquisition default, not an explicit grouping.
+                    "split_group_id": track_id, "audio_file": source.name,
+                    "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                    "license": "CC0-1.0", "source": "fixture",
+                    "attribution": "fixture artist", "artist": "Fixture Artist",
+                })
+            lock = root / "legacy.lock.jsonl"
+            lock.write_text("".join(json.dumps(row) + "\\n" for row in rows))
+            class Result:
+                returncode = 0
+                stdout = json.dumps({"features": [0.5] * 19})
+                stderr = ""
+            def fake_decode(src, dst, ffmpeg):
+                dst.write_bytes(b"decoded wav")
+            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav", side_effect=fake_decode), \\
+                 patch("tools.model_training.prepare_unlabelled_dataset.subprocess.run", return_value=Result()):
+                summary = prepare(lock, root, Path("extractor"), root / "features.jsonl")
+            features = [json.loads(line) for line in (root / "features.jsonl").read_text().splitlines()]
+            self.assertEqual({row["split_group_id"] for row in features}, {"artist:fixture artist"})
+            self.assertEqual({row["split_group_method"] for row in features}, {"artist"})
+            self.assertEqual({row["split"] for row in features}, {features[0]["split"]})
+            self.assertEqual(summary["split_grouping_methods"], {"artist": 2})
+
     def test_extracts_features_without_inventing_labels(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

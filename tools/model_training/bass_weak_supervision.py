@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Build an auditable, gold-calibrated weak label model for bass character.
+
+The model combines three deliberately distinct evidence families:
+  * spectral shape from Psychic's versioned 19-value feature vector;
+  * transient/dynamics evidence from crest features;
+  * explicit bass-character language already extracted from licensed metadata.
+
+Source reliability is estimated from TRAIN-SPLIT HUMAN-GOLD rows only. Validation
+and test gold labels are read only after predictions are produced, for evaluation.
+The native heuristic is retained as a comparison baseline, not counted as an
+independent vote because it consumes overlapping signal measurements.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+from collections import Counter, defaultdict
+from pathlib import Path
+
+LABELS = (
+    "deep_sub_dominant",
+    "upper_bass_dominant",
+    "transient_weighted",
+    "broad_or_balanced",
+)
+FEATURE_COUNT = 19
+FAMILIES = ("spectral_shape", "transient_dynamics", "explicit_metadata")
+
+
+def read_rows(path: Path) -> list[dict]:
+    rows = []
+    for line_no, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        try:
+            row = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"line {line_no}: invalid JSON: {exc.msg}") from exc
+        if not isinstance(row, dict):
+            raise ValueError(f"line {line_no}: expected object")
+        features = row.get("features")
+        if (not isinstance(features, list) or len(features) != FEATURE_COUNT
+                or any(isinstance(x, bool) or not isinstance(x, (int, float))
+                       or not math.isfinite(x) or not 0 <= x <= 1 for x in features)):
+            raise ValueError(f"line {line_no}: expected {FEATURE_COUNT} finite normalized features")
+        if row.get("split") not in {"train", "validation", "test"}:
+            raise ValueError(f"line {line_no}: invalid split")
+        provenance = row.get("provenance")
+        if not isinstance(provenance, dict) or provenance.get("license") not in {"CC0-1.0", "CC-BY-4.0"}:
+            raise ValueError(f"line {line_no}: approved license provenance required")
+        rows.append(row)
+    if not rows:
+        raise ValueError("dataset contains no rows")
+    seen = set()
+    group_splits = {}
+    track_splits = {}
+    for row in rows:
+        record_id = row.get("record_id")
+        track_id = row.get("track_group_id")
+        group_id = row.get("split_group_id") or track_id
+        if not all(isinstance(x, str) and x for x in (record_id, track_id, group_id)):
+            raise ValueError("record_id, track_group_id and split_group_id must be non-empty strings")
+        if record_id in seen:
+            raise ValueError(f"duplicate record_id: {record_id}")
+        seen.add(record_id)
+        for key, mapping, identity in (
+            ("split group", group_splits, group_id), ("track", track_splits, track_id)
+        ):
+            prior = mapping.setdefault(identity, row["split"])
+            if prior != row["split"]:
+                raise ValueError(f"{key} {identity!r} leaks across splits")
+    return rows
+
+
+def _spectral_vote(x: list[float]) -> str | None:
+    # Features 0..3 are normalized 50/100/200/400 Hz prominence.
+    sub = (x[0] + x[1]) / 2.0
+    upper = (x[2] + x[3]) / 2.0
+    delta = sub - upper
+    # Require a meaningful margin and adequate spectral confidence.
+    if x[18] < 0.65:
+        return None
+    if delta >= 0.10 and x[10] >= 0.42:
+        return "deep_sub_dominant"
+    if delta <= -0.10 and x[10] >= 0.42:
+        return "upper_bass_dominant"
+    # A flat low-band profile is weak evidence of broad/balanced character.
+    if abs(delta) <= 0.045 and 0.35 <= x[10] <= 0.72:
+        return "broad_or_balanced"
+    return None
+
+
+def _dynamics_vote(x: list[float]) -> str | None:
+    # Crest p90 and recurring high-crest duration must both support the label.
+    if x[18] < 0.65 or x[10] < 0.35:
+        return None
+    if x[11] >= 0.56 and x[12] >= 0.18:
+        return "transient_weighted"
+    return None
+
+
+def _metadata_vote(row: dict) -> str | None:
+    target = ((row.get("targets") or {}).get("bass_character") or {})
+    if (target.get("tier") == "silver"
+            and target.get("source") == "explicit_metadata_rule"
+            and target.get("label") in LABELS):
+        return target["label"]
+    return None
+
+
+def labeling_functions(row: dict) -> dict[str, str | None]:
+    x = row["features"]
+    return {
+        "spectral_shape": _spectral_vote(x),
+        "transient_dynamics": _dynamics_vote(x),
+        "explicit_metadata": _metadata_vote(row),
+    }
+
+
+def _gold_label(row: dict) -> str | None:
+    target = ((row.get("targets") or {}).get("bass_character") or {})
+    if target.get("tier") == "gold" and target.get("label") in LABELS:
+        return target["label"]
+    return None
+
+
+def fit_source_models(rows: list[dict], min_coverage: int = 5) -> dict:
+    train_gold = [r for r in rows if r["split"] == "train" and _gold_label(r)]
+    if not train_gold:
+        raise ValueError("at least one train-split determinate human-gold row is required")
+    priors = Counter(_gold_label(r) for r in train_gold)
+    prior_total = sum(priors.values()) + len(LABELS)
+    class_prior = {label: (priors[label] + 1.0) / prior_total for label in LABELS}
+    models = {}
+    for family in FAMILIES:
+        # Rows are counted once per family. Laplace smoothing prevents zero likelihoods.
+        matrix = {truth: Counter() for truth in LABELS}
+        coverage = 0
+        for row in train_gold:
+            vote = labeling_functions(row)[family]
+            if vote is not None:
+                matrix[_gold_label(row)][vote] += 1
+                coverage += 1
+        if coverage < min_coverage:
+            models[family] = {"enabled": False, "coverage": coverage,
+                              "reason": "insufficient_train_gold_coverage"}
+            continue
+        conditional = {}
+        for truth in LABELS:
+            total = sum(matrix[truth].values()) + len(LABELS)
+            conditional[truth] = {
+                vote: (matrix[truth][vote] + 1.0) / total for vote in LABELS
+            }
+        models[family] = {
+            "enabled": True,
+            "coverage": coverage,
+            "confusion": {truth: dict(sorted(matrix[truth].items())) for truth in LABELS},
+            "p_vote_given_truth": conditional,
+        }
+    if not any(model["enabled"] for model in models.values()):
+        raise ValueError("no labeling-function family has sufficient train-gold coverage")
+    return {
+        "class_prior": class_prior,
+        "source_models": models,
+        "calibration_split": "train_gold_only",
+        "min_source_coverage": min_coverage,
+    }
+
+
+def posterior_for(row: dict, fitted: dict) -> dict:
+    votes = labeling_functions(row)
+    log_scores = {}
+    for truth in LABELS:
+        score = math.log(fitted["class_prior"][truth])
+        for family, vote in votes.items():
+            model = fitted["source_models"][family]
+            if model["enabled"] and vote is not None:
+                score += math.log(model["p_vote_given_truth"][truth][vote])
+        log_scores[truth] = score
+    peak = max(log_scores.values())
+    exps = {label: math.exp(score - peak) for label, score in log_scores.items()}
+    total = sum(exps.values())
+    probabilities = {label: exps[label] / total for label in LABELS}
+    best = max(LABELS, key=lambda label: probabilities[label])
+    return {
+        "probabilities": probabilities,
+        "prediction": best if probabilities[best] >= 0.55 else None,
+        "max_probability": probabilities[best],
+        "abstained": probabilities[best] < 0.55,
+        "votes": votes,
+    }
+
+
+def _metrics(rows: list[dict], predictions: dict[str, dict]) -> dict:
+    support = Counter()
+    correct = Counter()
+    predicted = Counter()
+    confusion = {truth: Counter() for truth in LABELS}
+    for row in rows:
+        truth = _gold_label(row)
+        if not truth:
+            continue
+        pred = predictions[row["record_id"]]["prediction"]
+        support[truth] += 1
+        if pred:
+            predicted[pred] += 1
+            confusion[truth][pred] += 1
+            if pred == truth:
+                correct[truth] += 1
+    total = sum(support.values())
+    accepted = sum(predicted.values())
+    return {
+        "gold_rows": total,
+        "accepted_predictions": accepted,
+        "coverage": accepted / total if total else None,
+        "selective_accuracy": sum(correct.values()) / accepted if accepted else None,
+        "per_class": {
+            label: {
+                "support": support[label],
+                "accepted": sum(confusion[label].values()),
+                "correct": correct[label],
+            } for label in LABELS
+        },
+        "confusion_matrix": {k: dict(v) for k, v in confusion.items()},
+    }
+
+
+def build(input_path: Path, output_path: Path, report_path: Path,
+          min_source_coverage: int = 5) -> dict:
+    rows = read_rows(input_path)
+    fitted = fit_source_models(rows, min_source_coverage)
+    predictions = {row["record_id"]: posterior_for(row, fitted) for row in rows}
+    output_rows = []
+    for row in rows:
+        item = dict(row)
+        item["bass_weak_supervision"] = {
+            **predictions[row["record_id"]],
+            "label_model_version": "bass-label-model-v0.1",
+            "source_families": list(FAMILIES),
+            "gold_used_for_calibration": row["split"] == "train" and _gold_label(row) is not None,
+            "training_eligible": row["split"] == "train" and _gold_label(row) is None,
+        }
+        output_rows.append(item)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text("".join(json.dumps(x, sort_keys=True, allow_nan=False) + "\n"
+                                   for x in output_rows), encoding="utf-8")
+    split_metrics = {}
+    for split in ("validation", "test"):
+        subset = [r for r in rows if r["split"] == split and _gold_label(r)]
+        split_metrics[split] = _metrics(subset, predictions)
+    report = {
+        "schema_version": 1,
+        "label_model_version": "bass-label-model-v0.1",
+        "input_sha256": hashlib.sha256(input_path.read_bytes()).hexdigest(),
+        "records": len(rows),
+        "split_counts": dict(sorted(Counter(r["split"] for r in rows).items())),
+        "train_gold_counts": dict(sorted(Counter(_gold_label(r) for r in rows
+                                                 if r["split"] == "train" and _gold_label(r)).items())),
+        "source_models": fitted,
+        "evaluation": split_metrics,
+        "native_heuristic_is_baseline_only": True,
+        "silver_never_promoted_to_gold": True,
+        "validation_test_gold_used_for_fitting": False,
+        "deployment": "research_only_not_deployable",
+    }
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
+                           encoding="utf-8")
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dataset", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--min-source-coverage", type=int, default=5)
+    args = parser.parse_args()
+    if args.min_source_coverage < 1:
+        parser.error("--min-source-coverage must be positive")
+    report = build(args.dataset, args.output, args.report, args.min_source_coverage)
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

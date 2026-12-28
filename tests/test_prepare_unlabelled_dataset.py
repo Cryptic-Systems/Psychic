@@ -149,6 +149,61 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     decode_to_wav(source, Path(tmp) / "decoded.wav", "ffmpeg")
 
+    def test_mixed_quality_batch_keeps_valid_audio_and_quarantines_bad_records(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = []
+            for record_id, filename, group in (
+                ("valid-1", "valid.mp3", "track-valid"),
+                ("short-1", "short.mp3", "track-short"),
+                ("corrupt-1", "corrupt.mp3", "track-corrupt"),
+            ):
+                source = root / filename
+                source.write_bytes((record_id + " bytes").encode())
+                rows.append({
+                    "id": record_id, "track_group_id": group,
+                    "split_group_id": "artist-fixture", "audio_file": filename,
+                    "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                    "license": "CC0-1.0", "source": "fixture",
+                    "attribution": "synthetic test fixture",
+                    "source_batch_run_id": "mixed-fixture",
+                })
+            lock = root / "manifest.lock.jsonl"
+            lock.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            quarantine = root / "quarantine.jsonl"
+            decoded_sources = {}
+            def fake_decode(source, destination, ffmpeg):
+                if source.name == "corrupt.mp3":
+                    raise CorruptAudioError("Invalid data found when processing input")
+                destination.write_bytes(b"decoded wav")
+                decoded_sources[str(destination)] = source.name
+            def fake_run(command, **kwargs):
+                class Result:
+                    returncode = 0
+                    stdout = json.dumps({"features": [0.5] * 19})
+                    stderr = ""
+                result = Result()
+                if command[0] == "extractor" and decoded_sources[command[1]] == "short.mp3":
+                    result.returncode = 1
+                    result.stdout = ""
+                    result.stderr = "INELIGIBLE_AUDIO:duration_below_5_seconds"
+                return result
+            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav", side_effect=fake_decode), \\
+                 patch("tools.model_training.prepare_unlabelled_dataset.subprocess.run", side_effect=fake_run):
+                summary = prepare(lock, root, Path("extractor"), root / "features.jsonl",
+                                  quarantine_output=quarantine)
+            features = [json.loads(line) for line in (root / "features.jsonl").read_text().splitlines()]
+            quarantined = [json.loads(line) for line in quarantine.read_text().splitlines()]
+            self.assertEqual(summary["accepted_records"], 1)
+            self.assertEqual(summary["quarantined_records"], 2)
+            self.assertEqual([row["record_id"] for row in features], ["valid-1"])
+            self.assertEqual({row["reason"] for row in quarantined}, {
+                "duration_below_5_seconds", "corrupt_or_undecodable_media",
+            })
+            self.assertEqual(features[0]["split_group_id"], "artist-fixture")
+            self.assertEqual(features[0]["targets"]["bass_character"], None)
+
     def test_rejects_bad_checksum_and_unapproved_license(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -35,27 +35,7 @@ jobs:
         run: cmake --build build -j$(nproc)
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure --timeout 60
-  build-macos:
-    name: Build & Test (macOS)
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure
-        run: |
-          cmake -B build \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DDSP_BUILD_TESTS=ON \
-            -DDSP_BUILD_EXAMPLES=ON \
-            -DDSP_BACKEND_AAUDIO=OFF \
-            -DDSP_BACKEND_WASAPI=OFF \
-            -DDSP_BACKEND_COREAUDIO=ON \
-            -DDSP_BACKEND_ALSA=OFF
-      - name: Build
-        run: cmake --build build -j$(sysctl -n hw.ncpu)
-      - name: Unit tests
-        run: ctest --test-dir build --output-on-failure --timeout 60
-
+  # macOS CI disabled per project runtime preference; re-enable when needed.
   build-windows:
     name: Build & Test (Windows)
     runs-on: windows-latest

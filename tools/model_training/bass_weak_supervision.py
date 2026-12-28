@@ -75,31 +75,55 @@ def read_rows(path: Path) -> list[dict]:
     return rows
 
 
-def _spectral_vote(x: list[float]) -> str | None:
-    # Features 0..3 are normalized 50/100/200/400 Hz prominence.
-    sub = (x[0] + x[1]) / 2.0
-    upper = (x[2] + x[3]) / 2.0
-    delta = sub - upper
-    # Require a meaningful margin and adequate spectral confidence.
-    if x[18] < 0.65:
+def _mean_db_from_normalized_bands(x: list[float], begin: int, end: int) -> float:
+    """Reconstruct the DSP energy-domain mean from normalized band features."""
+    energy = 0.0
+    for index in range(begin, end):
+        prominence_db = x[index] * 48.0 - 24.0
+        energy += 10.0 ** (prominence_db / 10.0)
+    return 10.0 * math.log10(max(1.0e-14, energy / (end - begin)))
+
+
+def _signal_measurement_vote(x: list[float]) -> str | None:
+    """Mirror BassCharacterIntelligence's evidence gates and precedence.
+
+    The previous LF used an unrelated bass_prominence gate and arithmetic
+    normalized-band deltas. The native classifier instead uses energy-domain
+    band means, explicit deep/upper thresholds, then transient and broad rules.
+    Keeping these rules aligned prevents a feature-schema mismatch from
+    silently suppressing otherwise valid votes.
+    """
+    if x[18] < 0.70:
         return None
-    if delta >= 0.10 and x[10] >= 0.42:
+
+    deep = _mean_db_from_normalized_bands(x, 0, 2)
+    upper = _mean_db_from_normalized_bands(x, 2, 4)
+    broad = _mean_db_from_normalized_bands(x, 0, 8)
+    separation = deep - upper
+    crest_p90_db = x[11] * 36.0
+    high_crest_ratio = x[12]
+
+    if deep >= -10.0 and separation >= 4.0:
         return "deep_sub_dominant"
-    if delta <= -0.10 and x[10] >= 0.42:
+    if upper >= -10.0 and separation <= -3.5:
         return "upper_bass_dominant"
-    # A flat low-band profile is weak evidence of broad/balanced character.
-    if abs(delta) <= 0.045 and 0.35 <= x[10] <= 0.72:
+    if crest_p90_db >= 12.0 and high_crest_ratio >= 0.12:
+        return "transient_weighted"
+    if abs(separation) < 3.5 and broad >= -18.0:
         return "broad_or_balanced"
     return None
 
 
+def _spectral_vote(x: list[float]) -> str | None:
+    """Compatibility wrapper for tests and diagnostics."""
+    return _signal_measurement_vote(x)
+
+
 def _dynamics_vote(x: list[float]) -> str | None:
-    # Crest p90 and recurring high-crest duration must both support the label.
-    if x[18] < 0.65 or x[10] < 0.35:
-        return None
-    if x[11] >= 0.56 and x[12] >= 0.18:
-        return "transient_weighted"
-    return None
+    """Compatibility wrapper for the unified native-aligned signal family."""
+    return "transient_weighted" if (
+        x[18] >= 0.70 and x[11] * 36.0 >= 12.0 and x[12] >= 0.12
+    ) else None
 
 
 def _metadata_vote(row: dict) -> str | None:

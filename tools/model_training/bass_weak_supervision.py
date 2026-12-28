@@ -137,6 +137,54 @@ def _gold_label(row: dict) -> str | None:
     return None
 
 
+def audit_train_gold_coverage(rows: list[dict], min_coverage: int = 5) -> dict:
+    """Count independent LF-family coverage on train human-gold rows only."""
+    train_gold = [r for r in rows if r["split"] == "train" and _gold_label(r)]
+    family_rows = {}
+    family_class_votes = {}
+    for family in FAMILIES:
+        votes = [(_gold_label(row), labeling_functions(row)[family])
+                 for row in train_gold]
+        active = [(truth, vote) for truth, vote in votes if vote is not None]
+        family_rows[family] = {
+            "vote_rows": len(active),
+            "coverage": len(active) / len(train_gold) if train_gold else 0.0,
+            "enabled_at_current_threshold": len(active) >= min_coverage,
+        }
+        family_class_votes[family] = {
+            label: sum(1 for truth, vote in active if truth == label)
+            for label in LABELS
+        }
+    per_row = [set(family for family in FAMILIES
+                   if labeling_functions(row)[family] is not None)
+               for row in train_gold]
+    overlap = {
+        "both_families": sum(1 for active in per_row if len(active) == 2),
+        "signal_only": sum(1 for active in per_row if active == {"signal_measurements"}),
+        "metadata_only": sum(1 for active in per_row if active == {"explicit_metadata"}),
+        "neither_family": sum(1 for active in per_row if not active),
+    }
+    return {
+        "scope": "train_split_human_gold_only",
+        "minimum_family_coverage": min_coverage,
+        "train_gold_rows": len(train_gold),
+        "train_gold_by_class": {
+            label: sum(1 for row in train_gold if _gold_label(row) == label)
+            for label in LABELS
+        },
+        "families": family_rows,
+        "family_votes_by_gold_class": family_class_votes,
+        "row_overlap": overlap,
+        "sufficient_family_count": sum(
+            1 for item in family_rows.values()
+            if item["enabled_at_current_threshold"]
+        ),
+        "interpretation": (
+            "Coverage is a diagnostic, not permission to treat silver labels as gold."
+        ),
+    }
+
+
 def fit_source_models(rows: list[dict], min_coverage: int = 5) -> dict:
     train_gold = [r for r in rows if r["split"] == "train" and _gold_label(r)]
     if not train_gold:
@@ -316,10 +364,19 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--min-source-coverage", type=int, default=5)
+    parser.add_argument("--audit-only", action="store_true",
+                        help="report train-gold labeling-family coverage without fitting")
     args = parser.parse_args()
     if args.min_source_coverage < 1:
         parser.error("--min-source-coverage must be positive")
-    report = build(args.dataset, args.output, args.report, args.min_source_coverage)
+    if args.audit_only:
+        rows = read_rows(args.dataset)
+        report = audit_train_gold_coverage(rows, args.min_source_coverage)
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n",
+                               encoding="utf-8")
+    else:
+        report = build(args.dataset, args.output, args.report, args.min_source_coverage)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0
 

@@ -140,8 +140,17 @@ def _metadata_vote(row: dict) -> str | None:
 
 
 def labeling_functions(row: dict) -> dict[str, str | None]:
+    # Prefer the native classifier's recorded output: it includes duration and
+    # active-audio sufficiency gates that are not represented in the 19-vector.
+    # "indeterminate" is an intentional abstention, not a reason to fall back.
+    heuristic = row.get("heuristic")
+    if isinstance(heuristic, dict) and "label" in heuristic:
+        native_label = heuristic.get("label")
+        signal_vote = native_label if native_label in LABELS else None
+    else:
+        signal_vote = _signal_measurement_vote(row["features"])
     return {
-        "signal_measurements": _signal_measurement_vote(row["features"]),
+        "signal_measurements": signal_vote,
         "explicit_metadata": _metadata_vote(row),
     }
 

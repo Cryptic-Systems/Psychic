@@ -28,6 +28,7 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
                 "attribution": "Fixture Artist — Fixture Track",
             }) + "\n")
             class Result:
+                returncode = 0
                 stdout = json.dumps({
                     "features": [0.5] * 19,
                     "heuristic": {"label": "deep_sub_dominant", "confidence": 0.8},

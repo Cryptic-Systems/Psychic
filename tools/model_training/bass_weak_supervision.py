@@ -222,11 +222,18 @@ def fit_source_models(rows: list[dict], min_coverage: int = 5) -> dict:
     models = {}
     for family, prior_weight in (("signal_measurements", 1.0),
                                  ("explicit_metadata", 0.85)):
-        models[family] = {"enabled": coverage[family] > 0,
-                          "coverage": coverage[family], "prior_weight": prior_weight,
-                          "reliability_estimation": "not_identifiable_without_independent_gold"}
+        models[family] = {
+            "enabled": coverage[family] >= min_coverage,
+            "coverage": coverage[family],
+            "minimum_coverage_required": min_coverage,
+            "prior_weight": prior_weight,
+            "reliability_estimation": "not_identifiable_without_independent_gold",
+        }
     if not any(model["enabled"] for model in models.values()):
-        raise ValueError("no usable weak-label source votes in dataset")
+        raise ValueError(
+            "no weak-label source family meets minimum train-split coverage "
+            f"({min_coverage} rows)"
+        )
     return {"class_prior": {label: 1.0 / len(LABELS) for label in LABELS},
             "source_models": models, "calibration_split": "gold_free_fixed_source_priors",
             "gold_rows_used_for_fitting": 0, "min_source_coverage": min_coverage,
@@ -343,7 +350,7 @@ def build(input_path: Path, output_path: Path, report_path: Path,
         split_metrics[split] = _metrics(subset, predictions)
     report = {
         "schema_version": 1,
-        "label_model_version": "bass-label-model-v0.1",
+        "label_model_version": "bass-label-model-v0.2-gold-free",
         "input_sha256": hashlib.sha256(input_path.read_bytes()).hexdigest(),
         "records": len(rows),
         "split_counts": dict(sorted(Counter(r["split"] for r in rows).items())),

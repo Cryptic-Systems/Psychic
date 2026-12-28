@@ -1,0 +1,96 @@
+name: Acquire FMA CC0 audio into shared corpus
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_tracks:
+        description: Maximum number of eligible CC0 recordings in this batch (up to 500)
+        required: true
+        type: string
+        default: "250"
+      offset:
+        description: Starting offset within the CC0-filtered results; use 0 for first batch
+        required: true
+        type: string
+        default: "0"
+      run_id:
+        description: Unique immutable batch ID, e.g. fma-cc0-20261228-a
+        required: true
+        type: string
+      dataset_repo:
+        description: Private shared Hugging Face corpus repository
+        required: true
+        type: string
+        default: innotrepid/psychic-audio-corpus
+      max_gib:
+        description: Maximum total audio size for this batch
+        required: true
+        type: string
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  acquire:
+    name: Discover CC0 tracks, verify audio and upload shared corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install corpus acquisition dependencies
+        run: python -m pip install --disable-pip-version-check "requests>=2.31,<3" "huggingface_hub>=0.27,<2"
+      - name: Validate inputs and required secret
+        env:
+          MAX_TRACKS: ${{ inputs.max_tracks }}
+          OFFSET: ${{ inputs.offset }}
+          RUN_ID: ${{ inputs.run_id }}
+          DATASET_REPO: ${{ inputs.dataset_repo }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, re
+          if not os.environ.get("HF_WRITE_TOKEN"):
+              raise SystemExit("Missing HF_WRITE_TOKEN GitHub Actions secret")
+          if not 1 <= int(os.environ["MAX_TRACKS"]) <= 500:
+              raise SystemExit("max_tracks must be between 1 and 500")
+          if int(os.environ["OFFSET"]) < 0:
+              raise SystemExit("offset cannot be negative")
+          if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", os.environ["RUN_ID"]):
+              raise SystemExit("run_id contains unsafe characters")
+          if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*", os.environ["DATASET_REPO"]):
+              raise SystemExit("dataset_repo must be owner/name")
+          PY
+      - name: Discover and checksum-pin FMA CC0 audio
+        env:
+          MAX_TRACKS: ${{ inputs.max_tracks }}
+          OFFSET: ${{ inputs.offset }}
+        run: |
+          set -euo pipefail
+          python tools/model_training/build_hf_audio_manifest.py \
+            --dataset "benjamin-paine/free-music-archive-commercial-16khz-full" \
+            --config default \
+            --split train \
+            --where '"license"=6' \
+            --license-map '{"6":"CC0-1.0"}' \
+            --limit "$MAX_TRACKS" \
+            --offset "$OFFSET" \
+            --output-manifest "$RUNNER_TEMP/fma-cc0-manifest.json" \
+            --cache-dir "$RUNNER_TEMP/fma-cc0-audio-cache"
+      - name: Verify cache, upload privately and verify Hugging Face paths
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          DATASET_REPO: ${{ inputs.dataset_repo }}
+          RUN_ID: ${{ inputs.run_id }}
+          MAX_GIB: ${{ inputs.max_gib }}
+        run: |
+          set -euo pipefail
+          python tools/model_training/acquire_audio_corpus.py "$RUNNER_TEMP/fma-cc0-manifest.json" \
+            --output "$RUNNER_TEMP/fma-cc0-upload" \
+            --max-gib "$MAX_GIB" \
+            --dataset-repo "$DATASET_REPO" \
+            --scope shared \
+            --run-id "$RUN_ID"

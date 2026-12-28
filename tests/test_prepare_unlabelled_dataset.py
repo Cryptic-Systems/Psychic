@@ -47,6 +47,58 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
             self.assertEqual(row["heuristic"]["label"], "deep_sub_dominant")
             self.assertEqual(row["provenance"]["audio_sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
 
+    def test_quarantines_only_explicit_short_audio_ineligibility(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "short.wav"
+            source.write_bytes(b"short audio")
+            lock = root / "manifest.lock.jsonl"
+            lock.write_text(json.dumps({
+                "id": "short-1", "track_group_id": "track-short",
+                "source_batch_run_id": "batch-001", "audio_file": "short.wav",
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "license": "CC0-1.0", "source": "fixture", "attribution": "creator",
+            }) + "\n")
+            class Result:
+                returncode = 1
+                stdout = ""
+                stderr = "WAV feature extraction failed: INELIGIBLE_AUDIO:duration_below_5_seconds"
+            def fake_decode(src, dst, ffmpeg):
+                dst.write_bytes(b"decoded wav")
+            quarantine = root / "quarantine.jsonl"
+            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav", side_effect=fake_decode), \
+                 patch("subprocess.run", return_value=Result()):
+                with self.assertRaisesRegex(ValueError, "no eligible unlabelled audio records"):
+                    prepare(lock, root, Path("extractor"), root / "out.jsonl",
+                            quarantine_output=quarantine)
+            item = json.loads(quarantine.read_text().splitlines()[0])
+            self.assertEqual(item["record_id"], "short-1")
+            self.assertEqual(item["source_batch_run_id"], "batch-001")
+            self.assertEqual(item["reason"], "duration_below_5_seconds")
+
+    def test_unclassified_extractor_failure_remains_fatal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "bad.wav"
+            source.write_bytes(b"bad audio")
+            lock = root / "manifest.lock.jsonl"
+            lock.write_text(json.dumps({
+                "id": "bad-1", "track_group_id": "track-bad",
+                "audio_file": "bad.wav",
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "license": "CC0-1.0", "source": "fixture", "attribution": "creator",
+            }) + "\n")
+            class Result:
+                returncode = 1
+                stdout = ""
+                stderr = "WAV feature extraction failed: unsupported WAV format"
+            def fake_decode(src, dst, ffmpeg):
+                dst.write_bytes(b"decoded wav")
+            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav", side_effect=fake_decode), \
+                 patch("subprocess.run", return_value=Result()):
+                with self.assertRaisesRegex(ValueError, "native feature extraction failed"):
+                    prepare(lock, root, Path("extractor"), root / "out.jsonl")
+
     def test_rejects_bad_checksum_and_unapproved_license(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

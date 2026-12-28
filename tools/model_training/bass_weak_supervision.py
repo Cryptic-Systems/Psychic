@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build an auditable, gold-calibrated weak label model for bass character.
 
-The model combines three deliberately distinct evidence families:
-  * spectral shape from Psychic's versioned 19-value feature vector;
-  * transient/dynamics evidence from crest features;
+The model combines two evidence families:
+  * one signal-measurement labeling function, which arbitrates between spectral
+    shape and transient/dynamics rules rather than counting correlated rules twice;
   * explicit bass-character language already extracted from licensed metadata.
 
 Source reliability is estimated from TRAIN-SPLIT HUMAN-GOLD rows only. Validation
@@ -27,7 +27,7 @@ LABELS = (
     "broad_or_balanced",
 )
 FEATURE_COUNT = 19
-FAMILIES = ("spectral_shape", "transient_dynamics", "explicit_metadata")
+FAMILIES = ("signal_measurements", "explicit_metadata")
 
 
 def read_rows(path: Path) -> list[dict]:
@@ -115,11 +115,17 @@ def _metadata_vote(row: dict) -> str | None:
     return None
 
 
+def _signal_measurement_vote(x: list[float]) -> str | None:
+    # These rules share bass-prominence and spectral-confidence inputs. Treat
+    # them as one source: transient evidence takes precedence; spectral shape
+    # is consulted only when the transient rule does not fire.
+    dynamics = _dynamics_vote(x)
+    return dynamics if dynamics is not None else _spectral_vote(x)
+
+
 def labeling_functions(row: dict) -> dict[str, str | None]:
-    x = row["features"]
     return {
-        "spectral_shape": _spectral_vote(x),
-        "transient_dynamics": _dynamics_vote(x),
+        "signal_measurements": _signal_measurement_vote(row["features"]),
         "explicit_metadata": _metadata_vote(row),
     }
 

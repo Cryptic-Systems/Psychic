@@ -192,6 +192,10 @@ def build(metadata_path: Path, features_path: Path, annotations_path: Path,
         artist = str(row.get("artist", "")).strip()
         # Artist grouping is conservative to reduce artist leakage between splits.
         group_id = "artist:" + artist.casefold() if artist else "track:" + track_id
+        metadata_bass_evidence = ({
+            "label": bass_label, "confidence": weak_confidence,
+            "source": "explicit_metadata_rule", "evidence": evidence,
+        } if bass_label else None)
         output_rows.append({
             "record_id": "fma:" + track_id,
             "track_group_id": track_id,
@@ -200,6 +204,7 @@ def build(metadata_path: Path, features_path: Path, annotations_path: Path,
             "feature_schema_version": 1,
             "features": feature["features"],
             "heuristic": feature.get("heuristic"),
+            "weak_sources": {"bass_character_metadata": metadata_bass_evidence},
             "targets": {
                 "bass_character": ({
                     "label": effective_label, "tier": label_tier,

@@ -112,7 +112,7 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
                 "source_batch_run_id": "batch-002", "audio_file": "broken.mp3",
                 "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
                 "license": "CC0-1.0", "source": "fixture", "attribution": "creator",
-            }) + "\\n")
+            }) + "\n")
             quarantine = root / "quarantine.jsonl"
             with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav",
                        side_effect=CorruptAudioError("ffmpeg rejected corrupt media")):

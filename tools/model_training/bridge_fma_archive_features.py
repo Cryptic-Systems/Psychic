@@ -108,7 +108,7 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
             ),
             "license_source":(
                 raw.get("license_source","")
-                + (f"; official FMA metadata archive SHA-1 {inventory.get("archive_sha1", "unrecorded")}; track ID {tid}"
+                + (f"; official FMA metadata archive SHA-1 {inventory.get('archive_sha1', 'unrecorded')}; track ID {tid}"
                    if not valid_track_url else "")
             ),
             "metadata_source":"FMA catalogue allowlist; no descriptive tags supplied"

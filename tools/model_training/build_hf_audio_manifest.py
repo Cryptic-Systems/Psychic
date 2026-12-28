@@ -26,12 +26,8 @@ MAX_AUDIO_BYTES = 100 * 1024 * 1024
 
 def safe_audio_url(value: str) -> str:
     parsed = urlparse(value)
-    if parsed.scheme != "https" or parsed.hostname not in {
-        "datasets-server.huggingface.co",
-        "cdn-lfs.huggingface.co",
-        "cdn-lfs-us-1.huggingface.co",
-        "cdn-lfs-eu-1.huggingface.co",
-    }:
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not (host == "huggingface.co" or host.endswith(".huggingface.co") or host == "xethub.hf.co" or host.endswith(".xethub.hf.co")):
         raise ValueError("audio URL must use an approved Hugging Face HTTPS host")
     return value
 
@@ -139,13 +135,15 @@ def main() -> int:
                 title = str(row.get(args.title_column) or "").strip()
                 artist = str(row.get(args.artist_column) or "").strip()
                 source_page = str(row.get(args.url_column) or "").strip()
-                if not source_page.startswith(("https://", "http://")):
+                source_host = (urlparse(source_page).hostname or "").lower()
+                if source_host not in {"freemusicarchive.org", "www.freemusicarchive.org"}:
                     continue
                 identity = f"{args.dataset}:{args.config}:{args.split}:{row_index}"
                 if identity in seen:
                     continue
                 seen.add(identity)
-                safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", identity)
+                row_token = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
+                safe_id = f"hf-audio-{row_token}"
                 suffix = ".mp3" if audio[0].get("type") == "audio/mpeg" else ".audio"
                 cached = args.cache_dir / f"{safe_id}{suffix}"
                 try:
@@ -161,6 +159,7 @@ def main() -> int:
                     "url": audio_url,
                     "sha256": sha,
                     "bytes": size,
+                    "cached_file": str(cached.resolve()),
                     "license": license_id,
                     "source": f"Hugging Face dataset {args.dataset} ({args.config}/{args.split}), row {row_index}; original FMA page {source_page}",
                     "attribution": attribution,

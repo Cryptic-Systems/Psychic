@@ -63,6 +63,18 @@ class BassWeakSupervisionTests(unittest.TestCase):
         fitted = fit_source_models(rows, min_coverage=3)
         self.assertEqual(fitted["calibration_split"], "train_gold_only")
 
+    def test_metadata_evidence_survives_gold_override(self):
+        source_rows = []
+        for label in LABELS:
+            for index in range(3):
+                item = row(f"gold-{label}-{index}", label)
+                item["weak_sources"] = {"bass_character_metadata": {
+                    "label": label, "source": "explicit_metadata_rule",
+                }}
+                source_rows.append(item)
+        fitted = fit_source_models(source_rows, min_coverage=3)
+        self.assertTrue(fitted["source_models"]["explicit_metadata"]["enabled"])
+
     def test_rejects_group_leakage(self):
         rows = [row("a", "deep_sub_dominant"),
                 row("b", "upper_bass_dominant", "test")]

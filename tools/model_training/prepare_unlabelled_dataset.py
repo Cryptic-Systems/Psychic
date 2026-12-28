@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Extract Psychic-native bass features from licensed, unlabelled source audio.
+
+This stage deliberately emits no bass labels. It preserves the native heuristic
+only as a correlated signal baseline; the weak-label model must still require
+independent evidence families before accepting any silver training label.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+LABELS = {
+    "indeterminate", "deep_sub_dominant", "upper_bass_dominant",
+    "transient_weighted", "broad_or_balanced",
+}
+
+
+def split_for_group(group_id: str) -> str:
+    value = int.from_bytes(hashlib.sha256(group_id.encode("utf-8")).digest()[:8], "big") % 100
+    return "train" if value < 70 else "validation" if value < 85 else "test"
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def decode_to_wav(source: Path, destination: Path, ffmpeg: str) -> None:
+    subprocess.run(
+        [ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(source),
+         "-map", "0:a:0", "-vn", "-ac", "2", "-ar", "48000",
+         "-c:a", "pcm_f32le", "-f", "wav", str(destination)],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+    )
+
+
+def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
+            output: Path, ffmpeg: str = "ffmpeg") -> dict:
+    records = []
+    seen_ids: set[str] = set()
+    seen_groups: dict[str, str] = {}
+    skipped = Counter()
+    for line_number, raw in enumerate(manifest_lock.read_text(encoding="utf-8").splitlines(), 1):
+        if not raw.strip():
+            continue
+        item = json.loads(raw)
+        required = ("id", "track_group_id", "audio_file", "sha256", "license",
+                    "source", "attribution")
+        missing = [key for key in required
+                   if not isinstance(item.get(key), str) or not item[key].strip()]
+        if missing:
+            raise ValueError(f"manifest line {line_number}: missing fields {missing}")
+        if item["license"] not in {"CC0-1.0", "CC-BY-4.0"}:
+            raise ValueError(f"manifest line {line_number}: license not allowlisted")
+        record_id = item["id"]
+        if record_id in seen_ids:
+            raise ValueError(f"manifest line {line_number}: duplicate record id {record_id}")
+        seen_ids.add(record_id)
+        group_id = item["track_group_id"]
+        split_group_id = item.get("split_group_id", group_id)
+        if not isinstance(split_group_id, str) or not split_group_id.strip():
+            raise ValueError(f"manifest line {line_number}: split_group_id must be non-empty")
+        prior_split = seen_groups.setdefault(split_group_id, split_for_group(split_group_id))
+        source_path = (dataset_root / item["audio_file"]).resolve()
+        if dataset_root.resolve() not in source_path.parents or not source_path.is_file():
+            raise ValueError(f"manifest line {line_number}: audio path escapes cache or is missing")
+        digest = file_sha256(source_path)
+        if digest != item["sha256"].lower():
+            raise ValueError(f"manifest line {line_number}: cached audio SHA-256 mismatch")
+        with tempfile.TemporaryDirectory(prefix="psychic-unlabelled-feature-") as temporary:
+            wav = Path(temporary) / "decoded.wav"
+            decode_to_wav(source_path, wav, ffmpeg)
+            completed = subprocess.run(
+                [str(extractor), str(wav)], check=True, text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+        extracted = json.loads(completed.stdout)
+        if isinstance(extracted, list):
+            features, heuristic = extracted, None
+        elif isinstance(extracted, dict):
+            features, heuristic = extracted.get("features"), extracted.get("heuristic")
+        else:
+            features, heuristic = None, None
+        if not isinstance(features, list) or len(features) != 19 or any(
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or not 0 <= value <= 1 for value in features
+        ):
+            raise ValueError(f"manifest line {line_number}: native extractor returned invalid 19-value features")
+        if heuristic is not None and (
+            not isinstance(heuristic, dict) or heuristic.get("label") not in LABELS
+            or isinstance(heuristic.get("confidence"), bool)
+            or not isinstance(heuristic.get("confidence"), (int, float))
+            or not math.isfinite(heuristic["confidence"])
+            or not 0 <= heuristic["confidence"] <= 1
+        ):
+            raise ValueError(f"manifest line {line_number}: native extractor returned invalid heuristic")
+        records.append({
+            "record_id": record_id,
+            "track_group_id": group_id,
+            "split_group_id": split_group_id,
+            "split": prior_split,
+            "feature_schema_version": 1,
+            "features": features,
+            **({"heuristic": heuristic} if heuristic is not None else {}),
+            "weak_sources": {},
+            "targets": {"bass_character": None},
+            "provenance": {
+                "source": item["source"],
+                "license": item["license"],
+                "attribution": item["attribution"],
+                "audio_sha256": digest,
+            },
+        })
+    if not records:
+        raise ValueError("no unlabelled audio records found")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary_output = output.with_suffix(output.suffix + ".tmp")
+    temporary_output.write_text(
+        "".join(json.dumps(row, sort_keys=True, allow_nan=False) + "\n" for row in records),
+        encoding="utf-8",
+    )
+    temporary_output.replace(output)
+    return {
+        "records": len(records),
+        "split_groups": len(seen_groups),
+        "records_by_split": {
+            split: sum(row["split"] == split for row in records)
+            for split in ("train", "validation", "test")
+        },
+        "records_with_native_heuristic": sum("heuristic" in row for row in records),
+        "bass_labels_created": 0,
+        "native_heuristic_is_not_independent_evidence": True,
+        "output": str(output),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest_lock", type=Path)
+    parser.add_argument("--dataset-root", type=Path, required=True)
+    parser.add_argument("--extractor", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--ffmpeg", default="ffmpeg")
+    args = parser.parse_args()
+    if not args.extractor.is_file():
+        parser.error(f"native extractor not found: {args.extractor}")
+    try:
+        summary = prepare(args.manifest_lock, args.dataset_root, args.extractor,
+                          args.output, args.ffmpeg)
+    except (OSError, ValueError, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

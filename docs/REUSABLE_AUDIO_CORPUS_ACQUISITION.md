@@ -70,3 +70,10 @@ use `build_hf_audio_manifest.py` with their own dataset/config/split, filter, an
 explicit row-value-to-SPDX mapping. Every source still needs individual track-level
 commercial-use rights. It does not infer or loosen licensing from a repository-level
 licence.
+
+
+## Unlabelled feature extraction (Bass pilot)
+
+After one or more shared acquisition batches are verified, run **Extract shared licensed audio features** from the same research branch. Supply comma-separated acquisition run IDs (for example `fma-cc0-batch-001,fma-cc0-batch-002`) and a new `output_run_id`. The workflow downloads only the requested private source batches, checks each audio checksum again, builds Psychic's native 19-feature extractor, and writes feature vectors plus provenance to the private Bass training dataset under `pilot/shared_audio_features/<output_run_id>/`. Raw audio remains in the separate private source-audio repository.
+
+This is intentionally an **extraction-only** stage. It does not assign a bass class, treat the native DSP heuristic as independent evidence, or start model training. The current FMA CC0 source adapter provides creator/title/source provenance but not the explicit bass-character descriptions required for the second independent weak-label family. The next metadata-enrichment stage must add independently sourced track-level bass descriptions/tags (or another genuinely independent evidence family) before the consensus label model can accept silver examples. Single-family evidence must continue to abstain.

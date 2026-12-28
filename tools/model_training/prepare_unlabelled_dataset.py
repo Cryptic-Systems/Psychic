@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import subprocess
 import sys
 import tempfile
@@ -46,11 +47,12 @@ def decode_to_wav(source: Path, destination: Path, ffmpeg: str) -> None:
 
 
 def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
-            output: Path, ffmpeg: str = "ffmpeg") -> dict:
+            output: Path, ffmpeg: str = "ffmpeg",
+            quarantine_output: Path | None = None) -> dict:
     records = []
     seen_ids: set[str] = set()
     seen_groups: dict[str, str] = {}
-    skipped = Counter()
+    quarantined = []
     for line_number, raw in enumerate(manifest_lock.read_text(encoding="utf-8").splitlines(), 1):
         if not raw.strip():
             continue
@@ -87,6 +89,21 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             )
             if completed.returncode != 0:
                 detail = completed.stderr.strip() or "native extractor returned no diagnostic"
+                marker = re.search(r"INELIGIBLE_AUDIO:([a-z0-9_]+)", detail)
+                if marker:
+                    reason = marker.group(1)
+                    if reason not in {"duration_below_5_seconds", "active_audio_below_3_seconds"}:
+                        raise ValueError(f"record {record_id}: unknown ineligibility code {reason}")
+                    quarantined.append({
+                        "record_id": record_id,
+                        "track_group_id": group_id,
+                        "source_batch_run_id": item.get("source_batch_run_id") or item.get("run_id"),
+                        "audio_sha256": digest,
+                        "reason": reason,
+                        "source": item["source"],
+                        "license": item["license"],
+                    })
+                    continue
                 raise ValueError(
                     f"record {record_id}: native feature extraction failed "
                     f"(exit {completed.returncode}): {detail}"
@@ -129,7 +146,7 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             },
         })
     if not records:
-        raise ValueError("no unlabelled audio records found")
+        raise ValueError("no eligible unlabelled audio records found")
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary_output = output.with_suffix(output.suffix + ".tmp")
     temporary_output.write_text(
@@ -137,8 +154,18 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
         encoding="utf-8",
     )
     temporary_output.replace(output)
+    if quarantine_output is not None:
+        quarantine_output.parent.mkdir(parents=True, exist_ok=True)
+        temporary_quarantine = quarantine_output.with_suffix(quarantine_output.suffix + ".tmp")
+        temporary_quarantine.write_text(
+            "".join(json.dumps(row, sort_keys=True, allow_nan=False) + "\n"
+                    for row in quarantined), encoding="utf-8")
+        temporary_quarantine.replace(quarantine_output)
     return {
         "records": len(records),
+        "accepted_records": len(records),
+        "quarantined_records": len(quarantined),
+        "quarantine_reasons": dict(sorted(Counter(row["reason"] for row in quarantined).items())),
         "split_groups": len(seen_groups),
         "records_by_split": {
             split: sum(row["split"] == split for row in records)
@@ -158,12 +185,13 @@ def main() -> int:
     parser.add_argument("--extractor", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument("--quarantine-output", type=Path)
     args = parser.parse_args()
     if not args.extractor.is_file():
         parser.error(f"native extractor not found: {args.extractor}")
     try:
         summary = prepare(args.manifest_lock, args.dataset_root, args.extractor,
-                          args.output, args.ffmpeg)
+                          args.output, args.ffmpeg, args.quarantine_output)
     except (OSError, ValueError, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

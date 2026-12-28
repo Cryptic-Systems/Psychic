@@ -103,6 +103,10 @@ def _dynamics_vote(x: list[float]) -> str | None:
 
 
 def _metadata_vote(row: dict) -> str | None:
+    evidence = ((row.get("weak_sources") or {}).get("bass_character_metadata") or {})
+    if evidence.get("source") == "explicit_metadata_rule" and evidence.get("label") in LABELS:
+        return evidence["label"]
+    # Backward compatibility for exports created before weak_sources was added.
     target = ((row.get("targets") or {}).get("bass_character") or {})
     if (target.get("tier") == "silver"
             and target.get("source") == "explicit_metadata_rule"
@@ -241,7 +245,10 @@ def build(input_path: Path, output_path: Path, report_path: Path,
             "label_model_version": "bass-label-model-v0.1",
             "source_families": list(FAMILIES),
             "gold_used_for_calibration": row["split"] == "train" and _gold_label(row) is not None,
-            "training_eligible": row["split"] == "train" and _gold_label(row) is None,
+            "training_eligible": (
+                row["split"] == "train" and _gold_label(row) is None
+                and not predictions[row["record_id"]]["abstained"]
+            ),
         }
         output_rows.append(item)
     output_path.parent.mkdir(parents=True, exist_ok=True)

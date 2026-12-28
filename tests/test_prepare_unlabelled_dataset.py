@@ -30,7 +30,7 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
                     "attribution": "fixture artist", "artist": "Fixture Artist",
                 })
             lock = root / "legacy.lock.jsonl"
-            lock.write_text("".join(json.dumps(row) + "\\n" for row in rows))
+            lock.write_text("".join(json.dumps(row) + "\n" for row in rows))
             class Result:
                 returncode = 0
                 stdout = json.dumps({"features": [0.5] * 19})
@@ -222,7 +222,7 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
                     result.stderr = "INELIGIBLE_AUDIO:duration_below_5_seconds"
                 return result
             with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav", side_effect=fake_decode), \
-                 patch("tools.model_training.prepare_unlabelled_dataset.subprocess.run", side_effect=fake_run):
+                 patch("tools.model_training.prepare_unlabelled_dataset.subprocess.run", return_value=Result()):
                 summary = prepare(lock, root, Path("extractor"), root / "features.jsonl",
                                   quarantine_output=quarantine)
             features = [json.loads(line) for line in (root / "features.jsonl").read_text().splitlines()]

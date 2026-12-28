@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.model_training.bass_weak_supervision import (build, fit_source_models, labeling_functions, posterior_for)
+from tools.model_training.bass_weak_supervision import (audit_train_gold_coverage, build, fit_source_models, labeling_functions, posterior_for)
 
 
 LABELS = (
@@ -43,6 +43,21 @@ def row(record_id, label, split="train", tier="gold"):
 
 
 class BassWeakSupervisionTests(unittest.TestCase):
+    def test_coverage_audit_reports_family_and_class_coverage_train_gold_only(self):
+        rows = [row(f"gold-{label}", label) for label in LABELS]
+        rows[0]["features"][18] = 0.2  # no signal vote for this gold row
+        rows[1]["weak_sources"] = {"bass_character_metadata": {
+            "label": "upper_bass_dominant", "source": "explicit_metadata_rule",
+        }}
+        rows.append(row("validation-only", "deep_sub_dominant", "validation"))
+        audit = audit_train_gold_coverage(rows, min_coverage=2)
+        self.assertEqual(audit["train_gold_rows"], 4)
+        self.assertEqual(audit["families"]["signal_measurements"]["vote_rows"], 3)
+        self.assertEqual(audit["families"]["explicit_metadata"]["vote_rows"], 1)
+        self.assertEqual(audit["family_votes_by_gold_class"]["signal_measurements"]["deep_sub_dominant"], 0)
+        self.assertEqual(audit["row_overlap"]["neither_family"], 1)
+        self.assertEqual(audit["sufficient_family_count"], 1)
+
     def test_fit_uses_train_gold_only_and_produces_probabilities(self):
         rows = []
         for label in LABELS:

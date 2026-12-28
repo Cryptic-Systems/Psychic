@@ -71,6 +71,10 @@ def main() -> int:
         api = HfApi(token=token)
         api.create_repo(repo_id=repo_id, repo_type="dataset", private=True, exist_ok=True)
         destination = f"corpora/{scope}/runs/{run_id}"
+        remote_before = set(api.list_repo_files(repo_id=repo_id, repo_type="dataset"))
+        prefix = destination + "/"
+        if any(name.startswith(prefix) for name in remote_before):
+            raise ValueError(f"remote run path already exists; choose a new run-id: {destination}")
         api.upload_folder(
             repo_id=repo_id,
             repo_type="dataset",
@@ -79,9 +83,23 @@ def main() -> int:
             commit_message=f"Acquire licensed audio corpus: {scope} / {run_id}",
             allow_patterns=["audio/**", "manifest.lock.jsonl", "acquisition-audit.json"],
         )
+        remote_after = set(api.list_repo_files(repo_id=repo_id, repo_type="dataset"))
+        expected = {
+            f"{destination}/manifest.lock.jsonl",
+            f"{destination}/acquisition-audit.json",
+        }
+        expected.update(
+            f"{destination}/audio/{path.name}"
+            for path in (args.output / "audio").iterdir() if path.is_file()
+        )
+        missing = sorted(expected - remote_after)
+        if missing:
+            raise RuntimeError(f"Hugging Face upload read-back verification failed; missing {len(missing)} files: {missing[:5]}")
         print(json.dumps({
             **audit,
             "uploaded_to": f"{repo_id}/{destination}",
+            "expected_files": len(expected),
+            "verified_files": len(expected),
             "upload_verified": True,
         }, indent=2))
     except Exception as exc:

@@ -3,10 +3,28 @@ name: Reusable licensed audio corpus acquisition
 on:
   workflow_dispatch:
     inputs:
+      source_mode:
+        description: Choose FMA CC0 discovery or provide your own checksum-pinned manifest
+        required: true
+        type: choice
+        options:
+          - fma_cc0
+          - manifest
+        default: fma_cc0
       manifest_url:
-        description: HTTPS URL to a JSON manifest with per-track licence, attribution, size and SHA-256
+        description: Required only for source_mode=manifest; public HTTPS JSON manifest
+        required: false
+        type: string
+      max_tracks:
+        description: FMA CC0 maximum tracks per batch (1-500)
         required: true
         type: string
+        default: "250"
+      offset:
+        description: Offset within FMA CC0-filtered rows; use 0 for the first batch
+        required: true
+        type: string
+        default: "0"
       dataset_repo:
         description: Private Hugging Face dataset repository (owner/name)
         required: true
@@ -18,7 +36,7 @@ on:
         type: string
         default: shared
       run_id:
-        description: Unique run identifier; use a new value for each batch
+        description: Unique immutable run identifier; use a new value for every batch
         required: true
         type: string
       runner:
@@ -30,7 +48,7 @@ on:
           - self-hosted
         default: ubuntu-latest
       max_gib:
-        description: Maximum total download size in GiB
+        description: Maximum total audio size in GiB
         required: true
         type: string
         default: "5"
@@ -40,7 +58,7 @@ permissions:
 
 jobs:
   acquire:
-    name: Verify, download and privately store licensed audio
+    name: Discover, verify and privately store licensed audio
     runs-on: ${{ inputs.runner == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
     timeout-minutes: 360
     steps:
@@ -48,22 +66,59 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install upload dependency
-        run: python -m pip install --upgrade huggingface_hub
-      - name: Validate manifest URL
+      - name: Install corpus acquisition dependencies
+        run: python -m pip install --disable-pip-version-check "requests>=2.31,<3" "huggingface_hub>=0.27,<2"
+      - name: Validate inputs and Hugging Face write secret
         env:
+          SOURCE_MODE: ${{ inputs.source_mode }}
           MANIFEST_URL: ${{ inputs.manifest_url }}
+          MAX_TRACKS: ${{ inputs.max_tracks }}
+          OFFSET: ${{ inputs.offset }}
+          RUN_ID: ${{ inputs.run_id }}
+          DATASET_REPO: ${{ inputs.dataset_repo }}
+          SCOPE: ${{ inputs.scope }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
         run: |
           python - <<'PY'
-          import os
+          import os, re
           from urllib.parse import urlparse
-          parsed = urlparse(os.environ["MANIFEST_URL"])
-          if parsed.scheme != "https" or not parsed.hostname:
-              raise SystemExit("manifest_url must be HTTPS")
-          if parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
-              raise SystemExit("local manifest hosts are not allowed")
+          if not os.environ.get("HF_WRITE_TOKEN"):
+              raise SystemExit("Missing HF_WRITE_TOKEN GitHub Actions secret")
+          if os.environ["SOURCE_MODE"] not in {"fma_cc0", "manifest"}:
+              raise SystemExit("unsupported source_mode")
+          if os.environ["SOURCE_MODE"] == "manifest":
+              parsed = urlparse(os.environ.get("MANIFEST_URL", ""))
+              if parsed.scheme != "https" or not parsed.hostname:
+                  raise SystemExit("manifest_url must be HTTPS for source_mode=manifest")
+          if not 1 <= int(os.environ["MAX_TRACKS"]) <= 500:
+              raise SystemExit("max_tracks must be between 1 and 500")
+          if int(os.environ["OFFSET"]) < 0:
+              raise SystemExit("offset cannot be negative")
+          for key in ("RUN_ID", "SCOPE"):
+              if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", os.environ[key]):
+                  raise SystemExit(f"{key.lower()} contains unsafe characters")
+          if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*", os.environ["DATASET_REPO"]):
+              raise SystemExit("dataset_repo must be owner/name")
           PY
-      - name: Download bounded manifest
+      - name: Discover and checksum-pin FMA CC0 audio
+        if: ${{ inputs.source_mode == 'fma_cc0' }}
+        env:
+          MAX_TRACKS: ${{ inputs.max_tracks }}
+          OFFSET: ${{ inputs.offset }}
+        run: |
+          set -euo pipefail
+          python tools/model_training/build_hf_audio_manifest.py \
+            --dataset "benjamin-paine/free-music-archive-commercial-16khz-full" \
+            --config default \
+            --split train \
+            --where '"license"=6' \
+            --license-map '{"6":"CC0-1.0"}' \
+            --limit "$MAX_TRACKS" \
+            --offset "$OFFSET" \
+            --output-manifest "$RUNNER_TEMP/dataset-manifest.json" \
+            --cache-dir "$RUNNER_TEMP/source-audio-cache"
+      - name: Download bounded external manifest
+        if: ${{ inputs.source_mode == 'manifest' }}
         env:
           MANIFEST_URL: ${{ inputs.manifest_url }}
         run: |
@@ -77,20 +132,19 @@ jobs:
               data = response.read(10 * 1024 * 1024 + 1)
           if len(data) > 10 * 1024 * 1024:
               raise SystemExit("manifest exceeds 10 MiB")
-          with open("dataset-manifest.json", "wb") as output:
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "dataset-manifest.json"), "wb") as output:
               output.write(data)
           PY
-      - name: Verify, download and upload to private Hugging Face dataset
+      - name: Verify, upload privately and read back every expected path
         env:
           HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           DATASET_REPO: ${{ inputs.dataset_repo }}
           SCOPE: ${{ inputs.scope }}
           RUN_ID: ${{ inputs.run_id }}
           MAX_GIB: ${{ inputs.max_gib }}
         run: |
           set -euo pipefail
-          python tools/model_training/acquire_audio_corpus.py dataset-manifest.json \
+          python tools/model_training/acquire_audio_corpus.py "$RUNNER_TEMP/dataset-manifest.json" \
             --output "$RUNNER_TEMP/psychic-audio-corpus" \
             --max-gib "$MAX_GIB" \
             --dataset-repo "$DATASET_REPO" \

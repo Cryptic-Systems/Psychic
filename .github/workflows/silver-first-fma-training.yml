@@ -217,7 +217,7 @@ jobs:
           TRAINING_EPOCHS: ${{ inputs.epochs || '300' }}
         run: |
           python tools/model_training/train_multitask_weak.py \
-            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            build/silver-first/data/bass_weak_supervision_v1.jsonl \
             --output build/silver-first/model/psychic_multitask_silver_first_v2.json \
             --epochs "$TRAINING_EPOCHS" \
             --min-bass-per-class 5 \

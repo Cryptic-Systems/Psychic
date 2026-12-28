@@ -27,7 +27,7 @@ MAX_AUDIO_BYTES = 100 * 1024 * 1024
 def safe_audio_url(value: str) -> str:
     parsed = urlparse(value)
     host = (parsed.hostname or "").lower()
-    if parsed.scheme != "https" or not (host == "huggingface.co" or host.endswith(".huggingface.co") or host == "xethub.hf.co" or host.endswith(".xethub.hf.co")):
+    if parsed.scheme != "https" or not (host == "huggingface.co" or host.endswith(".huggingface.co") or host == "hf.co" or host.endswith(".hf.co")):
         raise ValueError("audio URL must use an approved Hugging Face HTTPS host")
     return value
 

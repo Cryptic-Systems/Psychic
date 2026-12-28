@@ -32,6 +32,10 @@ class AudioResourceFetcherTests(unittest.TestCase):
         self.assertEqual(derive_split_group_id({**base, "artist": "Artist A"}), ("artist:artist a", "artist"))
         self.assertEqual(derive_split_group_id({**base, "album_id": "Album-9"}), ("album:album-9", "album"))
         self.assertEqual(derive_split_group_id({**base, "split_group_id": "curated:group"}), ("curated:group", "explicit"))
+        self.assertEqual(
+            derive_split_group_id({**base, "split_group_id": "track-001", "artist": "Artist A"}),
+            ("artist:artist a", "artist"),
+        )
         self.assertEqual(derive_split_group_id(base), ("track-001", "track_fallback"))
 
     def test_artist_group_is_stable_across_tracks_and_batches(self):

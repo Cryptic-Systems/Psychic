@@ -147,14 +147,17 @@ def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dic
     if total_declared > max_bytes:
         raise ValueError(f"manifest declares {total_declared} bytes, over total limit {max_bytes}")
     lock_path = output_dir / "manifest.lock.jsonl"
+    report_path = output_dir / "acquisition-report.json"
     output_dir.mkdir(parents=True, exist_ok=True)
-    lock_tmp = lock_path.with_suffix(".tmp")
-    with lock_tmp.open("w", encoding="utf-8") as lock:
-        for row in rows:
-            suffix = Path(urllib.parse.urlparse(row["url"]).path).suffix.lower()
-            if not re.fullmatch(r"\.[a-z0-9]{1,8}", suffix):
-                suffix = ".audio"
-            audio_path = output_dir / "audio" / f"{row['id']}{suffix}"
+    accepted: list[dict] = []
+    rejected: list[dict] = []
+    first_error: str | None = None
+    for row in rows:
+        suffix = Path(urllib.parse.urlparse(row["url"]).path).suffix.lower()
+        if not re.fullmatch(r"\\.[a-z0-9]{1,8}", suffix):
+            suffix = ".audio"
+        audio_path = output_dir / "audio" / f"{row['id']}{suffix}"
+        try:
             _download(row, audio_path, max_bytes)
             record = {
                 "id": row["id"],
@@ -170,10 +173,48 @@ def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dic
                 "labeler": row.get("labeler"),
                 "label_confidence": row.get("label_confidence"),
             }
-            lock.write(json.dumps(record, sort_keys=True) + "\n")
+            accepted.append(record)
+        except (OSError, ValueError, urllib.error.URLError) as exc:
+            rejection = {
+                "id": row["id"],
+                "track_group_id": row["track_group_id"],
+                "url_host": urllib.parse.urlparse(row["url"]).hostname,
+                "expected_sha256": row["sha256"].lower(),
+                "expected_bytes": row["bytes"],
+                "license": row["license"],
+                "source": row["source"],
+                "reason": f"{type(exc).__name__}: {exc}",
+            }
+            rejected.append(rejection)
+            first_error = first_error or f"{row['id']}: {exc}"
+    lock_tmp = lock_path.with_suffix(".tmp")
+    with lock_tmp.open("w", encoding="utf-8") as lock:
+        for record in accepted:
+            lock.write(json.dumps(record, sort_keys=True) + "\\n")
     lock_tmp.replace(lock_path)
-    return {"assets": len(rows), "declared_bytes": total_declared, "manifest": str(lock_path)}
-
+    report = {
+        "schema_version": 1,
+        "manifest_source": str(manifest_path),
+        "requested_assets": len(rows),
+        "accepted_assets": len(accepted),
+        "rejected_assets": len(rejected),
+        "accepted_bytes": sum(row["bytes"] for row in accepted),
+        "rejections": rejected,
+    }
+    report_tmp = report_path.with_suffix(".tmp")
+    report_tmp.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    report_tmp.replace(report_path)
+    if first_error:
+        raise ValueError(
+            f"{len(rejected)} of {len(rows)} assets rejected; see {report_path}; first failure: {first_error}"
+        )
+    return {
+        "assets": len(accepted),
+        "rejected_assets": 0,
+        "declared_bytes": report["accepted_bytes"],
+        "manifest": str(lock_path),
+        "report": str(report_path),
+    }
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)

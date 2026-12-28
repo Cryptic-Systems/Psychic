@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.model_training.bass_weak_supervision import build, fit_source_models, posterior_for
+from tools.model_training.bass_weak_supervision import (build, fit_source_models, labeling_functions, posterior_for)
 
 
 LABELS = (
@@ -50,11 +50,18 @@ class BassWeakSupervisionTests(unittest.TestCase):
                 rows.append(row(f"{label}-{index}", label))
         fitted = fit_source_models(rows, min_coverage=3)
         self.assertEqual(fitted["calibration_split"], "train_gold_only")
-        self.assertTrue(fitted["source_models"]["spectral_shape"]["enabled"])
+        self.assertTrue(fitted["source_models"]["signal_measurements"]["enabled"])
         prediction = posterior_for(row("unseen", "deep_sub_dominant", tier="silver"), fitted)
         self.assertAlmostEqual(sum(prediction["probabilities"].values()), 1.0)
         self.assertIn(prediction["prediction"], (*LABELS, None))
 
+    def test_correlated_signal_rules_are_one_labeling_source(self):
+        item = row("transient-and-flat-spectrum", "transient_weighted")
+        item["features"][11] = 0.82
+        item["features"][12] = 0.45
+        votes = labeling_functions(item)
+        self.assertEqual(set(votes), {"signal_measurements", "explicit_metadata"})
+        self.assertEqual(votes["signal_measurements"], "transient_weighted")
     def test_validation_and_test_gold_are_not_required_for_fitting(self):
         rows = [row(f"train-{label}-{i}", label)
                 for label in LABELS for i in range(3)]

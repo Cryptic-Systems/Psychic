@@ -145,15 +145,6 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
                 "audio_sha256": digest,
             },
         })
-    if not records:
-        raise ValueError("no eligible unlabelled audio records found")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    temporary_output = output.with_suffix(output.suffix + ".tmp")
-    temporary_output.write_text(
-        "".join(json.dumps(row, sort_keys=True, allow_nan=False) + "\n" for row in records),
-        encoding="utf-8",
-    )
-    temporary_output.replace(output)
     if quarantine_output is not None:
         quarantine_output.parent.mkdir(parents=True, exist_ok=True)
         temporary_quarantine = quarantine_output.with_suffix(quarantine_output.suffix + ".tmp")
@@ -161,6 +152,17 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             "".join(json.dumps(row, sort_keys=True, allow_nan=False) + "\n"
                     for row in quarantined), encoding="utf-8")
         temporary_quarantine.replace(quarantine_output)
+    if not records:
+        raise ValueError(
+            f"no eligible unlabelled audio records found; quarantined={len(quarantined)}"
+        )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary_output = output.with_suffix(output.suffix + ".tmp")
+    temporary_output.write_text(
+        "".join(json.dumps(row, sort_keys=True, allow_nan=False) + "\n" for row in records),
+        encoding="utf-8",
+    )
+    temporary_output.replace(output)
     return {
         "records": len(records),
         "accepted_records": len(records),

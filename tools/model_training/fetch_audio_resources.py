@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import math
 import re
+import socket
 import sys
 import urllib.parse
 import urllib.request
@@ -77,6 +79,40 @@ def validate_manifest(rows: object) -> list[str]:
     return errors
 
 
+def _validate_public_https_url(url: str) -> None:
+    """Reject non-public destinations before every request and redirect."""
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"invalid download URL: {exc}") from exc
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username
+            or parsed.password or port not in (None, 443)):
+        raise ValueError("download URL must be public HTTPS on port 443 without embedded credentials")
+    host = parsed.hostname.rstrip(".").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        raise ValueError("localhost download destinations are not allowed")
+    try:
+        literal = ipaddress.ip_address(host)
+        addresses = [literal]
+    except ValueError:
+        try:
+            addresses = [
+                ipaddress.ip_address(result[4][0].split("%", 1)[0])
+                for result in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+            ]
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"could not safely resolve download host {host}: {exc}") from exc
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError(f"download host {host} resolves to a non-public IP address")
+
+
+class _PublicHttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_public_https_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _download(row: dict, destination: Path, max_bytes: int) -> None:
     expected_size = row["bytes"]
     if expected_size > max_bytes:
@@ -104,12 +140,14 @@ def _download(row: dict, destination: Path, max_bytes: int) -> None:
         except Exception:
             temporary_copy.unlink(missing_ok=True)
             raise
+    _validate_public_https_url(row["url"])
     request = urllib.request.Request(row["url"], headers={"User-Agent": "Psychic-Audio-Dataset/1.0"})
+    opener = urllib.request.build_opener(_PublicHttpsRedirectHandler())
     temporary = destination.with_suffix(destination.suffix + ".part")
     digest = hashlib.sha256()
     total = 0
     try:
-        with urllib.request.urlopen(request, timeout=60) as response, temporary.open("wb") as output:
+        with opener.open(request, timeout=60) as response, temporary.open("wb") as output:
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:

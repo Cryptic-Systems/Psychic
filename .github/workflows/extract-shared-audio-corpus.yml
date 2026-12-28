@@ -148,6 +148,9 @@ jobs:
               "accepted_records": len(rows),
               "quarantined_records": sum(1 for x in Path("build/shared-audio/quarantine.jsonl").read_text().splitlines() if x.strip()),
               "split_counts": dict(Counter(x["split"] for x in rows)),
+              "split_grouping_methods": dict(Counter(
+                  x.get("split_group_method", "legacy_or_track_fallback") for x in rows
+              )),
               "native_heuristic_counts": dict(Counter(
                   (x.get("heuristic") or {}).get("label", "missing") for x in rows
               )),

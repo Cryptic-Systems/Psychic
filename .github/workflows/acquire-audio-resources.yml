@@ -21,7 +21,7 @@ on:
         type: string
         default: "250"
       offset:
-        description: Offset within FMA CC0-filtered rows; use 0 for the first batch
+        description: Offset within FMA CC0-filtered rows; advance by max_tracks for each new batch (duplicate guard enforced)
         required: true
         type: string
         default: "0"
@@ -52,6 +52,11 @@ on:
         required: true
         type: string
         default: "5"
+
+# Prevent simultaneous batches from racing the duplicate-content check.
+concurrency:
+  group: psychic-audio-corpus-${{ inputs.dataset_repo }}-${{ inputs.scope }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

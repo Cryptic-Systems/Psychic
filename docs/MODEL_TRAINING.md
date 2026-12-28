@@ -594,3 +594,61 @@ For a high-quality production corpus, obtain independent second reviews and
 adjudicate disagreements before release training. This first portal supports
 a single blinded review pass; it does not claim inter-annotator agreement or
 replace the independent-review gate.
+
+
+## Bass weak-supervision pilot — stage B
+
+The first controlled weak-supervision experiment is isolated to
+`bass_character`. It adds
+`tools/model_training/bass_weak_supervision.py`, which emits an auditable
+probabilistic label distribution without changing the existing DSP classifier,
+runtime inference, or Resonate integration.
+
+The pilot currently combines three evidence families:
+
+1. `spectral_shape`: a conservative rule over the 50/100 Hz versus
+   200/400 Hz prominence features, gated by spectral confidence.
+2. `transient_dynamics`: a transient-weighted vote requiring both high
+   crest percentile and recurring high-crest duration, plus sufficient bass
+   prominence and spectral confidence.
+3. `explicit_metadata`: only an unambiguous bass-character phrase already
+   extracted from licensed metadata. Genre names are never used as bass labels.
+
+The existing native DSP heuristic is measured as a separate baseline, not
+counted as another independent vote: it consumes overlapping signal features,
+so treating it as independent would inflate confidence. Metadata evidence is
+preserved in `weak_sources.bass_character_metadata` even when a human gold
+annotation occupies `targets.bass_character`; this prevents gold review from
+erasing the weak-source audit trail.
+
+The label model estimates each source family's class-conditional vote
+likelihoods with Laplace smoothing and class priors from **train-split
+human-gold rows only**. Validation/test gold labels are not read during fitting;
+they are used only for held-out reporting after predictions are generated.
+Source families with fewer than the configured minimum train-gold coverage
+(default five) are disabled. The output contains posterior probabilities,
+source votes, abstention state, model version, and explicit training eligibility.
+A silver label is never promoted to gold.
+
+Run:
+
+```sh
+python tools/model_training/bass_weak_supervision.py approved_bass_corpus.jsonl \
+  --output build/data/bass_weak_supervision_v0_1.jsonl \
+  --report build/reports/bass_weak_supervision_v0_1.json
+python -m unittest tests.test_bass_weak_supervision -v
+```
+
+This is a label-model pilot, not yet a trained replacement classifier. Its
+posterior distributions are not automatically consumed by the production
+trainer or packaged for runtime. Before soft-target training is enabled, we
+must inspect source coverage/confusion, held-out gold metrics, calibration,
+selective coverage, and disagreement examples. If the corpus lacks sufficient
+train-gold coverage for a source, the model abstains from using that source
+rather than inventing reliability. Synthetic unit fixtures test mechanics only
+and are not evidence of perceptual accuracy.
+
+Known limitation: the current feature schema has whole-track summaries, not
+time-resolved bass envelopes or source separation. The weak labeler therefore
+does not claim to identify 808s, kick drums, bass instruments, or musical
+roles. This experiment remains research-only and cannot affect live DSP.

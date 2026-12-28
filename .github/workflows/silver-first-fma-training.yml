@@ -23,6 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      - name: Require the Bass research branch
+        run: |
+          expected="refs/heads/research/bass-weak-supervision-pilot"
+          if [ "$GITHUB_REF" != "$expected" ]; then
+            echo "::error::This experiment must run from research/bass-weak-supervision-pilot; selected ref was $GITHUB_REF"
+            exit 1
+          fi
+          echo "Running the Bass weak-supervision experiment from $GITHUB_REF"
       - name: Check out Psychic
         uses: actions/checkout@v4
       - name: Set up Python
@@ -72,6 +80,21 @@ jobs:
               )
               Path(local).write_bytes(Path(downloaded).read_bytes())
               print(f"Downloaded {remote}")
+          reviewed = "pilot/annotations/bass_gold_reviewed_v1.csv"
+          if api.file_exists(
+              repo_id="innotrepid/psychic-bass-character-training", filename=reviewed,
+              repo_type="dataset"
+          ):
+              downloaded = hf_hub_download(
+                  repo_id="innotrepid/psychic-bass-character-training",
+                  repo_type="dataset", filename=reviewed, token=os.environ["HF_TOKEN"],
+              )
+              Path("build/silver-first/data/bass_gold_reviewed_v1.csv").write_bytes(
+                  Path(downloaded).read_bytes()
+              )
+              print(f"Downloaded completed human-review file: {reviewed}")
+          else:
+              print("No completed human-review CSV uploaded; base gold corpus unchanged.")
           PY
       - name: Build Psychic's native 19-feature extractor
         run: |
@@ -107,22 +130,95 @@ jobs:
             --annotations build/silver-first/data/fma_annotations_v1.json \
             --output build/silver-first/data/fma_flamingo_silver_v1.jsonl \
             --report build/silver-first/data/fma_flamingo_silver_report_v1.json
-      - name: Merge new silver rows and quarantine unresolved licenses
+      - name: Apply completed human Bass reviews and merge silver rows
         run: |
+          if [ -f build/silver-first/data/bass_gold_reviewed_v1.csv ]; then
+            python tools/model_training/apply_bass_gold_review_annotations.py \
+              build/silver-first/data/fma_base_corpus.jsonl \
+              --reviews build/silver-first/data/bass_gold_reviewed_v1.csv \
+              --output build/silver-first/data/fma_base_corpus_reviewed.jsonl \
+              --report build/silver-first/data/bass_gold_review_import_report.json
+          else
+            cp build/silver-first/data/fma_base_corpus.jsonl \
+              build/silver-first/data/fma_base_corpus_reviewed.jsonl
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          Path("build/silver-first/data/bass_gold_review_import_report.json").write_text(
+              json.dumps({
+                  "gold_annotations_applied": 0,
+                  "reason": "no_completed_human_review_csv_uploaded",
+                  "silver_promoted_to_gold": False,
+              }, indent=2, sort_keys=True) + "\\n",
+              encoding="utf-8",
+          )
+          PY
+          fi
           python tools/model_training/merge_silver_first_corpus.py \
-            build/silver-first/data/fma_base_corpus.jsonl \
+            build/silver-first/data/fma_base_corpus_reviewed.jsonl \
             build/silver-first/data/fma_flamingo_silver_v1.jsonl \
             --output build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
             --report build/silver-first/data/silver-first-corpus-report.json \
             --features build/silver-first/data/fma_features_v2.json \
             --heuristic-silver-threshold 0.75
 
+      - name: Export blind, class-balanced Bass gold-review queue
+        run: |
+          python tools/model_training/export_bass_gold_review_queue.py \
+            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            --jsonl build/silver-first/data/bass_gold_review_queue.jsonl \
+            --csv build/silver-first/data/bass_gold_review_queue.csv \
+            --report build/silver-first/data/bass_gold_review_queue_report.json
+          cat build/silver-first/data/bass_gold_review_queue_report.json
+          {
+            echo "## Blind Bass gold-review queue"
+            cat build/silver-first/data/bass_gold_review_queue_report.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit Bass labeling-family coverage on train gold
+        run: |
+          python tools/model_training/bass_weak_supervision.py \
+            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            --output build/silver-first/data/bass_coverage_audit_unused.jsonl \
+            --report build/silver-first/data/bass_train_gold_coverage_audit.json \
+            --min-source-coverage 5 --audit-only
+          cat build/silver-first/data/bass_train_gold_coverage_audit.json
+          {
+            echo "## Bass train-gold labeling coverage audit"
+            cat build/silver-first/data/bass_train_gold_coverage_audit.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Evaluate Bass weak-supervision label model
+        run: |
+          python tools/model_training/bass_weak_supervision.py \
+            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            --output build/silver-first/data/bass_weak_supervision_v1.jsonl \
+            --report build/silver-first/data/bass_weak_supervision_report_v1.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("build/silver-first/data/bass_weak_supervision_report_v1.json").read_text())
+          summary = {
+              "label_model_version": report["label_model_version"],
+              "records": report["records"],
+              "train_gold_counts": report["train_gold_counts"],
+              "source_models": report["source_models"],
+              "training_eligibility": report["training_eligibility"],
+              "validation_gold_metrics": report["evaluation"]["validation"],
+              "test_gold_metrics": report["evaluation"]["test"],
+              "silver_never_promoted_to_gold": report["silver_never_promoted_to_gold"],
+              "validation_test_gold_used_for_fitting": report["validation_test_gold_used_for_fitting"],
+              "deployment": report["deployment"],
+          }
+          Path("build/silver-first/data/bass-weak-supervision-summary.json").write_text(
+              json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(summary, indent=2))
+          PY
       - name: Train confidence-weighted silver-first model
         env:
           TRAINING_EPOCHS: ${{ inputs.epochs || '300' }}
         run: |
           python tools/model_training/train_multitask_weak.py \
-            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            build/silver-first/data/bass_weak_supervision_v1.jsonl \
             --output build/silver-first/model/psychic_multitask_silver_first_v2.json \
             --epochs "$TRAINING_EPOCHS" \
             --min-bass-per-class 5 \
@@ -142,6 +238,8 @@ jobs:
               "bass_status": artifact["bass_character"]["status"],
               "bass_training_examples_by_class": artifact["bass_character"]["training_examples_by_class"],
               "silver_examples_excluded_below_confidence": artifact["bass_character"]["silver_examples_excluded_below_confidence"],
+              "gold_training_examples_by_class": artifact["bass_character"]["gold_training_examples_by_class"],
+              "gold_free_weak_label_examples": artifact["bass_character"]["gold_free_weak_label_examples"],
               "validation_gold_metrics": (
                   artifact["bass_character"]["artifact"]["validation_gold_metrics"]
                   if artifact["bass_character"]["artifact"] else None
@@ -182,6 +280,13 @@ jobs:
               "data/fma_flamingo_silver_v1.jsonl": "pilot/exports/fma_flamingo_silver_v1.jsonl",
               "data/fma_flamingo_silver_report_v1.json": "pilot/exports/fma_flamingo_silver_report_v1.json",
               "data/fma_silver_first_corpus_v2.jsonl": "pilot/exports/fma_silver_first_corpus_v2.jsonl",
+              "data/bass_gold_review_queue.jsonl": f"{prefix}/bass_gold_review_queue.jsonl",
+              "data/bass_gold_review_queue.csv": f"{prefix}/bass_gold_review_queue.csv",
+              "data/bass_gold_review_queue_report.json": f"{prefix}/bass_gold_review_queue_report.json",
+              "data/bass_gold_review_import_report.json": f"{prefix}/bass_gold_review_import_report.json",
+              "data/bass_weak_supervision_v1.jsonl": f"{prefix}/bass_weak_supervision_v1.jsonl",
+              "data/bass_weak_supervision_report_v1.json": f"{prefix}/bass_weak_supervision_report_v1.json",
+              "data/bass-weak-supervision-summary.json": f"{prefix}/bass-weak-supervision-summary.json",
               "data/silver-first-corpus-report.json": "pilot/exports/silver-first-corpus-report.json",
               "data/acquisition-report.json": f"{prefix}/acquisition-report.json",
               "data/fma_archive_bridge_report.json": f"{prefix}/fma_archive_bridge_report.json",

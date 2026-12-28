@@ -47,11 +47,17 @@ training-eligible only when both families corroborate the same class. A lone vot
 disagreement abstains. Source coverage is calculated from train-split rows only;
 validation/test gold labels are evaluation-only.
 
-The trainer consumes only train-split gold targets and consensus-approved weak labels.
-Weak labels remain tier=silver and carry source=gold_free_weak_supervision. Existing
-uncorroborated silver targets are not automatically admitted to Bass training.
-Per-class minimum support remains a guard against emitting a head with missing classes;
-it can be met by sufficient consensus silver examples, not just human gold.
+The trainer consumes train-split gold targets and a narrow allowlist of silver
+sources: (a) two-family consensus labels from the gold-free label model,
+(b) native DSP heuristic silver only when its label matches the recorded native
+heuristic and both confidence values are at least 0.75, and (c) explicit bass
+metadata rules at the configured silver confidence threshold. Arbitrary or
+unattributed silver targets remain excluded. Native-heuristic silver is
+low-weight distillation of the existing deterministic heuristic, not independent
+confirmation and not evidence of improved audio understanding. All weak labels
+remain tier=silver; validation/test remain gold-only. Per-class minimum support
+continues to block incomplete four-class heads, but may be met by admitted silver
+examples as well as human gold. The artifact reports weak-label counts by source.
 
 This is a gold-free *consensus baseline*, not a fully identified latent-source model.
 With only two potentially dependent families, unsupervised source accuracies and true

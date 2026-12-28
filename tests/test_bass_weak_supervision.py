@@ -167,6 +167,9 @@ class BassWeakSupervisionTests(unittest.TestCase):
 
     def test_single_family_vote_abstains_instead_of_becoming_training_label(self):
         item = row("single-source", "deep_sub_dominant", tier="silver")
+        # The default silver fixture is metadata-derived; make this a true
+        # single-source case by changing its provenance.
+        item["targets"]["bass_character"]["source"] = "autonomous_dsp_heuristic"
         fitted = fit_source_models([item], min_coverage=1)
         prediction = posterior_for(item, fitted)
         self.assertTrue(prediction["abstained"])

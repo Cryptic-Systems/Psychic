@@ -90,6 +90,15 @@ class BassWeakSupervisionTests(unittest.TestCase):
         self.assertEqual(labeling_functions(item)["signal_measurements"],
                          "deep_sub_dominant")
 
+    def test_signal_family_uses_native_heuristic_output_and_respects_abstention(self):
+        item = row("native-label", "deep_sub_dominant")
+        item["features"][0] = 0.0
+        item["heuristic"] = {"label": "upper_bass_dominant", "confidence": 0.8}
+        self.assertEqual(labeling_functions(item)["signal_measurements"],
+                         "upper_bass_dominant")
+        item["heuristic"] = {"label": "indeterminate", "confidence": 0.0}
+        self.assertIsNone(labeling_functions(item)["signal_measurements"])
+
     def test_validation_and_test_gold_are_not_required_for_fitting(self):
         rows = [row(f"train-{label}-{i}", label)
                 for label in LABELS for i in range(3)]

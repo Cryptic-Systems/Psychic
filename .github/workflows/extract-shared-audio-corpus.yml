@@ -1,0 +1,180 @@
+name: Extract shared licensed audio features
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_ids:
+        description: Comma-separated immutable run IDs under corpora/shared/runs
+        required: true
+        type: string
+        default: fma-cc0-batch-001
+      output_run_id:
+        description: Unique feature extraction run identifier
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    name: Verify source batches and extract unlabelled Psychic features
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Require the Bass research branch
+        run: |
+          expected="refs/heads/research/bass-weak-supervision-pilot"
+          if [ "$GITHUB_REF" != "$expected" ]; then
+            echo "::error::Run this experiment from research/bass-weak-supervision-pilot; selected ref was $GITHUB_REF"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install native audio tools and Hugging Face client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg cmake g++
+          python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+      - name: Verify credentials and input identifiers
+        env:
+          HF_READ_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          BATCH_IDS: ${{ inputs.batch_ids }}
+          OUTPUT_RUN_ID: ${{ inputs.output_run_id }}
+        run: |
+          python - <<'PY'
+          import os, re
+          if not os.environ.get("HF_READ_TOKEN") or not os.environ.get("HF_WRITE_TOKEN"):
+              raise SystemExit("HF_TOKEN read and HF_WRITE_TOKEN write secrets are required")
+          ids = [x.strip() for x in os.environ["BATCH_IDS"].split(",") if x.strip()]
+          if not ids or len(ids) > 10:
+              raise SystemExit("batch_ids must contain 1-10 comma-separated run IDs")
+          for value in ids + [os.environ["OUTPUT_RUN_ID"]]:
+              if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", value):
+                  raise SystemExit(f"unsafe run identifier: {value}")
+          PY
+      - name: Download and verify selected private source batches
+        env:
+          HF_READ_TOKEN: ${{ secrets.HF_TOKEN }}
+          BATCH_IDS: ${{ inputs.batch_ids }}
+        run: |
+          python - <<'PY'
+          import json, os, shutil
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+          root = Path("build/shared-audio")
+          audio_root = root / "audio"
+          audio_root.mkdir(parents=True, exist_ok=True)
+          merged = root / "manifest.lock.jsonl"
+          seen = set()
+          lines = []
+          for run_id in [x.strip() for x in os.environ["BATCH_IDS"].split(",") if x.strip()]:
+              prefix = f"corpora/shared/runs/{run_id}"
+              manifest_path = hf_hub_download(
+                  repo_id="innotrepid/psychic-audio-corpus", repo_type="dataset",
+                  filename=f"{prefix}/manifest.lock.jsonl",
+                  token=os.environ["HF_READ_TOKEN"],
+              )
+              rows = [json.loads(line) for line in Path(manifest_path).read_text().splitlines() if line.strip()]
+              if not rows:
+                  raise SystemExit(f"{run_id}: empty source manifest")
+              for row in rows:
+                  record_id = row["id"]
+                  if record_id in seen:
+                      raise SystemExit(f"duplicate source record id across batches: {record_id}")
+                  seen.add(record_id)
+                  remote_audio = f"{prefix}/{row['audio_file']}"
+                  downloaded = hf_hub_download(
+                      repo_id="innotrepid/psychic-audio-corpus", repo_type="dataset",
+                      filename=remote_audio, token=os.environ["HF_READ_TOKEN"],
+                  )
+                  destination = root / row["audio_file"]
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copyfile(downloaded, destination)
+                  lines.append(json.dumps(row, sort_keys=True))
+              print(f"Prepared {len(rows)} licensed tracks from {run_id}")
+          merged.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print(f"Prepared {len(lines)} source records across {len(seen)} unique IDs")
+          PY
+      - name: Build Psychic native feature extractor
+        run: |
+          cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DDSP_BUILD_TESTS=OFF -DDSP_BUILD_EXAMPLES=OFF
+          cmake --build build/native --target psychic_extract_track_features --parallel 2
+          test -x build/native/tools/model_training/psychic_extract_track_features
+      - name: Extract unlabelled features and audit splits
+        run: |
+          python tools/model_training/prepare_unlabelled_dataset.py \
+            build/shared-audio/manifest.lock.jsonl \
+            --dataset-root build/shared-audio \
+            --extractor build/native/tools/model_training/psychic_extract_track_features \
+            --output build/shared-audio/features.jsonl
+          python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          rows = [json.loads(x) for x in Path("build/shared-audio/features.jsonl").read_text().splitlines() if x.strip()]
+          report = {
+              "records": len(rows),
+              "split_counts": dict(Counter(x["split"] for x in rows)),
+              "native_heuristic_counts": dict(Counter(
+                  (x.get("heuristic") or {}).get("label", "missing") for x in rows
+              )),
+              "bass_labels_created": 0,
+              "independent_metadata_evidence_available": False,
+              "training_status": "feature_extraction_only; no weak labels or model training",
+              "note": "Native heuristic shares signal inputs with the feature family and is not an independent second vote.",
+          }
+          Path("build/shared-audio/feature-extraction-report.json").write_text(
+              json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(report, indent=2))
+          PY
+      - name: Save feature-only artifacts to private training repository
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          OUTPUT_RUN_ID: ${{ inputs.output_run_id }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import HfApi, CommitOperationAdd
+          run_id = os.environ["OUTPUT_RUN_ID"]
+          root = Path("build/shared-audio")
+          api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          prefix = f"pilot/shared_audio_features/{run_id}"
+          files = [
+              ("features.jsonl", "features.jsonl"),
+              ("feature-extraction-report.json", "feature-extraction-report.json"),
+              ("manifest.lock.jsonl", "source-manifest.lock.jsonl"),
+          ]
+          existing = set(api.list_repo_files(
+              repo_id="innotrepid/psychic-bass-character-training", repo_type="dataset"
+          ))
+          expected_paths = {f"{prefix}/{remote}" for _, remote in files}
+          if expected_paths & existing:
+              raise SystemExit(f"feature run already exists; choose a new output_run_id: {run_id}")
+          operations = []
+          for local, remote in files:
+              path = root / local
+              if not path.is_file():
+                  raise SystemExit(f"required output missing: {path}")
+              operations.append(CommitOperationAdd(
+                  path_in_repo=f"{prefix}/{remote}", path_or_fileobj=str(path)
+              ))
+          commit = api.create_commit(
+              repo_id="innotrepid/psychic-bass-character-training",
+              repo_type="dataset",
+              operations=operations,
+              commit_message=f"Save unlabelled shared-audio features: {run_id}",
+          )
+          after = set(api.list_repo_files(
+              repo_id="innotrepid/psychic-bass-character-training", repo_type="dataset"
+          ))
+          missing = sorted(expected_paths - after)
+          if missing:
+              raise SystemExit(f"feature artifact read-back failed; missing: {missing}")
+          print(f"Saved and read-back verified {len(expected_paths)} feature-only artifacts: {commit.commit_url}")
+          PY

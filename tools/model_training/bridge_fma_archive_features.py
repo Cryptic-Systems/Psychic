@@ -49,10 +49,26 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
         if raw.get("artist")!=candidate.get("artist") or raw.get("title")!=candidate.get("title"):
             raise ValueError(f"{tid}: archive/inventory attribution metadata mismatch")
         track_url = candidate.get("track_url")
-        if not isinstance(track_url, str) or not track_url.startswith("https://"):
+        # CC-BY requires a usable track page for attribution. For CC0, the
+        # checksum-pinned official FMA metadata row is sufficient licence
+        # evidence even when the legacy catalogue omitted a track URL.
+        valid_track_url = (
+            isinstance(track_url, str)
+            and track_url.startswith("https://")
+            and __import__("urllib.parse", fromlist=["urlparse"]).urlparse(track_url).hostname
+                in {"freemusicarchive.org", "www.freemusicarchive.org"}
+        )
+        if raw.get("license") == "CC-BY-4.0" and not valid_track_url:
             quarantined.append({
                 "track_id": tid,
-                "reason": "missing_or_invalid_https_track_level_license_evidence_url",
+                "reason": "cc_by_missing_or_invalid_fma_track_page_for_attribution",
+                "license": raw.get("license"),
+            })
+            continue
+        if track_url and not valid_track_url:
+            quarantined.append({
+                "track_id": tid,
+                "reason": "invalid_fma_track_page_host",
                 "license": raw.get("license"),
             })
             continue
@@ -74,19 +90,26 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
         merged[tid]={
             "track_id":tid,"artist":raw["artist"],"title":raw["title"],
             "attribution":f"FMA catalogue audit; licence {raw['license']} ({raw.get('license_source','')})",
-            "original_page":"","audio_sha256":digest,"features":features,
+            "original_page":track_url if valid_track_url else "","audio_sha256":digest,"features":features,
             "heuristic":raw.get("heuristic",{})
         }
         metadata.append({
             "track_id":tid,"title":raw["title"],"artist":raw["artist"],
             "description":"","tags":[],"genre_tags":[],"attribution":"",
-            "original_page":track_url,"license":raw["license"],
+            "original_page":track_url if valid_track_url else "","license":raw["license"],
             "license_name":("Creative Commons Attribution 4.0 International" if raw["license"]=="CC-BY-4.0" else "CC0 1.0 Universal"),
             "license_url":("https://creativecommons.org/licenses/by/4.0/" if raw["license"]=="CC-BY-4.0" else "https://creativecommons.org/publicdomain/zero/1.0/"),
             "license_status":"catalogue_verified","commercial_use":True,
             "attribution_required":raw["license"]=="CC-BY-4.0","share_alike":False,
-            "license_source_url":track_url,
-            "license_source":raw.get("license_source",""),
+            "license_source_url":(
+                track_url if valid_track_url else
+                "https://os.unil.cloud.switch.ch/fma/fma_metadata.zip"
+            ),
+            "license_source":(
+                raw.get("license_source","")
+                + (f"; official FMA metadata archive SHA-1 {inventory.get('archive_sha1','unrecorded')}; track ID {tid}"
+                   if not valid_track_url else "")
+            ),
             "metadata_source":"FMA catalogue allowlist; no descriptive tags supplied"
         })
     # Guard against silently changing the base corpus and duplicate output rows.

@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-from huggingface_hub import HfApi
+from huggingface_hub import HfApi, hf_hub_download
 
 from fetch_audio_resources import fetch_manifest
 
@@ -23,6 +23,69 @@ def safe_component(value: str, field: str) -> str:
         raise ValueError(f"{field} must contain only letters, digits, dot, underscore or hyphen")
     return value
 
+
+def existing_corpus_identities(api: HfApi, repo_id: str, token: str,
+                                exclude_prefix: str) -> tuple[set[str], set[str]]:
+    """Read prior immutable manifests so repeated source tracks cannot be re-uploaded."""
+    files = api.list_repo_files(repo_id=repo_id, repo_type="dataset")
+    manifests = sorted(
+        name for name in files
+        if name.startswith("corpora/") and name.endswith("/manifest.lock.jsonl")
+        and not name.startswith(exclude_prefix + "/")
+    )
+    track_groups: set[str] = set()
+    checksums: set[str] = set()
+    for filename in manifests:
+        local_path = hf_hub_download(
+            repo_id=repo_id,
+            filename=filename,
+            repo_type="dataset",
+            token=token,
+        )
+        with open(local_path, "r", encoding="utf-8") as source:
+            for line_number, line in enumerate(source, 1):
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(
+                        f"existing corpus manifest is invalid: {filename}:{line_number}"
+                    ) from exc
+                group_id = row.get("track_group_id")
+                checksum = row.get("sha256")
+                if isinstance(group_id, str) and group_id:
+                    track_groups.add(group_id)
+                if isinstance(checksum, str) and checksum:
+                    checksums.add(checksum.lower())
+    return track_groups, checksums
+
+
+def reject_duplicate_tracks(manifest_path: Path, existing_groups: set[str],
+                            existing_checksums: set[str]) -> None:
+    current_groups: set[str] = set()
+    current_checksums: set[str] = set()
+    duplicates: list[str] = []
+    with manifest_path.open("r", encoding="utf-8") as source:
+        for line_number, line in enumerate(source, 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            group_id = row["track_group_id"]
+            checksum = row["sha256"].lower()
+            if group_id in existing_groups or group_id in current_groups:
+                duplicates.append(f"track_group_id={group_id}")
+            if checksum in existing_checksums or checksum in current_checksums:
+                duplicates.append(f"sha256={checksum}")
+            current_groups.add(group_id)
+            current_checksums.add(checksum)
+    if duplicates:
+        sample = "; ".join(duplicates[:6])
+        raise ValueError(
+            f"duplicate audio detected against existing corpus or within this batch "
+            f"({len(duplicates)} collisions); nothing uploaded. Sample: {sample}. "
+            "Choose the correct FMA offset or a genuinely new source manifest."
+        )
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -75,6 +138,14 @@ def main() -> int:
         prefix = destination + "/"
         if any(name.startswith(prefix) for name in remote_before):
             raise ValueError(f"remote run path already exists; choose a new run-id: {destination}")
+
+        # Compare both stable source identity and content hash against every prior batch.
+        # This catches repeated offsets even when the operator changes run_id.
+        existing_groups, existing_checksums = existing_corpus_identities(
+            api, repo_id, token, destination
+        )
+        reject_duplicate_tracks(lock_path, existing_groups, existing_checksums)
+
         api.upload_folder(
             repo_id=repo_id,
             repo_type="dataset",

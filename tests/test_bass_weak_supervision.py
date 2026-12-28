@@ -170,6 +170,11 @@ class BassWeakSupervisionTests(unittest.TestCase):
             self.assertTrue(original["bass_weak_supervision"]["training_eligible"])
             self.assertTrue(report["silver_never_promoted_to_gold"])
             self.assertFalse(report["validation_test_gold_used_for_fitting"])
+            self.assertEqual(report["training_eligibility"]["candidate_rows"], 1)
+            self.assertEqual(report["training_eligibility"]["eligible_rows"], 1)
+            self.assertEqual(
+                report["training_eligibility"]["eligible_by_class"]["deep_sub_dominant"], 1
+            )
 
     def test_gold_free_fit_needs_no_gold_and_ignores_holdout_features(self):
         rows = []

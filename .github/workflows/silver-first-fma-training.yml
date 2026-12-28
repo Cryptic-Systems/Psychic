@@ -23,6 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      - name: Require the Bass research branch
+        run: |
+          expected="refs/heads/research/bass-weak-supervision-pilot"
+          if [ "$GITHUB_REF" != "$expected" ]; then
+            echo "::error::This experiment must run from research/bass-weak-supervision-pilot; selected ref was $GITHUB_REF"
+            exit 1
+          fi
+          echo "Running the Bass weak-supervision experiment from $GITHUB_REF"
       - name: Check out Psychic
         uses: actions/checkout@v4
       - name: Set up Python

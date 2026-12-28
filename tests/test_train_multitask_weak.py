@@ -60,7 +60,7 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
                 "upper_bass_dominant", "transient_weighted",
             ])
 
-    def test_silver_cannot_satisfy_the_human_gold_support_gate(self):
+    def test_unconfirmed_silver_does_not_enter_training_without_consensus(self):
         rows = [
             make_row("gold-deep", "train",
                      {"label": "deep_sub_dominant", "tier": "gold", "confidence": 1.0},
@@ -83,7 +83,7 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
             self.assertEqual(bass["status"], "blocked_insufficient_class_support")
             self.assertEqual(bass["classes_below_minimum"]["upper_bass_dominant"], 0)
             self.assertEqual(bass["classes_below_minimum"]["broad_or_balanced"], 0)
-            self.assertEqual(bass["training_examples_by_class"]["upper_bass_dominant"], 1)
+            self.assertEqual(bass["training_examples_by_class"].get("upper_bass_dominant", 0), 0)
 
     def test_silver_weighting_does_not_bypass_required_gold_classes(self):
         rows = [

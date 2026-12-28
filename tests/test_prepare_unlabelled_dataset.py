@@ -37,7 +37,7 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
                 stderr = ""
             def fake_decode(src, dst, ffmpeg):
                 dst.write_bytes(b"decoded wav")
-            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav", side_effect=fake_decode), \\
+            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav", side_effect=fake_decode), \
                  patch("tools.model_training.prepare_unlabelled_dataset.subprocess.run", return_value=Result()):
                 summary = prepare(lock, root, Path("extractor"), root / "features.jsonl")
             features = [json.loads(line) for line in (root / "features.jsonl").read_text().splitlines()]

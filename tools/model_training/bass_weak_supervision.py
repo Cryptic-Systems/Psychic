@@ -348,6 +348,44 @@ def build(input_path: Path, output_path: Path, report_path: Path,
     for split in ("validation", "test"):
         subset = [r for r in rows if r["split"] == split and _gold_label(r)]
         split_metrics[split] = _metrics(subset, predictions)
+
+    train_unlabeled = [
+        r for r in rows if r["split"] == "train" and _gold_label(r) is None
+    ]
+    accepted_by_class = Counter()
+    abstention_reasons = Counter()
+    evidence_overlap = Counter()
+    for row in train_unlabeled:
+        result = predictions[row["record_id"]]
+        evidence_count = result["evidence_family_count"]
+        evidence_overlap[str(evidence_count) + "_families"] += 1
+        if (not result["abstained"]
+                and result["prediction"] in LABELS):
+            accepted_by_class[result["prediction"]] += 1
+        elif evidence_count < 2:
+            abstention_reasons["insufficient_independent_evidence_families"] += 1
+        elif result["max_probability"] < 0.65:
+            abstention_reasons["posterior_below_0.65"] += 1
+        else:
+            abstention_reasons["not_eligible_for_training"] += 1
+    eligible_count = sum(accepted_by_class.values())
+    training_eligibility = {
+        "scope": "train_split_non_gold_rows_only",
+        "candidate_rows": len(train_unlabeled),
+        "eligible_rows": eligible_count,
+        "eligible_by_class": {
+            label: accepted_by_class[label] for label in LABELS
+        },
+        "abstained_or_rejected_rows": len(train_unlabeled) - eligible_count,
+        "abstention_reasons": dict(sorted(abstention_reasons.items())),
+        "evidence_family_overlap": {
+            "zero_families": evidence_overlap["0_families"],
+            "one_family": evidence_overlap["1_families"],
+            "two_families": evidence_overlap["2_families"],
+        },
+        "minimum_consensus_families": 2,
+        "minimum_posterior_probability": 0.65,
+    }
     report = {
         "schema_version": 1,
         "label_model_version": "bass-label-model-v0.2-gold-free",
@@ -358,6 +396,7 @@ def build(input_path: Path, output_path: Path, report_path: Path,
                                                  if r["split"] == "train" and _gold_label(r)).items())),
         "gold_rows_used_for_fitting": 0,
         "source_models": fitted,
+        "training_eligibility": training_eligibility,
         "evaluation": split_metrics,
         "native_heuristic_is_baseline_only": True,
         "silver_never_promoted_to_gold": True,

@@ -89,7 +89,29 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             raise ValueError(f"manifest line {line_number}: duplicate record id {record_id}")
         seen_ids.add(record_id)
         group_id = item["track_group_id"]
-        split_group_id = item.get("split_group_id", group_id)
+        stored_split_group = item.get("split_group_id")
+        stored_method = item.get("split_group_method")
+        if stored_method == "explicit":
+            split_group_id = stored_split_group
+            grouping_method = "explicit"
+        elif stored_method not in (None, "artist", "album", "track_fallback", "legacy_or_track_fallback"):
+            raise ValueError(f"manifest line {line_number}: unsupported split_group_method {stored_method!r}")
+        elif stored_method is None and stored_split_group and stored_split_group != group_id:
+            # Preserve custom legacy groups, but recognize the old generated track-id default.
+            split_group_id = stored_split_group
+            grouping_method = "explicit"
+        else:
+            artist = item.get("artist_id") or item.get("artist")
+            album = item.get("album_id") or item.get("album")
+            if artist:
+                split_group_id = f"artist:{artist.strip().casefold()}"
+                grouping_method = "artist"
+            elif album:
+                split_group_id = f"album:{album.strip().casefold()}"
+                grouping_method = "album"
+            else:
+                split_group_id = group_id
+                grouping_method = "track_fallback"
         if not isinstance(split_group_id, str) or not split_group_id.strip():
             raise ValueError(f"manifest line {line_number}: split_group_id must be non-empty")
         prior_split = seen_groups.setdefault(split_group_id, split_for_group(split_group_id))
@@ -164,7 +186,7 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             "record_id": record_id,
             "track_group_id": group_id,
             "split_group_id": split_group_id,
-            "split_group_method": item.get("split_group_method", "legacy_or_track_fallback"),
+            "split_group_method": grouping_method,
             "split": prior_split,
             "feature_schema_version": 1,
             "features": features,

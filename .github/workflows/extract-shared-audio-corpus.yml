@@ -62,8 +62,8 @@ jobs:
           BATCH_IDS: ${{ inputs.batch_ids }}
         run: |
           python - <<'PY'
-          import json, os, shutil
-          from pathlib import Path
+          import json, os, re, shutil
+          from pathlib import Path, PurePosixPath
           from huggingface_hub import hf_hub_download
           root = Path("build/shared-audio")
           audio_root = root / "audio"
@@ -82,9 +82,24 @@ jobs:
               if not rows:
                   raise SystemExit(f"{run_id}: empty source manifest")
               for row in rows:
-                  record_id = row["id"]
-                  group_id = row["track_group_id"]
-                  digest = row["sha256"].lower()
+                  record_id = row.get("id")
+                  group_id = row.get("track_group_id")
+                  raw_audio_file = row.get("audio_file")
+                  digest = row.get("sha256")
+                  if not isinstance(record_id, str) or not record_id.strip():
+                      raise SystemExit(f"{run_id}: manifest row has invalid id")
+                  if not isinstance(group_id, str) or not group_id.strip():
+                      raise SystemExit(f"{run_id}: {record_id}: invalid track_group_id")
+                  if not isinstance(digest, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+                      raise SystemExit(f"{run_id}: {record_id}: invalid SHA-256")
+                  if not isinstance(raw_audio_file, str) or "\\" in raw_audio_file:
+                      raise SystemExit(f"{run_id}: {record_id}: invalid audio_file path")
+                  audio_rel = PurePosixPath(raw_audio_file)
+                  if (audio_rel.is_absolute() or not audio_rel.parts
+                          or any(part in {"", ".", ".."} for part in audio_rel.parts)
+                          or audio_rel.parts[0] != "audio"):
+                      raise SystemExit(f"{run_id}: {record_id}: audio_file must be a safe audio/... relative path")
+                  digest = digest.lower()
                   if record_id in seen_ids:
                       raise SystemExit(f"duplicate source record id across batches: {record_id}")
                   if group_id in seen_groups:
@@ -95,12 +110,14 @@ jobs:
                   seen_groups.add(group_id)
                   seen_hashes.add(digest)
                   row["source_batch_run_id"] = run_id
-                  remote_audio = f"{prefix}/{row['audio_file']}"
+                  remote_audio = f"{prefix}/{audio_rel.as_posix()}"
                   downloaded = hf_hub_download(
                       repo_id="innotrepid/psychic-audio-corpus", repo_type="dataset",
                       filename=remote_audio, token=os.environ["HF_READ_TOKEN"],
                   )
-                  destination = root / row["audio_file"]
+                  destination = (root / Path(*audio_rel.parts)).resolve()
+                  if root.resolve() not in destination.parents:
+                      raise SystemExit(f"{run_id}: {record_id}: resolved audio destination escapes staging root")
                   destination.parent.mkdir(parents=True, exist_ok=True)
                   shutil.copyfile(downloaded, destination)
                   lines.append(json.dumps(row, sort_keys=True))

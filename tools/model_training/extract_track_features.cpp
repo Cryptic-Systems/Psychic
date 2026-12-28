@@ -107,6 +107,14 @@ bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, 
     heuristic = dsp::BassCharacterIntelligence::classify(snapshot.analysis);
     if (!features.valid) {
         const auto& a = snapshot.analysis;
+        if (!std::isfinite(a.duration_seconds) || a.duration_seconds < 5.0) {
+            error = "INELIGIBLE_AUDIO:duration_below_5_seconds";
+            return false;
+        }
+        if (!std::isfinite(a.active_seconds) || a.active_seconds < 3.0) {
+            error = "INELIGIBLE_AUDIO:active_audio_below_3_seconds";
+            return false;
+        }
         error = "feature validation rejected analysis (duration_s=" + std::to_string(a.duration_seconds) +
             ", active_s=" + std::to_string(a.active_seconds) +
             ", spectral_confidence=" + std::to_string(a.spectral_confidence) +

@@ -81,6 +81,12 @@ class AudioResourceFetcherTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                     fetch_manifest(manifest, output, 1.0)
             self.assertFalse((output / "audio" / "sample-001.wav").exists())
+            report = json.loads((output / "acquisition-report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["requested_assets"], 1)
+            self.assertEqual(report["accepted_assets"], 0)
+            self.assertEqual(report["rejected_assets"], 1)
+            self.assertEqual(report["rejections"][0]["id"], "sample-001")
+            self.assertIn("SHA-256 mismatch", report["rejections"][0]["reason"])
 
     def test_total_size_budget_is_enforced_before_download(self):
         row, _ = item(bytes=1024**3 + 1)

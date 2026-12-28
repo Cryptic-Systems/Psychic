@@ -97,10 +97,11 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
                      {"label": "deep_sub_dominant", "tier": "silver", "confidence": 0.8,
                       "source": "explicit_metadata_rule"},
                      "Electronic", "energetic", ["synth"]),
-            make_row("silver-dsp", "train",
-                     {"label": "upper_bass_dominant", "tier": "silver", "confidence": 0.8,
-                      "source": "autonomous_dsp_heuristic"},
-                     "Rock", "calm", ["guitar"]),
+            {**make_row("silver-dsp", "train",
+                        {"label": "upper_bass_dominant", "tier": "silver", "confidence": 0.8,
+                         "source": "autonomous_dsp_heuristic"},
+                        "Rock", "calm", ["guitar"]),
+             "heuristic": {"label": "upper_bass_dominant", "confidence": 0.82}},
         ]
         for split in ("validation", "test"):
             for label in ("deep_sub_dominant", "upper_bass_dominant"):
@@ -123,6 +124,12 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
             self.assertIsNone(bass["artifact"])
             self.assertEqual(bass["classes_below_minimum"]["broad_or_balanced"], 0)
             self.assertEqual(bass["classes_below_minimum"]["transient_weighted"], 0)
+            self.assertEqual(bass["training_examples_by_class"]["deep_sub_dominant"], 2)
+            self.assertEqual(bass["training_examples_by_class"]["upper_bass_dominant"], 2)
+            self.assertEqual(bass["weak_label_examples_by_source"], {
+                "autonomous_dsp_heuristic": 1,
+                "explicit_metadata_rule": 1,
+            })
 
     def test_all_four_classes_require_five_gold_training_examples(self):
         rows = []

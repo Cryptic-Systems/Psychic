@@ -47,6 +47,8 @@ class TestFmaLicenseCatalogue(unittest.TestCase):
             payload = json.loads(candidates_path.read_text(encoding="utf-8"))
             self.assertEqual([item["track_id"] for item in payload["candidates"]], ["1", "2"])
             self.assertEqual({item["license"] for item in payload["candidates"]}, {"CC-BY-4.0", "CC0-1.0"})
+            self.assertEqual(payload["archive_sha1"], report["archive_sha1"])
+            self.assertEqual(payload["archive_url"], "https://os.unil.cloud.switch.ch/fma/fma_metadata.zip")
             self.assertTrue(all(item["audio_download_status"] == "unresolved_not_downloaded" for item in payload["candidates"]))
 
     def test_checksum_mismatch_fails_closed(self):

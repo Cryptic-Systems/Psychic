@@ -82,9 +82,15 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             wav = Path(temporary) / "decoded.wav"
             decode_to_wav(source_path, wav, ffmpeg)
             completed = subprocess.run(
-                [str(extractor), str(wav)], check=True, text=True,
+                [str(extractor), str(wav)], check=False, text=True,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             )
+            if completed.returncode != 0:
+                detail = completed.stderr.strip() or "native extractor returned no diagnostic"
+                raise ValueError(
+                    f"record {record_id}: native feature extraction failed "
+                    f"(exit {completed.returncode}): {detail}"
+                )
         extracted = json.loads(completed.stdout)
         if isinstance(extracted, list):
             features, heuristic = extracted, None

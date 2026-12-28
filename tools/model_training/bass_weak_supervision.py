@@ -373,7 +373,7 @@ def main() -> int:
         rows = read_rows(args.dataset)
         report = audit_train_gold_coverage(rows, args.min_source_coverage)
         args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n",
+        args.report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
                                encoding="utf-8")
     else:
         report = build(args.dataset, args.output, args.report, args.min_source_coverage)

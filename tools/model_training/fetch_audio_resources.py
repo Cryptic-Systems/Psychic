@@ -63,8 +63,9 @@ def validate_manifest(rows: object) -> list[str]:
         size = row.get("bytes")
         if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
             errors.append(f"{prefix}: bytes must be a positive integer")
-        if "split_group_id" in row and (not isinstance(row["split_group_id"], str) or not row["split_group_id"].strip()):
-            errors.append(f"{prefix}: split_group_id must be a non-empty opaque string when supplied")
+        for key in ("split_group_id", "artist_id", "artist", "album_id", "album"):
+            if key in row and (not isinstance(row[key], str) or not row[key].strip()):
+                errors.append(f"{prefix}: {key} must be a non-empty string when supplied")
         for key in ("labeler", "bass_character"):
             if key in row and (not isinstance(row[key], str) or not row[key].strip()):
                 errors.append(f"{prefix}: {key} must be a non-empty string when supplied")
@@ -175,6 +176,19 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def derive_split_group_id(row: dict) -> tuple[str, str]:
+    """Prefer explicit grouping, then artist, album, and finally track identity."""
+    if row.get("split_group_id"):
+        return row["split_group_id"], "explicit"
+    artist = row.get("artist_id") or row.get("artist")
+    if artist:
+        return f"artist:{artist.strip().casefold()}", "artist"
+    album = row.get("album_id") or row.get("album")
+    if album:
+        return f"album:{album.strip().casefold()}", "album"
+    return row["track_group_id"], "track_fallback"
+
+
 def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dict:
     rows = json.loads(manifest_path.read_text(encoding="utf-8"))
     errors = validate_manifest(rows)
@@ -190,6 +204,7 @@ def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dic
     accepted: list[dict] = []
     rejected: list[dict] = []
     first_error: str | None = None
+    grouping_counts = {"explicit": 0, "artist": 0, "album": 0, "track_fallback": 0}
     for row in rows:
         suffix = Path(urllib.parse.urlparse(row["url"]).path).suffix.lower()
         if not re.fullmatch(r"\.[a-z0-9]{1,8}", suffix):
@@ -197,10 +212,17 @@ def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dic
         audio_path = output_dir / "audio" / f"{row['id']}{suffix}"
         try:
             _download(row, audio_path, max_bytes)
+            split_group_id, grouping_method = derive_split_group_id(row)
+            grouping_counts[grouping_method] += 1
             record = {
                 "id": row["id"],
                 "track_group_id": row["track_group_id"],
-                "split_group_id": row.get("split_group_id", row["track_group_id"]),
+                "split_group_id": split_group_id,
+                "split_group_method": grouping_method,
+                "artist_id": row.get("artist_id"),
+                "artist": row.get("artist"),
+                "album_id": row.get("album_id"),
+                "album": row.get("album"),
                 "audio_file": str(audio_path.relative_to(output_dir)),
                 "bytes": row["bytes"],
                 "sha256": row["sha256"].lower(),
@@ -237,6 +259,7 @@ def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dic
         "accepted_assets": len(accepted),
         "rejected_assets": len(rejected),
         "accepted_bytes": sum(row["bytes"] for row in accepted),
+        "split_grouping": grouping_counts,
         "rejections": rejected,
     }
     report_tmp = report_path.with_suffix(".tmp")
@@ -250,6 +273,7 @@ def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dic
         "assets": len(accepted),
         "rejected_assets": 0,
         "declared_bytes": report["accepted_bytes"],
+        "split_grouping": grouping_counts,
         "manifest": str(lock_path),
         "report": str(report_path),
     }

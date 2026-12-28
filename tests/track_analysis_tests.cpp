@@ -32,7 +32,18 @@ int main() {
     if (result.crest_p90_db < 17.f || result.crest_p90_db > 19.f) return 16;
     if (result.high_crest_seconds_ratio < 0.54f || result.high_crest_seconds_ratio > 0.56f) return 17;
     if (result.rising_seconds < 0.99 || result.transition_seconds < 0.99) return 11;
+    if (result.transition_seconds > result.active_seconds) return 18;
     if (result.bass_prominence_db > -3.f || result.bass_prominence_db < -8.f) return 12;
+
+    // A confident transition detector state during silence must not add
+    // transition time to the active-programme feature denominator.
+    dsp::AdaptiveTrackAnalyzer silence_transition;
+    silence_transition.add_block(-120.f, -120.f, -120.f, 1.25,
+                                 dsp::kSectionRising, 0.95f);
+    const auto silent_result = silence_transition.summary();
+    if (silent_result.active_seconds != 0.0 ||
+        silent_result.transition_seconds != 0.0 ||
+        silent_result.rising_seconds != 0.0) return 19;
 
     analyzer.reset();
     const auto empty = analyzer.summary();

@@ -201,6 +201,7 @@ jobs:
               "records": report["records"],
               "train_gold_counts": report["train_gold_counts"],
               "source_models": report["source_models"],
+              "training_eligibility": report["training_eligibility"],
               "validation_gold_metrics": report["evaluation"]["validation"],
               "test_gold_metrics": report["evaluation"]["test"],
               "silver_never_promoted_to_gold": report["silver_never_promoted_to_gold"],
@@ -237,6 +238,8 @@ jobs:
               "bass_status": artifact["bass_character"]["status"],
               "bass_training_examples_by_class": artifact["bass_character"]["training_examples_by_class"],
               "silver_examples_excluded_below_confidence": artifact["bass_character"]["silver_examples_excluded_below_confidence"],
+              "gold_training_examples_by_class": artifact["bass_character"]["gold_training_examples_by_class"],
+              "gold_free_weak_label_examples": artifact["bass_character"]["gold_free_weak_label_examples"],
               "validation_gold_metrics": (
                   artifact["bass_character"]["artifact"]["validation_gold_metrics"]
                   if artifact["bass_character"]["artifact"] else None

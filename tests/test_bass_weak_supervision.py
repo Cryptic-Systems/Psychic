@@ -70,6 +70,27 @@ class BassWeakSupervisionTests(unittest.TestCase):
         self.assertAlmostEqual(sum(prediction["probabilities"].values()), 1.0)
         self.assertIn(prediction["prediction"], (*LABELS, None))
 
+    def test_minimum_source_coverage_disables_underrepresented_family(self):
+        rows = [row(f"signal-{i}", "deep_sub_dominant") for i in range(3)]
+        metadata = row("metadata-only", "upper_bass_dominant", tier="silver")
+        metadata["targets"]["bass_character"]["source"] = "autonomous_dsp_heuristic"
+        metadata["weak_sources"] = {"bass_character_metadata": {
+            "label": "upper_bass_dominant", "source": "explicit_metadata_rule",
+        }}
+        rows.append(metadata)
+        fitted = fit_source_models(rows, min_coverage=3)
+        self.assertTrue(fitted["source_models"]["signal_measurements"]["enabled"])
+        self.assertFalse(fitted["source_models"]["explicit_metadata"]["enabled"])
+        self.assertEqual(
+            fitted["source_models"]["explicit_metadata"]["minimum_coverage_required"], 3
+        )
+
+    def test_fit_rejects_when_no_family_meets_minimum_coverage(self):
+        rows = [row("one", "deep_sub_dominant", tier="silver")]
+        rows[0]["targets"]["bass_character"]["source"] = "autonomous_dsp_heuristic"
+        with self.assertRaisesRegex(ValueError, "meets minimum train-split coverage"):
+            fit_source_models(rows, min_coverage=2)
+
     def test_correlated_signal_rules_are_one_labeling_source(self):
         item = row("transient-and-flat-spectrum", "transient_weighted")
         item["features"][11] = 0.82

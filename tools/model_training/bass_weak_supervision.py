@@ -128,13 +128,21 @@ def _dynamics_vote(x: list[float]) -> str | None:
 
 def _metadata_vote(row: dict) -> str | None:
     evidence = ((row.get("weak_sources") or {}).get("bass_character_metadata") or {})
-    if evidence.get("source") == "explicit_metadata_rule" and evidence.get("label") in LABELS:
+    confidence = evidence.get("confidence")
+    if (evidence.get("source") == "explicit_metadata_rule"
+            and evidence.get("label") in LABELS
+            and isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
+            and math.isfinite(confidence) and confidence >= 0.70):
         return evidence["label"]
-    # Backward compatibility for exports created before weak_sources was added.
+    # Backward compatibility for older silver exports, but require the same
+    # explicit confidence floor; absent confidence is an abstention.
     target = ((row.get("targets") or {}).get("bass_character") or {})
+    confidence = target.get("confidence")
     if (target.get("tier") == "silver"
             and target.get("source") == "explicit_metadata_rule"
-            and target.get("label") in LABELS):
+            and target.get("label") in LABELS
+            and isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
+            and math.isfinite(confidence) and confidence >= 0.70):
         return target["label"]
     return None
 
@@ -146,7 +154,13 @@ def labeling_functions(row: dict) -> dict[str, str | None]:
     heuristic = row.get("heuristic")
     if isinstance(heuristic, dict) and "label" in heuristic:
         native_label = heuristic.get("label")
-        signal_vote = native_label if native_label in LABELS else None
+        confidence = heuristic.get("confidence")
+        signal_vote = (
+            native_label if native_label in LABELS
+            and isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
+            and math.isfinite(confidence) and confidence >= 0.75
+            else None
+        )
     else:
         signal_vote = _signal_measurement_vote(row["features"])
     return {

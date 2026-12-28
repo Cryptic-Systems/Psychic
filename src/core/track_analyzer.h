@@ -107,7 +107,12 @@ public:
         const float confidence = std::max(0.f,
             std::min(1.f, std::isfinite(transition_confidence)
                 ? transition_confidence : 0.f));
-        if (confidence >= kTransitionConfidenceFloor) {
+        // Transition timing describes the active programme, just like the
+        // rising/falling counters. Silence blocks may still carry a detector
+        // state/confidence, but must not inflate transition duration beyond
+        // active_seconds or contaminate section statistics.
+        if (safe_rms > kSilenceThresholdDb &&
+            confidence >= kTransitionConfidenceFloor) {
             transition_seconds_ += duration_seconds;
             if (transition == 1) rising_seconds_ += duration_seconds;
             else if (transition == 2) falling_seconds_ += duration_seconds;

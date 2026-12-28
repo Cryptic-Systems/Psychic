@@ -141,6 +141,18 @@ jobs:
           else
             cp build/silver-first/data/fma_base_corpus.jsonl \
               build/silver-first/data/fma_base_corpus_reviewed.jsonl
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          Path("build/silver-first/data/bass_gold_review_import_report.json").write_text(
+              json.dumps({
+                  "gold_annotations_applied": 0,
+                  "reason": "no_completed_human_review_csv_uploaded",
+                  "silver_promoted_to_gold": False,
+              }, indent=2, sort_keys=True) + "\\n",
+              encoding="utf-8",
+          )
+          PY
           fi
           python tools/model_training/merge_silver_first_corpus.py \
             build/silver-first/data/fma_base_corpus_reviewed.jsonl \

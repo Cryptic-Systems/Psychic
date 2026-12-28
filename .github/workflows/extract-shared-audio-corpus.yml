@@ -69,7 +69,7 @@ jobs:
           audio_root = root / "audio"
           audio_root.mkdir(parents=True, exist_ok=True)
           merged = root / "manifest.lock.jsonl"
-          seen = set()
+          seen_ids, seen_groups, seen_hashes = set(), set(), set()
           lines = []
           for run_id in [x.strip() for x in os.environ["BATCH_IDS"].split(",") if x.strip()]:
               prefix = f"corpora/shared/runs/{run_id}"
@@ -83,9 +83,18 @@ jobs:
                   raise SystemExit(f"{run_id}: empty source manifest")
               for row in rows:
                   record_id = row["id"]
-                  if record_id in seen:
+                  group_id = row["track_group_id"]
+                  digest = row["sha256"].lower()
+                  if record_id in seen_ids:
                       raise SystemExit(f"duplicate source record id across batches: {record_id}")
-                  seen.add(record_id)
+                  if group_id in seen_groups:
+                      raise SystemExit(f"duplicate track_group_id across batches: {group_id}")
+                  if digest in seen_hashes:
+                      raise SystemExit(f"duplicate audio SHA-256 across batches: {digest}")
+                  seen_ids.add(record_id)
+                  seen_groups.add(group_id)
+                  seen_hashes.add(digest)
+                  row["source_batch_run_id"] = run_id
                   remote_audio = f"{prefix}/{row['audio_file']}"
                   downloaded = hf_hub_download(
                       repo_id="innotrepid/psychic-audio-corpus", repo_type="dataset",
@@ -95,9 +104,9 @@ jobs:
                   destination.parent.mkdir(parents=True, exist_ok=True)
                   shutil.copyfile(downloaded, destination)
                   lines.append(json.dumps(row, sort_keys=True))
-              print(f"Prepared {len(rows)} licensed tracks from {run_id}")
+              print(f"Verified {len(rows)} manifest rows from {run_id}")
           merged.write_text("\n".join(lines) + "\n", encoding="utf-8")
-          print(f"Prepared {len(lines)} source records across {len(seen)} unique IDs")
+          print(f"Prepared {len(lines)} records with unique IDs, track groups, and audio hashes")
           PY
       - name: Build Psychic native feature extractor
         run: |
@@ -110,7 +119,8 @@ jobs:
             build/shared-audio/manifest.lock.jsonl \
             --dataset-root build/shared-audio \
             --extractor build/native/tools/model_training/psychic_extract_track_features \
-            --output build/shared-audio/features.jsonl
+            --output build/shared-audio/features.jsonl \
+            --quarantine-output build/shared-audio/quarantine.jsonl
           python - <<'PY'
           import json
           from collections import Counter
@@ -118,6 +128,8 @@ jobs:
           rows = [json.loads(x) for x in Path("build/shared-audio/features.jsonl").read_text().splitlines() if x.strip()]
           report = {
               "records": len(rows),
+              "accepted_records": len(rows),
+              "quarantined_records": sum(1 for x in Path("build/shared-audio/quarantine.jsonl").read_text().splitlines() if x.strip()),
               "split_counts": dict(Counter(x["split"] for x in rows)),
               "native_heuristic_counts": dict(Counter(
                   (x.get("heuristic") or {}).get("label", "missing") for x in rows
@@ -138,9 +150,9 @@ jobs:
           OUTPUT_RUN_ID: ${{ inputs.output_run_id }}
         run: |
           python - <<'PY'
-          import os
+          import hashlib, os
           from pathlib import Path
-          from huggingface_hub import HfApi, CommitOperationAdd
+          from huggingface_hub import HfApi, CommitOperationAdd, hf_hub_download
           run_id = os.environ["OUTPUT_RUN_ID"]
           root = Path("build/shared-audio")
           api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
@@ -149,6 +161,7 @@ jobs:
               ("features.jsonl", "features.jsonl"),
               ("feature-extraction-report.json", "feature-extraction-report.json"),
               ("manifest.lock.jsonl", "source-manifest.lock.jsonl"),
+              ("quarantine.jsonl", "quarantine.jsonl"),
           ]
           existing = set(api.list_repo_files(
               repo_id="innotrepid/psychic-bass-character-training", repo_type="dataset"
@@ -176,5 +189,15 @@ jobs:
           missing = sorted(expected_paths - after)
           if missing:
               raise SystemExit(f"feature artifact read-back failed; missing: {missing}")
-          print(f"Saved and read-back verified {len(expected_paths)} feature-only artifacts: {commit.commit_url}")
+          for local, remote in files:
+              downloaded = hf_hub_download(
+                  repo_id="innotrepid/psychic-bass-character-training",
+                  repo_type="dataset", filename=f"{prefix}/{remote}",
+                  token=os.environ["HF_WRITE_TOKEN"],
+              )
+              expected = hashlib.sha256((root / local).read_bytes()).hexdigest()
+              actual = hashlib.sha256(Path(downloaded).read_bytes()).hexdigest()
+              if actual != expected:
+                  raise SystemExit(f"artifact SHA-256 read-back mismatch: {remote}")
+          print(f"Saved and SHA-256 read-back verified {len(expected_paths)} feature-only artifacts: {commit.commit_url}")
           PY

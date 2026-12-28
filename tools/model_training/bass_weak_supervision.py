@@ -203,11 +203,21 @@ def _metrics(rows: list[dict], predictions: dict[str, dict]) -> dict:
     correct = Counter()
     predicted = Counter()
     confusion = {truth: Counter() for truth in LABELS}
+    brier_total = 0.0
+    top1_correct = 0
     for row in rows:
         truth = _gold_label(row)
         if not truth:
             continue
-        pred = predictions[row["record_id"]]["prediction"]
+        result = predictions[row["record_id"]]
+        probabilities = result["probabilities"]
+        top1 = max(LABELS, key=lambda label: probabilities[label])
+        top1_correct += int(top1 == truth)
+        brier_total += sum(
+            (probabilities[label] - (1.0 if label == truth else 0.0)) ** 2
+            for label in LABELS
+        )
+        pred = result["prediction"]
         support[truth] += 1
         if pred:
             predicted[pred] += 1
@@ -216,18 +226,33 @@ def _metrics(rows: list[dict], predictions: dict[str, dict]) -> dict:
                 correct[truth] += 1
     total = sum(support.values())
     accepted = sum(predicted.values())
+    per_class = {}
+    f1_values = []
+    for label in LABELS:
+        tp = correct[label]
+        precision = tp / predicted[label] if predicted[label] else 0.0
+        recall = tp / support[label] if support[label] else 0.0
+        f1 = (2 * precision * recall / (precision + recall)
+              if precision + recall else 0.0)
+        if support[label]:
+            f1_values.append(f1)
+        per_class[label] = {
+            "support": support[label],
+            "accepted_predictions": predicted[label],
+            "correct": tp,
+            "precision": precision if predicted[label] else None,
+            "recall": recall if support[label] else None,
+            "f1": f1 if support[label] else None,
+        }
     return {
         "gold_rows": total,
         "accepted_predictions": accepted,
         "coverage": accepted / total if total else None,
         "selective_accuracy": sum(correct.values()) / accepted if accepted else None,
-        "per_class": {
-            label: {
-                "support": support[label],
-                "accepted": sum(confusion[label].values()),
-                "correct": correct[label],
-            } for label in LABELS
-        },
+        "top1_accuracy_before_abstention": top1_correct / total if total else None,
+        "macro_f1_on_accepted_predictions": sum(f1_values) / len(f1_values) if f1_values else None,
+        "multiclass_brier_score": brier_total / total if total else None,
+        "per_class": per_class,
         "confusion_matrix": {k: dict(v) for k, v in confusion.items()},
     }
 

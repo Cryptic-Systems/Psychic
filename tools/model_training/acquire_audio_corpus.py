@@ -61,31 +61,58 @@ def existing_corpus_identities(api: HfApi, repo_id: str, token: str,
     return track_groups, checksums
 
 
-def reject_duplicate_tracks(manifest_path: Path, existing_groups: set[str],
-                            existing_checksums: set[str]) -> None:
+def filter_duplicate_tracks(manifest_path: Path, audio_root: Path,
+                            existing_groups: set[str],
+                            existing_checksums: set[str]) -> dict:
+    """Keep only unique records; remove duplicate cached audio before upload."""
     current_groups: set[str] = set()
     current_checksums: set[str] = set()
-    duplicates: list[str] = []
-    with manifest_path.open("r", encoding="utf-8") as source:
-        for line_number, line in enumerate(source, 1):
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            group_id = row["track_group_id"]
-            checksum = row["sha256"].lower()
-            if group_id in existing_groups or group_id in current_groups:
-                duplicates.append(f"track_group_id={group_id}")
-            if checksum in existing_checksums or checksum in current_checksums:
-                duplicates.append(f"sha256={checksum}")
-            current_groups.add(group_id)
-            current_checksums.add(checksum)
-    if duplicates:
-        sample = "; ".join(duplicates[:6])
-        raise ValueError(
-            f"duplicate audio detected against existing corpus or within this batch "
-            f"({len(duplicates)} collisions); nothing uploaded. Sample: {sample}. "
-            "Choose the correct FMA offset or a genuinely new source manifest."
+    kept: list[dict] = []
+    duplicates: list[dict] = []
+    for line_number, line in enumerate(
+        manifest_path.read_text(encoding="utf-8").splitlines(), 1
+    ):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        group_id = row["track_group_id"]
+        checksum = row["sha256"].lower()
+        is_duplicate = (
+            group_id in existing_groups or checksum in existing_checksums
+            or group_id in current_groups or checksum in current_checksums
         )
+        if is_duplicate:
+            duplicates.append(row)
+            continue
+        current_groups.add(group_id)
+        current_checksums.add(checksum)
+        kept.append(row)
+
+    for row in duplicates:
+        relative = Path(row["audio_file"])
+        candidate = (manifest_path.parent / relative).resolve()
+        root = audio_root.resolve()
+        if root not in candidate.parents:
+            raise ValueError("duplicate manifest audio path escapes the audio directory")
+        candidate.unlink(missing_ok=True)
+
+    if not kept:
+        raise ValueError(
+            f"all {len(duplicates)} discovered tracks were duplicates; nothing uploaded. "
+            "Advance the FMA offset or select a new source range."
+        )
+
+    temporary = manifest_path.with_suffix(manifest_path.suffix + ".tmp")
+    temporary.write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\\n" for row in kept),
+        encoding="utf-8",
+    )
+    temporary.replace(manifest_path)
+    return {
+        "assets_kept": len(kept),
+        "duplicates_excluded": len(duplicates),
+        "bytes_kept": sum(int(row["bytes"]) for row in kept),
+    }
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -144,7 +171,15 @@ def main() -> int:
         existing_groups, existing_checksums = existing_corpus_identities(
             api, repo_id, token, destination
         )
-        reject_duplicate_tracks(lock_path, existing_groups, existing_checksums)
+        dedupe = filter_duplicate_tracks(
+            lock_path, args.output / "audio", existing_groups, existing_checksums
+        )
+        audit["assets"] = dedupe["assets_kept"]
+        audit["declared_bytes"] = dedupe["bytes_kept"]
+        audit["duplicates_excluded"] = dedupe["duplicates_excluded"]
+        (args.output / "acquisition-audit.json").write_text(
+            json.dumps(audit, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+        )
 
         api.upload_folder(
             repo_id=repo_id,

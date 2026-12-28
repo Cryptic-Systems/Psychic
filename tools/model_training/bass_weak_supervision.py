@@ -139,14 +139,6 @@ def _metadata_vote(row: dict) -> str | None:
     return None
 
 
-def _signal_measurement_vote(x: list[float]) -> str | None:
-    # These rules share bass-prominence and spectral-confidence inputs. Treat
-    # them as one source: transient evidence takes precedence; spectral shape
-    # is consulted only when the transient rule does not fire.
-    dynamics = _dynamics_vote(x)
-    return dynamics if dynamics is not None else _spectral_vote(x)
-
-
 def labeling_functions(row: dict) -> dict[str, str | None]:
     return {
         "signal_measurements": _signal_measurement_vote(row["features"]),

@@ -125,6 +125,18 @@ jobs:
             --features build/silver-first/data/fma_features_v2.json \
             --heuristic-silver-threshold 0.75
 
+      - name: Audit Bass labeling-family coverage on train gold
+        run: |
+          python tools/model_training/bass_weak_supervision.py \
+            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            --output build/silver-first/data/bass_coverage_audit_unused.jsonl \
+            --report build/silver-first/data/bass_train_gold_coverage_audit.json \
+            --min-source-coverage 5 --audit-only
+          cat build/silver-first/data/bass_train_gold_coverage_audit.json
+          {
+            echo "## Bass train-gold labeling coverage audit"
+            cat build/silver-first/data/bass_train_gold_coverage_audit.json
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Evaluate Bass weak-supervision label model
         run: |
           python tools/model_training/bass_weak_supervision.py \

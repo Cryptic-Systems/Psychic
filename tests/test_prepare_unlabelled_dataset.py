@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.model_training.prepare_unlabelled_dataset import prepare, split_for_group
+from tools.model_training.prepare_unlabelled_dataset import (\n    CorruptAudioError, decode_to_wav, prepare, split_for_group,\n)
 
 
 class UnlabelledDatasetPreparationTests(unittest.TestCase):
@@ -98,6 +98,54 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
                  patch("subprocess.run", return_value=Result()):
                 with self.assertRaisesRegex(ValueError, "native feature extraction failed"):
                     prepare(lock, root, Path("extractor"), root / "out.jsonl")
+
+    def test_quarantines_corrupt_media_decode_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "broken.mp3"
+            source.write_bytes(b"broken media bytes")
+            lock = root / "manifest.lock.jsonl"
+            lock.write_text(json.dumps({
+                "id": "broken-1", "track_group_id": "track-broken",
+                "source_batch_run_id": "batch-002", "audio_file": "broken.mp3",
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "license": "CC0-1.0", "source": "fixture", "attribution": "creator",
+            }) + "\\n")
+            quarantine = root / "quarantine.jsonl"
+            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav",
+                       side_effect=CorruptAudioError("ffmpeg rejected corrupt media")):
+                with self.assertRaisesRegex(ValueError, "no eligible unlabelled audio records"):
+                    prepare(lock, root, Path("extractor"), root / "out.jsonl",
+                            quarantine_output=quarantine)
+            item = json.loads(quarantine.read_text().splitlines()[0])
+            self.assertEqual(item["record_id"], "broken-1")
+            self.assertEqual(item["source_batch_run_id"], "batch-002")
+            self.assertEqual(item["reason"], "corrupt_or_undecodable_media")
+
+    def test_decode_environment_failures_are_not_quarantined(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "audio.mp3"
+            source.write_bytes(b"not important")
+            with patch("tools.model_training.prepare_unlabelled_dataset.subprocess.run",
+                       side_effect=FileNotFoundError("ffmpeg executable missing")):
+                with self.assertRaisesRegex(FileNotFoundError, "ffmpeg executable missing"):
+                    decode_to_wav(source, Path(tmp) / "decoded.wav", "ffmpeg")
+
+    def test_only_known_ffmpeg_media_errors_are_classified_as_corrupt(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "audio.mp3"
+            source.write_bytes(b"not important")
+            with patch("tools.model_training.prepare_unlabelled_dataset.subprocess.run",
+                       side_effect=subprocess.CalledProcessError(
+                           1, ["ffmpeg"], stderr=b"Invalid data found when processing input")):
+                with self.assertRaisesRegex(CorruptAudioError, "corrupt/undecodable"):
+                    decode_to_wav(source, Path(tmp) / "decoded.wav", "ffmpeg")
+            with patch("tools.model_training.prepare_unlabelled_dataset.subprocess.run",
+                       side_effect=subprocess.CalledProcessError(
+                           1, ["ffmpeg"], stderr=b"Permission denied")):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    decode_to_wav(source, Path(tmp) / "decoded.wav", "ffmpeg")
 
     def test_rejects_bad_checksum_and_unapproved_license(self):
         with tempfile.TemporaryDirectory() as tmp:

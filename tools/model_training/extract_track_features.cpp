@@ -105,7 +105,20 @@ bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, 
     if (!snapshot.report_ready) { error = "Psychic analysis report not ready after " + std::to_string(total_frames) + " frames"; return false; }
     features = dsp::TrackContentFeatureExtractor::extract(snapshot.analysis);
     heuristic = dsp::BassCharacterIntelligence::classify(snapshot.analysis);
-    if (!features.valid) { error = "Psychic feature vector invalid"; return false; }
+    if (!features.valid) {
+        const auto& a = snapshot.analysis;
+        error = "feature validation rejected analysis (duration_s=" + std::to_string(a.duration_seconds) +
+            ", active_s=" + std::to_string(a.active_seconds) +
+            ", spectral_confidence=" + std::to_string(a.spectral_confidence) +
+            ", bass_prominence_db=" + std::to_string(a.bass_prominence_db) +
+            ", crest_p90_db=" + std::to_string(a.crest_p90_db) +
+            ", high_crest_ratio=" + std::to_string(a.high_crest_seconds_ratio) +
+            ", loudness_range_db=" + std::to_string(a.loudness_range_db) +
+            ", true_peak_confidence=" + std::to_string(a.true_peak_confidence) +
+            ", required_output_reduction_db=" + std::to_string(a.required_output_reduction_db) +
+            ", transition_s=" + std::to_string(a.transition_seconds) + ")";
+        return false;
+    }
     return true;
 }
 } // namespace

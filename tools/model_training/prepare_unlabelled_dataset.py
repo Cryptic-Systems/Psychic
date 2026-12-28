@@ -37,13 +37,32 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+class CorruptAudioError(ValueError):
+    """A deterministic media-container/bitstream failure, not an environment error."""
+
+
+_CORRUPT_MEDIA_MARKERS = (
+    "invalid data found when processing input",
+    "moov atom not found",
+    "ebml header parsing failed",
+    "could not find codec parameters",
+)
+
+
 def decode_to_wav(source: Path, destination: Path, ffmpeg: str) -> None:
-    subprocess.run(
-        [ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(source),
-         "-map", "0:a:0", "-vn", "-ac", "2", "-ar", "48000",
-         "-c:a", "pcm_f32le", "-f", "wav", str(destination)],
-        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-    )
+    try:
+        subprocess.run(
+            [ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(source),
+             "-map", "0:a:0", "-vn", "-ac", "2", "-ar", "48000",
+             "-c:a", "pcm_f32le", "-f", "wav", str(destination)],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+        )
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else str(exc.stderr or "")
+        normalized = detail.lower()
+        if any(marker in normalized for marker in _CORRUPT_MEDIA_MARKERS):
+            raise CorruptAudioError(f"ffmpeg rejected corrupt/undecodable media: {detail.strip()}") from exc
+        raise
 
 
 def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
@@ -82,7 +101,20 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             raise ValueError(f"manifest line {line_number}: cached audio SHA-256 mismatch")
         with tempfile.TemporaryDirectory(prefix="psychic-unlabelled-feature-") as temporary:
             wav = Path(temporary) / "decoded.wav"
-            decode_to_wav(source_path, wav, ffmpeg)
+            try:
+                decode_to_wav(source_path, wav, ffmpeg)
+            except CorruptAudioError as exc:
+                quarantined.append({
+                    "record_id": record_id,
+                    "track_group_id": group_id,
+                    "source_batch_run_id": item.get("source_batch_run_id") or item.get("run_id"),
+                    "audio_sha256": digest,
+                    "reason": "corrupt_or_undecodable_media",
+                    "detail": str(exc)[:1000],
+                    "source": item["source"],
+                    "license": item["license"],
+                })
+                continue
             completed = subprocess.run(
                 [str(extractor), str(wav)], check=False, text=True,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,

@@ -34,3 +34,27 @@ Keep the CSV columns intact. Fill `bass_character`, `label_confidence`, `review_
 `pilot/annotations/bass_gold_reviewed_v1.csv`
 
 The corpus workflow imports only rows marked `reviewed` or `adjudicated`. Pending rows are ignored. It rejects non-allowlisted tracks and refuses to overwrite conflicting existing gold labels. Silver labels are never converted into gold by this process.
+
+
+## Gold-free training policy (updated pilot)
+
+Human review is optional and is not a prerequisite for weak-label fitting or experimental training.
+The current label model uses the two available evidence families once each:
+(1) native-aligned signal measurements and (2) explicit metadata rules.
+It uses conservative, declared source weights and a uniform class prior; it does not
+claim to estimate source accuracy from unlabeled agreement. Rows are accepted as
+training-eligible only when both families corroborate the same class. A lone vote or
+disagreement abstains. Source coverage is calculated from train-split rows only;
+validation/test gold labels are evaluation-only.
+
+The trainer consumes only train-split gold targets and consensus-approved weak labels.
+Weak labels remain tier=silver and carry source=gold_free_weak_supervision. Existing
+uncorroborated silver targets are not automatically admitted to Bass training.
+Per-class minimum support remains a guard against emitting a head with missing classes;
+it can be met by sufficient consensus silver examples, not just human gold.
+
+This is a gold-free *consensus baseline*, not a fully identified latent-source model.
+With only two potentially dependent families, unsupervised source accuracies and true
+class priors are not identifiable. Agreement is not proof of correctness. The model
+remains research-only; synthetic fixtures test code paths, and independent gold is
+still required for credible accuracy/calibration claims and promotion.

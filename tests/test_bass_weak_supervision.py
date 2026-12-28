@@ -77,6 +77,19 @@ class BassWeakSupervisionTests(unittest.TestCase):
         votes = labeling_functions(item)
         self.assertEqual(set(votes), {"signal_measurements", "explicit_metadata"})
         self.assertEqual(votes["signal_measurements"], "transient_weighted")
+    def test_signal_family_matches_native_thresholds_without_bass_prominence_gate(self):
+        item = row("low-bass-prominence-feature", "deep_sub_dominant")
+        item["features"][10] = 0.10  # native DSP classifier does not gate on this feature
+        self.assertEqual(labeling_functions(item)["signal_measurements"],
+                         "deep_sub_dominant")
+
+    def test_signal_family_preserves_native_deep_before_transient_precedence(self):
+        item = row("deep-and-transient", "deep_sub_dominant")
+        item["features"][11] = 0.90
+        item["features"][12] = 0.50
+        self.assertEqual(labeling_functions(item)["signal_measurements"],
+                         "deep_sub_dominant")
+
     def test_validation_and_test_gold_are_not_required_for_fitting(self):
         rows = [row(f"train-{label}-{i}", label)
                 for label in LABELS for i in range(3)]

@@ -150,3 +150,13 @@ jobs:
             --dataset-repo "$DATASET_REPO" \
             --scope "$SCOPE" \
             --run-id "$RUN_ID"
+      - name: Preserve acquisition diagnostics even when an asset is rejected
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audio-acquisition-diagnostics-${{ inputs.run_id }}
+          path: |
+            ${{ runner.temp }}/psychic-audio-corpus/acquisition-report.json
+            ${{ runner.temp }}/psychic-audio-corpus/manifest.lock.jsonl
+          if-no-files-found: ignore
+          retention-days: 14

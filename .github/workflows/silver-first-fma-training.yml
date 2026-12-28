@@ -80,6 +80,21 @@ jobs:
               )
               Path(local).write_bytes(Path(downloaded).read_bytes())
               print(f"Downloaded {remote}")
+          reviewed = "pilot/annotations/bass_gold_reviewed_v1.csv"
+          if api.file_exists(
+              repo_id="innotrepid/psychic-bass-character-training", filename=reviewed,
+              repo_type="dataset"
+          ):
+              downloaded = hf_hub_download(
+                  repo_id="innotrepid/psychic-bass-character-training",
+                  repo_type="dataset", filename=reviewed, token=os.environ["HF_TOKEN"],
+              )
+              Path("build/silver-first/data/bass_gold_reviewed_v1.csv").write_bytes(
+                  Path(downloaded).read_bytes()
+              )
+              print(f"Downloaded completed human-review file: {reviewed}")
+          else:
+              print("No completed human-review CSV uploaded; base gold corpus unchanged.")
           PY
       - name: Build Psychic's native 19-feature extractor
         run: |
@@ -115,10 +130,20 @@ jobs:
             --annotations build/silver-first/data/fma_annotations_v1.json \
             --output build/silver-first/data/fma_flamingo_silver_v1.jsonl \
             --report build/silver-first/data/fma_flamingo_silver_report_v1.json
-      - name: Merge new silver rows and quarantine unresolved licenses
+      - name: Apply completed human Bass reviews and merge silver rows
         run: |
+          if [ -f build/silver-first/data/bass_gold_reviewed_v1.csv ]; then
+            python tools/model_training/apply_bass_gold_review_annotations.py \
+              build/silver-first/data/fma_base_corpus.jsonl \
+              --reviews build/silver-first/data/bass_gold_reviewed_v1.csv \
+              --output build/silver-first/data/fma_base_corpus_reviewed.jsonl \
+              --report build/silver-first/data/bass_gold_review_import_report.json
+          else
+            cp build/silver-first/data/fma_base_corpus.jsonl \
+              build/silver-first/data/fma_base_corpus_reviewed.jsonl
+          fi
           python tools/model_training/merge_silver_first_corpus.py \
-            build/silver-first/data/fma_base_corpus.jsonl \
+            build/silver-first/data/fma_base_corpus_reviewed.jsonl \
             build/silver-first/data/fma_flamingo_silver_v1.jsonl \
             --output build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
             --report build/silver-first/data/silver-first-corpus-report.json \
@@ -243,6 +268,7 @@ jobs:
               "data/bass_gold_review_queue.jsonl": f"{prefix}/bass_gold_review_queue.jsonl",
               "data/bass_gold_review_queue.csv": f"{prefix}/bass_gold_review_queue.csv",
               "data/bass_gold_review_queue_report.json": f"{prefix}/bass_gold_review_queue_report.json",
+              "data/bass_gold_review_import_report.json": f"{prefix}/bass_gold_review_import_report.json",
               "data/bass_weak_supervision_v1.jsonl": f"{prefix}/bass_weak_supervision_v1.jsonl",
               "data/bass_weak_supervision_report_v1.json": f"{prefix}/bass_weak_supervision_report_v1.json",
               "data/bass-weak-supervision-summary.json": f"{prefix}/bass-weak-supervision-summary.json",

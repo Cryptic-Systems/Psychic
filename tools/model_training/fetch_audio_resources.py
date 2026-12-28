@@ -178,7 +178,9 @@ def _sha256(path: Path) -> str:
 
 def derive_split_group_id(row: dict) -> tuple[str, str]:
     """Prefer explicit grouping, then artist, album, and finally track identity."""
-    if row.get("split_group_id"):
+    # A split group identical to track_group_id is only track-level isolation,
+    # not a meaningful explicit grouping; prefer artist/album metadata instead.
+    if row.get("split_group_id") and row["split_group_id"] != row["track_group_id"]:
         return row["split_group_id"], "explicit"
     artist = row.get("artist_id") or row.get("artist")
     if artist:

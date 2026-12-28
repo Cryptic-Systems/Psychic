@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Build an auditable, gold-calibrated weak label model for bass character.
+"""Build an auditable, gold-free consensus weak label model for bass character.
 
 The model combines two evidence families:
   * one signal-measurement labeling function, which arbitrates between spectral
     shape and transient/dynamics rules rather than counting correlated rules twice;
   * explicit bass-character language already extracted from licensed metadata.
 
-Source reliability is estimated from TRAIN-SPLIT HUMAN-GOLD rows only. Validation
-and test gold labels are read only after predictions are produced, for evaluation.
+Source weights are conservative declared priors, not empirically measured accuracy.
+Gold labels are excluded from fitting and retained for optional evaluation only.
 The native heuristic is retained as a comparison baseline, not counted as an
 independent vote because it consumes overlapping signal measurements.
 """
@@ -211,70 +211,47 @@ def audit_train_gold_coverage(rows: list[dict], min_coverage: int = 5) -> dict:
 
 
 def fit_source_models(rows: list[dict], min_coverage: int = 5) -> dict:
-    train_gold = [r for r in rows if r["split"] == "train" and _gold_label(r)]
-    if not train_gold:
-        raise ValueError("at least one train-split determinate human-gold row is required")
-    priors = Counter(_gold_label(r) for r in train_gold)
-    prior_total = sum(priors.values()) + len(LABELS)
-    class_prior = {label: (priors[label] + 1.0) / prior_total for label in LABELS}
+    """Gold-free consensus with declared source priors, not claimed accuracy."""
+    coverage = Counter()
+    for row in rows:
+        for family, vote in labeling_functions(row).items():
+            if vote in LABELS:
+                coverage[family] += 1
     models = {}
-    for family in FAMILIES:
-        # Rows are counted once per family. Laplace smoothing prevents zero likelihoods.
-        matrix = {truth: Counter() for truth in LABELS}
-        coverage = 0
-        for row in train_gold:
-            vote = labeling_functions(row)[family]
-            if vote is not None:
-                matrix[_gold_label(row)][vote] += 1
-                coverage += 1
-        if coverage < min_coverage:
-            models[family] = {"enabled": False, "coverage": coverage,
-                              "reason": "insufficient_train_gold_coverage"}
-            continue
-        conditional = {}
-        for truth in LABELS:
-            total = sum(matrix[truth].values()) + len(LABELS)
-            conditional[truth] = {
-                vote: (matrix[truth][vote] + 1.0) / total for vote in LABELS
-            }
-        models[family] = {
-            "enabled": True,
-            "coverage": coverage,
-            "confusion": {truth: dict(sorted(matrix[truth].items())) for truth in LABELS},
-            "p_vote_given_truth": conditional,
-        }
+    for family, prior_weight in (("signal_measurements", 1.0),
+                                 ("explicit_metadata", 0.85)):
+        models[family] = {"enabled": coverage[family] > 0,
+                          "coverage": coverage[family], "prior_weight": prior_weight,
+                          "reliability_estimation": "not_identifiable_without_independent_gold"}
     if not any(model["enabled"] for model in models.values()):
-        raise ValueError("no labeling-function family has sufficient train-gold coverage")
-    return {
-        "class_prior": class_prior,
-        "source_models": models,
-        "calibration_split": "train_gold_only",
-        "min_source_coverage": min_coverage,
-    }
+        raise ValueError("no usable weak-label source votes in dataset")
+    return {"class_prior": {label: 1.0 / len(LABELS) for label in LABELS},
+            "source_models": models, "calibration_split": "gold_free_fixed_source_priors",
+            "gold_rows_used_for_fitting": 0, "min_source_coverage": min_coverage,
+            "method": "conservative_weighted_consensus",
+            "limitation": "Agreement is not truth; source accuracy is not empirically estimated."}
 
 
 def posterior_for(row: dict, fitted: dict) -> dict:
     votes = labeling_functions(row)
-    log_scores = {}
-    for truth in LABELS:
-        score = math.log(fitted["class_prior"][truth])
-        for family, vote in votes.items():
-            model = fitted["source_models"][family]
-            if model["enabled"] and vote is not None:
-                score += math.log(model["p_vote_given_truth"][truth][vote])
-        log_scores[truth] = score
-    peak = max(log_scores.values())
-    exps = {label: math.exp(score - peak) for label, score in log_scores.items()}
+    scores = {label: math.log(fitted["class_prior"][label]) for label in LABELS}
+    active = []
+    for family, vote in votes.items():
+        model = fitted["source_models"][family]
+        if model["enabled"] and vote in LABELS:
+            scores[vote] += float(model["prior_weight"])
+            active.append((family, vote))
+    peak = max(scores.values())
+    exps = {label: math.exp(score - peak) for label, score in scores.items()}
     total = sum(exps.values())
     probabilities = {label: exps[label] / total for label in LABELS}
     best = max(LABELS, key=lambda label: probabilities[label])
-    return {
-        "probabilities": probabilities,
-        "prediction": best if probabilities[best] >= 0.55 else None,
-        "max_probability": probabilities[best],
-        "abstained": probabilities[best] < 0.55,
-        "votes": votes,
-    }
+    corroborated = len({family for family, _ in active}) >= 2
+    accepted = corroborated and probabilities[best] >= 0.65
+    return {"probabilities": probabilities, "prediction": best if accepted else None,
+            "max_probability": probabilities[best], "abstained": not accepted,
+            "votes": votes, "corroborated": corroborated,
+            "evidence_family_count": len({family for family, _ in active})}
 
 
 def _metrics(rows: list[dict], predictions: dict[str, dict]) -> dict:
@@ -346,9 +323,9 @@ def build(input_path: Path, output_path: Path, report_path: Path,
         item = dict(row)
         item["bass_weak_supervision"] = {
             **predictions[row["record_id"]],
-            "label_model_version": "bass-label-model-v0.1",
+            "label_model_version": "bass-label-model-v0.2-gold-free",
             "source_families": list(FAMILIES),
-            "gold_used_for_calibration": row["split"] == "train" and _gold_label(row) is not None,
+            "gold_used_for_calibration": False,
             "training_eligible": (
                 row["split"] == "train" and _gold_label(row) is None
                 and not predictions[row["record_id"]]["abstained"]
@@ -370,6 +347,7 @@ def build(input_path: Path, output_path: Path, report_path: Path,
         "split_counts": dict(sorted(Counter(r["split"] for r in rows).items())),
         "train_gold_counts": dict(sorted(Counter(_gold_label(r) for r in rows
                                                  if r["split"] == "train" and _gold_label(r)).items())),
+        "gold_rows_used_for_fitting": 0,
         "source_models": fitted,
         "evaluation": split_metrics,
         "native_heuristic_is_baseline_only": True,

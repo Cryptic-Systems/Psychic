@@ -1,0 +1,87 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tools.model_training.prepare_unlabelled_dataset import prepare, split_for_group
+
+
+class UnlabelledDatasetPreparationTests(unittest.TestCase):
+    def test_split_is_deterministic(self):
+        self.assertEqual(split_for_group("artist:fixture"), split_for_group("artist:fixture"))
+
+    def test_extracts_features_without_inventing_labels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            audio = root / "audio"
+            audio.mkdir()
+            source = audio / "fixture.mp3"
+            source.write_bytes(b"fixture audio bytes")
+            lock = root / "manifest.lock.jsonl"
+            lock.write_text(json.dumps({
+                "id": "record-1", "track_group_id": "track-1",
+                "split_group_id": "artist:fixture", "audio_file": "audio/fixture.mp3",
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "license": "CC0-1.0", "source": "fixture source",
+                "attribution": "Fixture Artist — Fixture Track",
+            }) + "\n")
+            class Result:
+                stdout = json.dumps({
+                    "features": [0.5] * 19,
+                    "heuristic": {"label": "deep_sub_dominant", "confidence": 0.8},
+                })
+                stderr = ""
+            def fake_decode(src, dst, ffmpeg):
+                dst.write_bytes(b"decoded wav")
+            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav", side_effect=fake_decode), \
+                 patch("subprocess.run", return_value=Result()):
+                summary = prepare(lock, root, Path("extractor"), root / "out.jsonl")
+            row = json.loads((root / "out.jsonl").read_text().splitlines()[0])
+            self.assertEqual(summary["records"], 1)
+            self.assertEqual(summary["bass_labels_created"], 0)
+            self.assertEqual(row["targets"]["bass_character"], None)
+            self.assertEqual(row["weak_sources"], {})
+            self.assertEqual(row["heuristic"]["label"], "deep_sub_dominant")
+            self.assertEqual(row["provenance"]["audio_sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
+
+    def test_rejects_bad_checksum_and_unapproved_license(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "track.wav"
+            source.write_bytes(b"audio")
+            base = {
+                "id": "record-1", "track_group_id": "track-1",
+                "audio_file": "track.wav", "sha256": "0" * 64,
+                "license": "CC-BY-NC-4.0", "source": "dataset",
+                "attribution": "creator",
+            }
+            lock = root / "lock.jsonl"
+            lock.write_text(json.dumps(base) + "\n")
+            with self.assertRaisesRegex(ValueError, "license not allowlisted"):
+                prepare(lock, root, Path("extractor"), root / "out.jsonl")
+
+    def test_rejects_path_traversal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root.parent / "outside.wav"
+            outside.write_bytes(b"audio")
+            try:
+                row = {
+                    "id": "record-1", "track_group_id": "track-1",
+                    "audio_file": "../outside.wav",
+                    "sha256": hashlib.sha256(b"audio").hexdigest(),
+                    "license": "CC0-1.0", "source": "dataset",
+                    "attribution": "creator",
+                }
+                lock = root / "lock.jsonl"
+                lock.write_text(json.dumps(row) + "\n")
+                with self.assertRaisesRegex(ValueError, "escapes cache"):
+                    prepare(lock, root, Path("extractor"), root / "out.jsonl")
+            finally:
+                outside.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

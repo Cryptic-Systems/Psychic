@@ -213,9 +213,13 @@ def train(path: Path, output: Path, min_bass_per_class: int = 5,
     train_rows = [r for r in rows if r["split"] == "train"]
     val_rows = [r for r in rows if r["split"] == "validation"]
     test_rows = [r for r in rows if r["split"] == "test"]
-    # Consume gold-free posterior labels only when both evidence families corroborate.
+    # Gold is authoritative. Silver is admitted only from explicit, audited
+    # weak-supervision sources: consensus posterior, the native DSP heuristic
+    # (distillation at a deliberately low weight), or explicit metadata rules.
+    # Arbitrary/unattributed silver targets remain excluded.
     bass_candidates = []
     weak_label_rows = 0
+    weak_source_counts = Counter()
     for row in train_rows:
         target = row.get("targets", {}).get("bass_character")
         if isinstance(target, dict) and target.get("tier") == "gold":
@@ -234,6 +238,42 @@ def train(path: Path, output: Path, min_bass_per_class: int = 5,
             }
             bass_candidates.append(pseudo)
             weak_label_rows += 1
+            weak_source_counts["gold_free_weak_supervision"] += 1
+            continue
+        # Existing heuristic silver is an allowed weak label, not independent
+        # corroboration. Require exact agreement with the recorded native
+        # heuristic output and its original confidence gate.
+        if (isinstance(target, dict) and target.get("tier") == "silver"
+                and target.get("source") == "autonomous_dsp_heuristic"
+                and target.get("label") in BASS_REQUIRED_LABELS):
+            heuristic = row.get("heuristic") or {}
+            try:
+                target_confidence = float(target.get("confidence", 0.0))
+                heuristic_confidence = float(heuristic.get("confidence", 0.0))
+            except (TypeError, ValueError):
+                continue
+            if (heuristic.get("label") != target["label"]
+                    or not math.isfinite(target_confidence)
+                    or not math.isfinite(heuristic_confidence)
+                    or target_confidence < 0.75 or heuristic_confidence < 0.75):
+                continue
+            bass_candidates.append(row)
+            weak_label_rows += 1
+            weak_source_counts["autonomous_dsp_heuristic"] += 1
+            continue
+        # Explicit metadata weak labels are admitted at the ordinary silver
+        # weight; they remain metadata-derived, not audio-ground-truth labels.
+        if (isinstance(target, dict) and target.get("tier") == "silver"
+                and target.get("source") == "explicit_metadata_rule"
+                and target.get("label") in BASS_REQUIRED_LABELS):
+            try:
+                confidence = float(target.get("confidence", 0.0))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(confidence) and confidence >= min_silver_confidence:
+                bass_candidates.append(row)
+                weak_label_rows += 1
+                weak_source_counts["explicit_metadata_rule"] += 1
     bass_train = [r for r in bass_candidates
                   if r["targets"]["bass_character"].get("tier") == "gold"
                   or float(r["targets"]["bass_character"].get("confidence", 0)) >= min_silver_confidence]
@@ -304,7 +344,9 @@ def train(path: Path, output: Path, min_bass_per_class: int = 5,
             "required_classes": list(BASS_REQUIRED_LABELS),
             "minimum_training_examples_per_class": min_bass_per_class,
             "gold_free_weak_label_examples": weak_label_rows,
+            "weak_label_examples_by_source": dict(sorted(weak_source_counts.items())),
             "silver_examples_excluded_below_confidence": excluded_low_confidence_silver,
+            "silver_admission_policy": "allowlisted_sources_only; native DSP silver requires label agreement and >=0.75 source confidence; consensus labels require two-family agreement; metadata labels remain silver",
             "classes_below_minimum": dict(sorted(missing.items())),
             "artifact": bass_artifact,
             "evaluation_policy": "validation and test metrics use gold-tier rows only; silver rows are train-only",

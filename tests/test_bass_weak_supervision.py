@@ -161,7 +161,9 @@ class BassWeakSupervisionTests(unittest.TestCase):
             root = Path(tmp)
             source = root / "in.jsonl"
             source.write_text("".join(json.dumps(x) + "\n" for x in rows))
-            report = build(source, root / "out.jsonl", root / "report.json", 3)
+            # This fixture has one metadata vote; use a matching minimum so
+            # the test isolates preservation/eligibility rather than coverage.
+            report = build(source, root / "out.jsonl", root / "report.json", 1)
             output = [json.loads(line) for line in (root / "out.jsonl").read_text().splitlines()]
             original = next(x for x in output if x["record_id"] == "silver-row")
             self.assertEqual(original["targets"]["bass_character"]["tier"], "silver")

@@ -36,6 +36,7 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
     merged={canonical_id(r["track_id"]):r for r in base.get("records",[])}
     metadata=[]
     skipped_existing=0
+    quarantined=[]
     seen=set()
     for raw in archive.get("records",[]):
         tid=canonical_id(raw.get("track_id"))
@@ -49,7 +50,12 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
             raise ValueError(f"{tid}: archive/inventory attribution metadata mismatch")
         track_url = candidate.get("track_url")
         if not isinstance(track_url, str) or not track_url.startswith("https://"):
-            raise ValueError(f"{tid}: missing HTTPS track-level licence evidence URL")
+            quarantined.append({
+                "track_id": tid,
+                "reason": "missing_or_invalid_https_track_level_license_evidence_url",
+                "license": raw.get("license"),
+            })
+            continue
         features=raw.get("features")
         if not isinstance(features,list) or len(features)!=19 or any(
             isinstance(x,bool) or not isinstance(x,(int,float)) or not math.isfinite(x) or not 0<=x<=1 for x in features
@@ -91,7 +97,9 @@ def bridge(base_path, archive_path, candidates_path, out_features, out_metadata,
     Path(out_metadata).parent.mkdir(parents=True,exist_ok=True)
     Path(out_metadata).write_text("".join(json.dumps(x,sort_keys=True)+"\n" for x in metadata),encoding="utf-8")
     report={"archive_records_seen":len(seen),"archive_records_added":len(metadata),
-            "already_identical_records":skipped_existing,"combined_feature_records":len(out["records"]),
+            "already_identical_records":skipped_existing,
+            "quarantined_records":len(quarantined),"quarantine":quarantined,
+            "combined_feature_records":len(out["records"]),
             "license_allowlist":["CC0-1.0","CC-BY-4.0"],
             "metadata_labels_fabricated":False,"heuristics_are_gold":False,
             "raw_audio_copied":False}

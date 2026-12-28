@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.model_training.fetch_audio_resources import (
-    _validate_public_https_url, fetch_manifest, validate_manifest,
+    _validate_public_https_url, derive_split_group_id, fetch_manifest, validate_manifest,
 )
 
 
@@ -27,6 +27,18 @@ def item(**overrides):
 
 
 class AudioResourceFetcherTests(unittest.TestCase):
+    def test_split_group_prefers_explicit_then_artist_then_album_then_track(self):
+        base, _ = item()
+        self.assertEqual(derive_split_group_id({**base, "artist": "Artist A"}), ("artist:artist a", "artist"))
+        self.assertEqual(derive_split_group_id({**base, "album_id": "Album-9"}), ("album:album-9", "album"))
+        self.assertEqual(derive_split_group_id({**base, "split_group_id": "curated:group"}), ("curated:group", "explicit"))
+        self.assertEqual(derive_split_group_id(base), ("track-001", "track_fallback"))
+
+    def test_artist_group_is_stable_across_tracks_and_batches(self):
+        first, _ = item(id="sample-a", track_group_id="track-a", artist="Same Artist")
+        second, _ = item(id="sample-b", track_group_id="track-b", artist=" same artist ")
+        self.assertEqual(derive_split_group_id(first)[0], derive_split_group_id(second)[0])
+
     def test_accepts_explicit_commercially_compatible_license(self):
         row, _ = item()
         self.assertEqual(validate_manifest([row]), [])
@@ -64,6 +76,9 @@ class AudioResourceFetcherTests(unittest.TestCase):
             self.assertEqual(result["assets"], 1)
             lock = (output / "manifest.lock.jsonl").read_text(encoding="utf-8")
             self.assertIn('"license": "CC-BY-4.0"', lock)
+            self.assertIn('"split_group_method": "track_fallback"', lock)
+            report = json.loads((output / "acquisition-report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["split_grouping"]["track_fallback"], 1)
             audio = output / "audio" / "sample-001.wav"
             self.assertTrue(audio.exists())
             self.assertEqual(hashlib.sha256(audio.read_bytes()).hexdigest(), row["sha256"])

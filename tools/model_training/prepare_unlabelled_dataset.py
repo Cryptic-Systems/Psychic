@@ -91,13 +91,13 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
         group_id = item["track_group_id"]
         stored_split_group = item.get("split_group_id")
         stored_method = item.get("split_group_method")
-        if stored_method == "explicit":
+        if stored_method == "explicit" and stored_split_group != group_id:
             split_group_id = stored_split_group
             grouping_method = "explicit"
-        elif stored_method not in (None, "artist", "album", "track_fallback", "legacy_or_track_fallback"):
+        elif stored_method not in (None, "artist", "album", "track_fallback", "legacy_or_track_fallback", "explicit"):
             raise ValueError(f"manifest line {line_number}: unsupported split_group_method {stored_method!r}")
-        elif stored_method is None and stored_split_group and stored_split_group != group_id:
-            # Preserve custom legacy groups, but recognize the old generated track-id default.
+        elif stored_method in (None, "explicit") and stored_split_group and stored_split_group != group_id:
+            # Preserve custom legacy groups, but recognize track-id defaults as non-grouping.
             split_group_id = stored_split_group
             grouping_method = "explicit"
         else:

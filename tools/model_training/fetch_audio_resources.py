@@ -154,7 +154,7 @@ def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dic
     first_error: str | None = None
     for row in rows:
         suffix = Path(urllib.parse.urlparse(row["url"]).path).suffix.lower()
-        if not re.fullmatch(r"\\.[a-z0-9]{1,8}", suffix):
+        if not re.fullmatch(r"\.[a-z0-9]{1,8}", suffix):
             suffix = ".audio"
         audio_path = output_dir / "audio" / f"{row['id']}{suffix}"
         try:
@@ -190,7 +190,7 @@ def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dic
     lock_tmp = lock_path.with_suffix(".tmp")
     with lock_tmp.open("w", encoding="utf-8") as lock:
         for record in accepted:
-            lock.write(json.dumps(record, sort_keys=True) + "\\n")
+            lock.write(json.dumps(record, sort_keys=True) + "\n")
     lock_tmp.replace(lock_path)
     report = {
         "schema_version": 1,
@@ -202,7 +202,7 @@ def fetch_manifest(manifest_path: Path, output_dir: Path, max_gib: float) -> dic
         "rejections": rejected,
     }
     report_tmp = report_path.with_suffix(".tmp")
-    report_tmp.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    report_tmp.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report_tmp.replace(report_path)
     if first_error:
         raise ValueError(

@@ -64,7 +64,7 @@ class BassWeakSupervisionTests(unittest.TestCase):
             for index in range(3):
                 rows.append(row(f"{label}-{index}", label))
         fitted = fit_source_models(rows, min_coverage=3)
-        self.assertEqual(fitted["calibration_split"], "train_gold_only")
+        self.assertEqual(fitted["calibration_split"], "gold_free_fixed_source_priors")
         self.assertTrue(fitted["source_models"]["signal_measurements"]["enabled"])
         prediction = posterior_for(row("unseen", "deep_sub_dominant", tier="silver"), fitted)
         self.assertAlmostEqual(sum(prediction["probabilities"].values()), 1.0)
@@ -105,7 +105,7 @@ class BassWeakSupervisionTests(unittest.TestCase):
         rows += [row("validation-a", "deep_sub_dominant", "validation"),
                  row("test-a", "upper_bass_dominant", "test")]
         fitted = fit_source_models(rows, min_coverage=3)
-        self.assertEqual(fitted["calibration_split"], "train_gold_only")
+        self.assertEqual(fitted["calibration_split"], "gold_free_fixed_source_priors")
 
     def test_metadata_evidence_survives_gold_override(self):
         source_rows = []
@@ -147,6 +147,30 @@ class BassWeakSupervisionTests(unittest.TestCase):
             self.assertTrue(original["bass_weak_supervision"]["training_eligible"])
             self.assertTrue(report["silver_never_promoted_to_gold"])
             self.assertFalse(report["validation_test_gold_used_for_fitting"])
+
+    def test_gold_free_fit_needs_no_gold_and_ignores_holdout_features(self):
+        rows = []
+        for label in LABELS:
+            item = row("train-" + label, label, tier="silver")
+            item["weak_sources"] = {"bass_character_metadata": {
+                "label": label, "source": "explicit_metadata_rule",
+            }}
+            rows.append(item)
+        holdout = row("validation-only", "deep_sub_dominant", "validation", tier="gold")
+        holdout["features"][18] = 0.0
+        rows.append(holdout)
+        fitted = fit_source_models(rows, min_coverage=1)
+        self.assertEqual(fitted["gold_rows_used_for_fitting"], 0)
+        self.assertEqual(fitted["calibration_split"], "gold_free_fixed_source_priors")
+        self.assertTrue(fitted["source_models"]["signal_measurements"]["enabled"])
+        self.assertTrue(fitted["source_models"]["explicit_metadata"]["enabled"])
+
+    def test_single_family_vote_abstains_instead_of_becoming_training_label(self):
+        item = row("single-source", "deep_sub_dominant", tier="silver")
+        fitted = fit_source_models([item], min_coverage=1)
+        prediction = posterior_for(item, fitted)
+        self.assertTrue(prediction["abstained"])
+        self.assertIsNone(prediction["prediction"])
 
 
 if __name__ == "__main__":

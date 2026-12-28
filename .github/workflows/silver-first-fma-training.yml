@@ -117,6 +117,32 @@ jobs:
             --features build/silver-first/data/fma_features_v2.json \
             --heuristic-silver-threshold 0.75
 
+      - name: Evaluate Bass weak-supervision label model
+        run: |
+          python tools/model_training/bass_weak_supervision.py \
+            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            --output build/silver-first/data/bass_weak_supervision_v1.jsonl \
+            --report build/silver-first/data/bass_weak_supervision_report_v1.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("build/silver-first/data/bass_weak_supervision_report_v1.json").read_text())
+          summary = {
+              "label_model_version": report["label_model_version"],
+              "records": report["records"],
+              "train_gold_counts": report["train_gold_counts"],
+              "source_models": report["source_models"],
+              "validation_gold_metrics": report["evaluation"]["validation"],
+              "test_gold_metrics": report["evaluation"]["test"],
+              "silver_never_promoted_to_gold": report["silver_never_promoted_to_gold"],
+              "validation_test_gold_used_for_fitting": report["validation_test_gold_used_for_fitting"],
+              "deployment": report["deployment"],
+          }
+          Path("build/silver-first/data/bass-weak-supervision-summary.json").write_text(
+              json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(summary, indent=2))
+          PY
       - name: Train confidence-weighted silver-first model
         env:
           TRAINING_EPOCHS: ${{ inputs.epochs || '300' }}
@@ -182,6 +208,9 @@ jobs:
               "data/fma_flamingo_silver_v1.jsonl": "pilot/exports/fma_flamingo_silver_v1.jsonl",
               "data/fma_flamingo_silver_report_v1.json": "pilot/exports/fma_flamingo_silver_report_v1.json",
               "data/fma_silver_first_corpus_v2.jsonl": "pilot/exports/fma_silver_first_corpus_v2.jsonl",
+              "data/bass_weak_supervision_v1.jsonl": f"{prefix}/bass_weak_supervision_v1.jsonl",
+              "data/bass_weak_supervision_report_v1.json": f"{prefix}/bass_weak_supervision_report_v1.json",
+              "data/bass-weak-supervision-summary.json": f"{prefix}/bass-weak-supervision-summary.json",
               "data/silver-first-corpus-report.json": "pilot/exports/silver-first-corpus-report.json",
               "data/acquisition-report.json": f"{prefix}/acquisition-report.json",
               "data/fma_archive_bridge_report.json": f"{prefix}/fma_archive_bridge_report.json",

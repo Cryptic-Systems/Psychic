@@ -1,14 +1,28 @@
-name: Acquire licensed audio resources
+name: Reusable licensed audio corpus acquisition
 
 on:
   workflow_dispatch:
     inputs:
       manifest_url:
-        description: Public HTTPS URL to a JSON acquisition manifest
+        description: HTTPS URL to a JSON manifest with per-track licence, attribution, size and SHA-256
+        required: true
+        type: string
+      dataset_repo:
+        description: Private Hugging Face dataset repository (owner/name)
+        required: true
+        type: string
+        default: innotrepid/psychic-audio-corpus
+      scope:
+        description: Use shared for source audio reusable by every specialist
+        required: true
+        type: string
+        default: shared
+      run_id:
+        description: Unique run identifier; use a new value for each batch
         required: true
         type: string
       runner:
-        description: Use a persistent self-hosted runner for large corpora
+        description: ubuntu-latest for pilot batches; self-hosted for larger corpora
         required: true
         type: choice
         options:
@@ -26,52 +40,59 @@ permissions:
 
 jobs:
   acquire:
-    name: Verify and cache licensed audio
+    name: Verify, download and privately store licensed audio
     runs-on: ${{ inputs.runner == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install upload dependency
+        run: python -m pip install --upgrade huggingface_hub
       - name: Validate manifest URL
-        shell: bash
         env:
           MANIFEST_URL: ${{ inputs.manifest_url }}
         run: |
           python - <<'PY'
           import os
           from urllib.parse import urlparse
-          url = urlparse(os.environ["MANIFEST_URL"])
-          if url.scheme != "https" or not url.hostname:
-              raise SystemExit("manifest_url must be an HTTPS URL")
+          parsed = urlparse(os.environ["MANIFEST_URL"])
+          if parsed.scheme != "https" or not parsed.hostname:
+              raise SystemExit("manifest_url must be HTTPS")
+          if parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
+              raise SystemExit("local manifest hosts are not allowed")
           PY
-      - name: Download, license-check and verify assets
-        shell: bash
+      - name: Download bounded manifest
         env:
           MANIFEST_URL: ${{ inputs.manifest_url }}
+        run: |
+          python - <<'PY'
+          import os, urllib.request
+          request = urllib.request.Request(
+              os.environ["MANIFEST_URL"],
+              headers={"User-Agent": "Psychic-Audio-Corpus/1.0"},
+          )
+          with urllib.request.urlopen(request, timeout=60) as response:
+              data = response.read(10 * 1024 * 1024 + 1)
+          if len(data) > 10 * 1024 * 1024:
+              raise SystemExit("manifest exceeds 10 MiB")
+          with open("dataset-manifest.json", "wb") as output:
+              output.write(data)
+          PY
+      - name: Verify, download and upload to private Hugging Face dataset
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          DATASET_REPO: ${{ inputs.dataset_repo }}
+          SCOPE: ${{ inputs.scope }}
+          RUN_ID: ${{ inputs.run_id }}
           MAX_GIB: ${{ inputs.max_gib }}
         run: |
           set -euo pipefail
-          python - <<'PY'
-          import json, os, urllib.request
-          request = urllib.request.Request(os.environ["MANIFEST_URL"],
-              headers={"User-Agent": "Psychic-Audio-Dataset/1.0"})
-          with urllib.request.urlopen(request, timeout=60) as response:
-              payload = response.read(10 * 1024 * 1024 + 1)
-          if len(payload) > 10 * 1024 * 1024:
-              raise SystemExit("manifest exceeds 10 MiB")
-          json.loads(payload)
-          with open("dataset-manifest.json", "wb") as output:
-              output.write(payload)
-          PY
-          python tools/model_training/fetch_audio_resources.py dataset-manifest.json \
-            --output "$RUNNER_WORKSPACE/psychic-audio-cache" --max-gib "$MAX_GIB"
-      - name: Upload provenance lock (not audio)
-        uses: actions/upload-artifact@v4
-        with:
-          name: psychic-audio-provenance-${{ github.run_id }}
-          path: ${{ runner.workspace }}/psychic-audio-cache/manifest.lock.jsonl
-          if-no-files-found: error
-          retention-days: 90
+          python tools/model_training/acquire_audio_corpus.py dataset-manifest.json \
+            --output "$RUNNER_TEMP/psychic-audio-corpus" \
+            --max-gib "$MAX_GIB" \
+            --dataset-repo "$DATASET_REPO" \
+            --scope "$SCOPE" \
+            --run-id "$RUN_ID"

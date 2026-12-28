@@ -164,6 +164,7 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             "record_id": record_id,
             "track_group_id": group_id,
             "split_group_id": split_group_id,
+            "split_group_method": item.get("split_group_method", "legacy_or_track_fallback"),
             "split": prior_split,
             "feature_schema_version": 1,
             "features": features,
@@ -175,6 +176,8 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
                 "license": item["license"],
                 "attribution": item["attribution"],
                 "audio_sha256": digest,
+                **{key: item[key] for key in ("artist_id", "artist", "album_id", "album")
+                   if isinstance(item.get(key), str) and item[key].strip()},
             },
         })
     if quarantine_output is not None:
@@ -201,6 +204,9 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
         "quarantined_records": len(quarantined),
         "quarantine_reasons": dict(sorted(Counter(row["reason"] for row in quarantined).items())),
         "split_groups": len(seen_groups),
+        "split_grouping_methods": dict(sorted(Counter(
+            row.get("split_group_method", "legacy_or_track_fallback") for row in records
+        ).items())),
         "records_by_split": {
             split: sum(row["split"] == split for row in records)
             for split in ("train", "validation", "test")

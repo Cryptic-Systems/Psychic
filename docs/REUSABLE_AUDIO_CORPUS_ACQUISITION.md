@@ -48,3 +48,25 @@ Gold validation/test partitions remain separately governed by the training pipel
 Downloads are checksum- and byte-count-verified, bounded by `max_gib`, and cached
 outside Git. The HF destination is created private. The manifest must be hosted at a
 public HTTPS URL reachable by GitHub Actions; audio URLs must also be HTTPS.
+
+## FMA CC0 source adapter (first source)
+
+Run **Acquire FMA CC0 audio into shared corpus** in Actions. The adapter queries the
+Hugging Face Dataset Viewer for the FMA collection
+`benjamin-paine/free-music-archive-commercial-16khz-full`, filters the track-level
+`license` ClassLabel to index `6` (CC0 1.0), requires an original Free Music Archive
+track page, downloads each audio file once, computes exact bytes and SHA-256, and
+writes a manifest for the shared uploader. The audio is cached locally before upload
+so expiring Dataset Viewer audio URLs are not fetched a second time.
+
+The first batch defaults to 250 tracks. There are 752 CC0 rows in the currently
+indexed Dataset Viewer result, but not every row is guaranteed to have a usable
+audio object or original FMA page; the run report is authoritative for how many
+actually pass. Continue with later offsets only after inspecting the prior run's
+manifest and counts. Do not treat the dataset's licence class as a specialist label.
+
+The source adapter is generic: future compatible Hugging Face Audio datasets can
+use `build_hf_audio_manifest.py` with their own dataset/config/split, filter, and
+explicit row-value-to-SPDX mapping. Every source still needs individual track-level
+commercial-use rights. It does not infer or loosen licensing from a repository-level
+licence.

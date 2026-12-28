@@ -45,13 +45,14 @@ float decode(const unsigned char* p, uint16_t format, uint16_t bits) {
     }
     return 0.f;
 }
-bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, dsp::BassCharacterReport& heuristic) {
+bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, dsp::BassCharacterReport& heuristic, std::string& error) {
     std::ifstream in(path, std::ios::binary);
-    if (!in) return false;
+    if (!in) { error = "cannot open WAV"; return false; }
     unsigned char riff[12];
     if (!read_exact(in, riff, sizeof(riff)) ||
-        std::memcmp(riff, "RIFF", 4) != 0 || std::memcmp(riff + 8, "WAVE", 4) != 0)
-        return false;
+        std::memcmp(riff, "RIFF", 4) != 0 || std::memcmp(riff + 8, "WAVE", 4) != 0) {
+        error = "missing RIFF/WAVE header"; return false;
+    }
     uint16_t format = 0, channels = 0, bits = 0, block_align = 0;
     uint32_t sample_rate = 0, data_size = 0;
     std::streampos data_start = std::streampos(-1);
@@ -60,9 +61,9 @@ bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, 
         if (!read_exact(in, chunk, sizeof(chunk))) break;
         const uint32_t size = u32(chunk + 4);
         if (std::memcmp(chunk, "fmt ", 4) == 0) {
-            if (size < 16 || size > 4096) return false;
+            if (size < 16 || size > 4096) { error = "invalid fmt chunk size"; return false; }
             std::vector<unsigned char> fmt(size);
-            if (!read_exact(in, fmt.data(), size)) return false;
+            if (!read_exact(in, fmt.data(), size)) { error = "truncated fmt chunk"; return false; }
             format = u16(fmt.data());
             channels = u16(fmt.data() + 2);
             sample_rate = u32(fmt.data() + 4);
@@ -77,13 +78,12 @@ bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, 
             in.seekg(static_cast<std::streamoff>(size + (size & 1U)), std::ios::cur);
         }
     }
-    if (data_start == std::streampos(-1) || channels == 0 || channels > 8 ||
-        sample_rate < 8000 || sample_rate > 384000 ||
-        !((format == 1 && (bits == 16 || bits == 24 || bits == 32)) ||
-          (format == 3 && bits == 32)) ||
-        block_align != channels * (bits / 8) || block_align == 0 ||
-        data_size < block_align || data_size % block_align != 0)
-        return false;
+    if (data_start == std::streampos(-1)) { error = "missing data chunk"; return false; }
+    if (channels == 0 || channels > 8) { error = "unsupported channel count: " + std::to_string(channels); return false; }
+    if (sample_rate < 8000 || sample_rate > 384000) { error = "unsupported sample rate: " + std::to_string(sample_rate); return false; }
+    if (!((format == 1 && (bits == 16 || bits == 24 || bits == 32)) || (format == 3 && bits == 32))) { error = "unsupported WAV format/bits: " + std::to_string(format) + "/" + std::to_string(bits); return false; }
+    if (block_align != channels * (bits / 8) || block_align == 0) { error = "invalid block alignment"; return false; }
+    if (data_size < block_align || data_size % block_align != 0) { error = "invalid data chunk size: " + std::to_string(data_size); return false; }
     const std::size_t total_frames = data_size / block_align;
     dsp::AdaptiveTrackScanSession scan;
     if (!scan.begin(static_cast<double>(total_frames) / sample_rate)) return false;
@@ -97,15 +97,16 @@ bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, 
         if (!read_exact(in, bytes.data(), byte_count)) return false;
         for (std::size_t i = 0; i < frames * channels; ++i)
             pcm[i] = decode(bytes.data() + i * (bits / 8), format, bits);
-        if (!scan.add_audio_block(pcm.data(), frames, channels, sample_rate)) return false;
+        if (!scan.add_audio_block(pcm.data(), frames, channels, sample_rate)) { error = "Psychic scan rejected PCM block (frames=" + std::to_string(frames) + ", channels=" + std::to_string(channels) + ", rate=" + std::to_string(sample_rate) + ")"; return false; }
         remaining -= frames;
     }
-    if (!scan.finalize()) return false;
+    if (!scan.finalize()) { error = "Psychic scan finalization failed"; return false; }
     const auto snapshot = scan.snapshot();
-    if (!snapshot.report_ready) return false;
+    if (!snapshot.report_ready) { error = "Psychic analysis report not ready after " + std::to_string(total_frames) + " frames"; return false; }
     features = dsp::TrackContentFeatureExtractor::extract(snapshot.analysis);
     heuristic = dsp::BassCharacterIntelligence::classify(snapshot.analysis);
-    return features.valid;
+    if (!features.valid) { error = "Psychic feature vector invalid"; return false; }
+    return true;
 }
 } // namespace
 
@@ -116,8 +117,9 @@ int main(int argc, char** argv) {
     }
     dsp::TrackContentFeatureVector features{};
     dsp::BassCharacterReport heuristic{};
-    if (!extract(argv[1], features, heuristic)) {
-        std::cerr << "unsupported, malformed, or insufficient WAV audio: " << argv[1] << "\n";
+    std::string error;
+    if (!extract(argv[1], features, heuristic, error)) {
+        std::cerr << "WAV feature extraction failed: " << error << "; file=" << argv[1] << "\n";
         return 1;
     }
     const char* heuristic_label = "indeterminate";

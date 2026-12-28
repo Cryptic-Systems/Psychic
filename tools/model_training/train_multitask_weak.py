@@ -218,8 +218,8 @@ def train(path: Path, output: Path, min_bass_per_class: int = 5,
     weak_label_rows = 0
     for row in train_rows:
         target = row.get("targets", {}).get("bass_character")
-        if isinstance(target, dict) and target.get("tier") in {"gold", "silver"}:
-            if target.get("label") != "indeterminate":
+        if isinstance(target, dict) and target.get("tier") == "gold":
+            if target.get("label") in BASS_REQUIRED_LABELS:
                 bass_candidates.append(row)
             continue
         weak = row.get("bass_weak_supervision") or {}

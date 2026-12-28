@@ -189,7 +189,7 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
                     result.stdout = ""
                     result.stderr = "INELIGIBLE_AUDIO:duration_below_5_seconds"
                 return result
-            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav", side_effect=fake_decode), \\
+            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav", side_effect=fake_decode), \
                  patch("tools.model_training.prepare_unlabelled_dataset.subprocess.run", side_effect=fake_run):
                 summary = prepare(lock, root, Path("extractor"), root / "features.jsonl",
                                   quarantine_output=quarantine)

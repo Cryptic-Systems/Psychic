@@ -53,6 +53,47 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(report["quarantine"][0]["track_id"],"1")
             self.assertEqual(report["archive_records_added"],1)
 
+    def test_cc0_without_track_url_uses_checksum_pinned_catalogue_provenance(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            base={"dataset":"atoof/fma-music-descriptions","schema_version":1,"records":[]}
+            archive={"dataset":"FMA","schema_version":1,"records":[{
+                "track_id":"42","artist":"Artist","title":"CC0 Track","license":"CC0-1.0",
+                "license_source":"FMA track.license title","member":"fma_large/000/000042.mp3",
+                "audio_sha256":"c"*64,"features":[0.4]*19}]}
+            candidates={"archive_sha1":"f0df49ffe5f2a6008d7dc83c6915b31835dfe733",
+                "archive_url":"https://os.unil.cloud.switch.ch/fma/fma_metadata.zip",
+                "candidates":[{"track_id":"42","source_dataset":"FMA","license":"CC0-1.0",
+                    "artist":"Artist","title":"CC0 Track","track_url":""}]}
+            for name,obj in (("base.json",base),("archive.json",archive),("candidates.json",candidates)):
+                (root/name).write_text(json.dumps(obj))
+            report=bridge(root/"base.json",root/"archive.json",root/"candidates.json",
+                          root/"out.json",root/"metadata.jsonl",root/"report.json")
+            row=json.loads((root/"metadata.jsonl").read_text())
+            self.assertEqual(report["archive_records_added"],1)
+            self.assertEqual(row["license"],"CC0-1.0")
+            self.assertEqual(row["original_page"],"")
+            self.assertEqual(row["license_source_url"],candidates["archive_url"])
+            self.assertIn(candidates["archive_sha1"],row["license_source"])
+            self.assertFalse(row["attribution_required"])
+
+    def test_cc_by_without_track_url_is_quarantined(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            base={"dataset":"atoof/fma-music-descriptions","schema_version":1,"records":[]}
+            archive={"dataset":"FMA","schema_version":1,"records":[{
+                "track_id":"43","artist":"Artist","title":"BY Track","license":"CC-BY-4.0",
+                "member":"fma_large/000/000043.mp3","audio_sha256":"d"*64,"features":[0.4]*19}]}
+            candidates={"candidates":[{"track_id":"43","source_dataset":"FMA","license":"CC-BY-4.0",
+                "artist":"Artist","title":"BY Track","track_url":""}]}
+            for name,obj in (("base.json",base),("archive.json",archive),("candidates.json",candidates)):
+                (root/name).write_text(json.dumps(obj))
+            report=bridge(root/"base.json",root/"archive.json",root/"candidates.json",
+                          root/"out.json",root/"metadata.jsonl",root/"report.json")
+            self.assertEqual(report["archive_records_added"],0)
+            self.assertEqual(report["quarantine"][0]["reason"],
+                "cc_by_missing_or_invalid_fma_track_page_for_attribution")
+
     def test_rejects_license_mismatch(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)

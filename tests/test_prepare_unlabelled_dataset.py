@@ -24,7 +24,8 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
                 rows.append({
                     "id": record_id, "track_group_id": track_id,
                     # This was the legacy acquisition default, not an explicit grouping.
-                    "split_group_id": track_id, "audio_file": source.name,
+                    "split_group_id": track_id, "split_group_method": "explicit",
+                    "audio_file": source.name,
                     "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
                     "license": "CC0-1.0", "source": "fixture",
                     "attribution": "fixture artist", "artist": "Fixture Artist",

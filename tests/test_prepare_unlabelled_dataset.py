@@ -5,7 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.model_training.prepare_unlabelled_dataset import (\n    CorruptAudioError, decode_to_wav, prepare, split_for_group,\n)
+from tools.model_training.prepare_unlabelled_dataset import (
+    CorruptAudioError, decode_to_wav, prepare, split_for_group,
+)
 
 
 class UnlabelledDatasetPreparationTests(unittest.TestCase):

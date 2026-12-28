@@ -5,7 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.model_training.fetch_audio_resources import (\n    _validate_public_https_url, fetch_manifest, validate_manifest,\n)
+from tools.model_training.fetch_audio_resources import (
+    _validate_public_https_url, fetch_manifest, validate_manifest,
+)
 
 
 def item(**overrides):
@@ -55,7 +57,9 @@ class AudioResourceFetcherTests(unittest.TestCase):
             manifest = Path(directory) / "manifest.json"
             output = Path(directory) / "cache"
             manifest.write_text(json.dumps([row]), encoding="utf-8")
-            with patch("urllib.request.urlopen", return_value=Response()):
+            with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 443))]), \
+                 patch("urllib.request.build_opener") as build_opener:
+                build_opener.return_value.open.return_value = Response()
                 result = fetch_manifest(manifest, output, 1.0)
             self.assertEqual(result["assets"], 1)
             lock = (output / "manifest.lock.jsonl").read_text(encoding="utf-8")
@@ -77,7 +81,9 @@ class AudioResourceFetcherTests(unittest.TestCase):
             manifest = Path(directory) / "manifest.json"
             output = Path(directory) / "cache"
             manifest.write_text(json.dumps([row]), encoding="utf-8")
-            with patch("urllib.request.urlopen", return_value=Response()):
+            with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 443))]), \
+                 patch("urllib.request.build_opener") as build_opener:
+                build_opener.return_value.open.return_value = Response()
                 with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                     fetch_manifest(manifest, output, 1.0)
             self.assertFalse((output / "audio" / "sample-001.wav").exists())

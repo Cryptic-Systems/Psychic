@@ -30,7 +30,7 @@ jobs:
       - name: Verify manifest source identities against FMA catalogue
         env:
           HF_READ_TOKEN: ${{ secrets.HF_TOKEN }}
-          BATCH_IDS: ${{ inputs.batch_ids }}
+          BATCH_IDS: ${{ inputs.batch_ids || 'fma-cc0-batch-001,fma-cc0-batch-005,fma-cc0-batch-006' }}
         run: |
           python - <<'PY'
           import hashlib, json, os, re, time

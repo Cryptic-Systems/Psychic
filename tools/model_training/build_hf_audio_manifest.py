@@ -76,20 +76,31 @@ def download_verified(session: requests.Session, url: str, destination: Path) ->
         raise
 
 
+def source_metadata(row: dict) -> dict:
+    """Preserve FMA catalogue fields for the shared uploader's split-group policy."""
+    artist = str(row.get("artist") or "").strip()
+    album = str(row.get("album_title") or row.get("album") or "").strip()
+    return {
+        "artist": artist or None,
+        "album": album or None,
+    }
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--dataset", required=True)
     p.add_argument("--config", default="default")
     p.add_argument("--split", default="train")
-    p.add_argument("--where", required=True, help='Dataset Viewer filter expression, e.g. a quoted license column equals 6')
+    p.add_argument("--where", required=True, help="Dataset Viewer filter, e.g. \"license\"=6")
     p.add_argument("--license-map", required=True,
-                   help='JSON object mapping row license values to SPDX IDs')
+                   help="JSON object mapping row license values to SPDX IDs")
     p.add_argument("--limit", type=int, default=100)
     p.add_argument("--offset", type=int, default=0)
     p.add_argument("--audio-column", default="audio")
     p.add_argument("--url-column", default="url")
     p.add_argument("--artist-column", default="artist")
     p.add_argument("--title-column", default="title")
+    p.add_argument("--album-column", default="album_title")
     p.add_argument("--output-manifest", type=Path, required=True)
     p.add_argument("--cache-dir", type=Path, required=True)
     args = p.parse_args()
@@ -134,6 +145,7 @@ def main() -> int:
                     continue
                 title = str(row.get(args.title_column) or "").strip()
                 artist = str(row.get(args.artist_column) or "").strip()
+                album = str(row.get(args.album_column) or "").strip()
                 source_page = str(row.get(args.url_column) or "").strip()
                 source_host = (urlparse(source_page).hostname or "").lower()
                 if source_host not in {"freemusicarchive.org", "www.freemusicarchive.org"}:
@@ -151,11 +163,12 @@ def main() -> int:
                 except Exception as exc:
                     print(f"SKIP {identity}: {str(exc)[:180]}", flush=True)
                     continue
+                metadata = source_metadata({"artist": artist, "album_title": album})
                 attribution = f"{artist or 'Unknown creator'} — {title or 'Untitled'}; {source_page}; {license_id}"
                 manifest.append({
                     "id": safe_id,
                     "track_group_id": identity,
-                    "split_group_id": f"artist:{artist.casefold().strip()}" if artist else identity,
+                    **metadata,
                     "url": audio_url,
                     "sha256": sha,
                     "bytes": size,

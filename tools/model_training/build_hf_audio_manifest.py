@@ -76,6 +76,27 @@ def download_verified(session: requests.Session, url: str, destination: Path) ->
         raise
 
 
+def source_metadata(row: dict, identity: str) -> dict:
+    """Preserve source catalogue metadata and choose a meaningful split group."""
+    artist = str(row.get("artist") or "").strip()
+    album = str(row.get("album_title") or row.get("album") or "").strip()
+    if artist:
+        split_group_id = f"artist:{artist.casefold()}"
+        split_group_method = "artist"
+    elif album:
+        split_group_id = f"album:{album.casefold()}"
+        split_group_method = "album"
+    else:
+        split_group_id = identity
+        split_group_method = "track_fallback"
+    return {
+        "artist": artist or None,
+        "album": album or None,
+        "split_group_id": split_group_id,
+        "split_group_method": split_group_method,
+    }
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--dataset", required=True)
@@ -90,6 +111,7 @@ def main() -> int:
     p.add_argument("--url-column", default="url")
     p.add_argument("--artist-column", default="artist")
     p.add_argument("--title-column", default="title")
+    p.add_argument("--album-column", default="album_title")
     p.add_argument("--output-manifest", type=Path, required=True)
     p.add_argument("--cache-dir", type=Path, required=True)
     args = p.parse_args()
@@ -134,6 +156,7 @@ def main() -> int:
                     continue
                 title = str(row.get(args.title_column) or "").strip()
                 artist = str(row.get(args.artist_column) or "").strip()
+                album = str(row.get(args.album_column) or "").strip()
                 source_page = str(row.get(args.url_column) or "").strip()
                 source_host = (urlparse(source_page).hostname or "").lower()
                 if source_host not in {"freemusicarchive.org", "www.freemusicarchive.org"}:
@@ -151,11 +174,12 @@ def main() -> int:
                 except Exception as exc:
                     print(f"SKIP {identity}: {str(exc)[:180]}", flush=True)
                     continue
+                metadata = source_metadata({"artist": artist, "album_title": album}, identity)
                 attribution = f"{artist or 'Unknown creator'} — {title or 'Untitled'}; {source_page}; {license_id}"
                 manifest.append({
                     "id": safe_id,
                     "track_group_id": identity,
-                    "split_group_id": f"artist:{artist.casefold().strip()}" if artist else identity,
+                    **metadata,
                     "url": audio_url,
                     "sha256": sha,
                     "bytes": size,

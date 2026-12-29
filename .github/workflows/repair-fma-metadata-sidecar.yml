@@ -1,0 +1,63 @@
+name: Repair FMA corpus batch metadata sidecar
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Existing immutable batch ID
+        required: true
+        type: string
+        default: fma-cc0-newsource-20261229-a
+      offset:
+        description: Source dataset row offset
+        required: true
+        type: string
+        default: "0"
+      limit:
+        description: Number of source rows in this batch
+        required: true
+        type: string
+        default: "50"
+      source_dataset:
+        description: Source Hugging Face dataset
+        required: true
+        type: string
+        default: Lucasgitguy-co/FMA-CC0-Text-to-Music
+      source_revision:
+        description: Immutable source dataset commit
+        required: true
+        type: string
+        default: c0db247d55ca7fe6c07dfbd7890c95569210aefc
+      dataset_repo:
+        description: Private corpus dataset repository
+        required: true
+        type: string
+        default: innotrepid/psychic-audio-corpus
+
+permissions:
+  contents: read
+
+jobs:
+  repair:
+    name: Reconstruct catalogue metadata and upload additive sidecar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check "requests>=2.31,<3" "huggingface_hub>=0.27,<2"
+      - name: Reconstruct and upload sidecar
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$HF_WRITE_TOKEN"
+          python tools/model_training/repair_fma_metadata_sidecar.py \\
+            --source-dataset "${{ inputs.source_dataset }}" \\
+            --source-revision "${{ inputs.source_revision }}" \\
+            --offset "${{ inputs.offset }}" --limit "${{ inputs.limit }}" \\
+            --license-url "http://creativecommons.org/publicdomain/zero/1.0/" \\
+            --dataset-repo "${{ inputs.dataset_repo }}" --run-id "${{ inputs.run_id }}"

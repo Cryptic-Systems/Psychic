@@ -44,8 +44,21 @@ def main():
   "license_caveat":"Publisher reports CC0-1.0 based on FMA metadata; per-artist rights were not independently re-verified.",
   "original_manifest_and_audio_modified":False}
  api=HfApi(token=token)
- api.upload_file(path_or_fileobj=sidecar.encode(),path_in_repo=prefix+"/metadata.sidecar.jsonl",repo_id=a.dataset_repo,repo_type="dataset",commit_message="Add FMA metadata sidecar "+a.run_id)
- api.upload_file(path_or_fileobj=(json.dumps(audit,indent=2,sort_keys=True)+"\n").encode(),path_in_repo=prefix+"/metadata-repair.audit.json",repo_id=a.dataset_repo,repo_type="dataset",commit_message="Add FMA metadata repair audit "+a.run_id)
+ source_info=api.dataset_info(repo_id=a.source_dataset)
+ if source_info.sha!=a.source_revision:
+  raise ValueError(f"source revision mismatch: requested {a.source_revision}, current {source_info.sha}")
+ audit["source_revision_verified"]=source_info.sha
+ sidecar_bytes=sidecar.encode()
+ audit_bytes=(json.dumps(audit,indent=2,sort_keys=True)+"\\n").encode()
+ sidecar_path=prefix+"/metadata.sidecar.jsonl";audit_path=prefix+"/metadata-repair.audit.json"
+ api.upload_file(path_or_fileobj=sidecar_bytes,path_in_repo=sidecar_path,repo_id=a.dataset_repo,repo_type="dataset",commit_message="Add FMA metadata sidecar "+a.run_id)
+ api.upload_file(path_or_fileobj=audit_bytes,path_in_repo=audit_path,repo_id=a.dataset_repo,repo_type="dataset",commit_message="Add FMA metadata repair audit "+a.run_id)
+ from huggingface_hub import hf_hub_download
+ for path,expected in [(sidecar_path,sidecar_bytes),(audit_path,audit_bytes)]:
+  local=hf_hub_download(repo_id=a.dataset_repo,repo_type="dataset",filename=path,token=token,force_download=True)
+  with open(local,"rb") as fh: actual=fh.read()
+  if actual!=expected: raise IOError("Hugging Face read-back verification failed for "+path)
+ audit["upload_readback_verified"]=True
  print(json.dumps(audit,indent=2))
 if __name__=="__main__":
  try: main()

@@ -30,7 +30,7 @@ jobs:
       - name: Audit manifests without downloading audio
         env:
           HF_READ_TOKEN: ${{ secrets.HF_TOKEN }}
-          BATCH_IDS: ${{ inputs.batch_ids }}
+          BATCH_IDS: ${{ inputs.batch_ids || '52297464800,52301133563,52303313545' }}
         run: |
           python - <<'PY'
           import json, os, re

@@ -1,6 +1,11 @@
 name: Diagnose FMA corpus metadata mapping
 
 on:
+  push:
+    branches:
+      - fix/fma-manifest-metadata
+    paths:
+      - ".github/workflows/diagnose-fma-manifest-metadata.yml"
   workflow_dispatch:
     inputs:
       batch_ids:

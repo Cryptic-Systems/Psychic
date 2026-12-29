@@ -1,6 +1,11 @@
 name: Audit shared audio corpus manifests
 
 on:
+  push:
+    branches:
+      - research/bass-weak-supervision-pilot
+    paths:
+      - ".github/workflows/audit-shared-audio-corpus.yml"
   workflow_dispatch:
     inputs:
       batch_ids:

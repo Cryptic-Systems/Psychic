@@ -95,7 +95,7 @@ jobs:
                       issues.append(f"{run_id}: duplicate audio hash")
                   else:
                       seen_hashes.add(digest.lower())
-                  if not isinstance(audio_file, str) or "\\\\" in audio_file:
+                  if not isinstance(audio_file, str) or "\\" in audio_file:
                       issues.append(f"{run_id}: row {index}: invalid audio path")
                   else:
                       path = PurePosixPath(audio_file)

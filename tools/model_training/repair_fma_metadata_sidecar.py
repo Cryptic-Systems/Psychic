@@ -49,7 +49,7 @@ def main():
   raise ValueError(f"source revision mismatch: requested {a.source_revision}, current {source_info.sha}")
  audit["source_revision_verified"]=source_info.sha
  sidecar_bytes=sidecar.encode()
- audit_bytes=(json.dumps(audit,indent=2,sort_keys=True)+"\\n").encode()
+ audit_bytes=(json.dumps(audit,indent=2,sort_keys=True)+"\n").encode()
  sidecar_path=prefix+"/metadata.sidecar.jsonl";audit_path=prefix+"/metadata-repair.audit.json"
  api.upload_file(path_or_fileobj=sidecar_bytes,path_in_repo=sidecar_path,repo_id=a.dataset_repo,repo_type="dataset",commit_message="Add FMA metadata sidecar "+a.run_id)
  api.upload_file(path_or_fileobj=audit_bytes,path_in_repo=audit_path,repo_id=a.dataset_repo,repo_type="dataset",commit_message="Add FMA metadata repair audit "+a.run_id)
@@ -59,6 +59,11 @@ def main():
   with open(local,"rb") as fh: actual=fh.read()
   if actual!=expected: raise IOError("Hugging Face read-back verification failed for "+path)
  audit["upload_readback_verified"]=True
+ audit_bytes=(json.dumps(audit,indent=2,sort_keys=True)+"\n").encode()
+ api.upload_file(path_or_fileobj=audit_bytes,path_in_repo=audit_path,repo_id=a.dataset_repo,repo_type="dataset",commit_message="Record verified FMA metadata sidecar readback "+a.run_id)
+ local=hf_hub_download(repo_id=a.dataset_repo,repo_type="dataset",filename=audit_path,token=token,force_download=True)
+ with open(local,"rb") as fh: actual=fh.read()
+ if actual!=audit_bytes: raise IOError("Hugging Face audit read-back verification failed")
  print(json.dumps(audit,indent=2))
 if __name__=="__main__":
  try: main()

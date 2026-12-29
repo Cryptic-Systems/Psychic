@@ -76,24 +76,13 @@ def download_verified(session: requests.Session, url: str, destination: Path) ->
         raise
 
 
-def source_metadata(row: dict, identity: str) -> dict:
-    """Preserve source catalogue metadata and choose a meaningful split group."""
+def source_metadata(row: dict) -> dict:
+    """Preserve FMA catalogue fields for the shared uploader's split-group policy."""
     artist = str(row.get("artist") or "").strip()
     album = str(row.get("album_title") or row.get("album") or "").strip()
-    if artist:
-        split_group_id = f"artist:{artist.casefold()}"
-        split_group_method = "artist"
-    elif album:
-        split_group_id = f"album:{album.casefold()}"
-        split_group_method = "album"
-    else:
-        split_group_id = identity
-        split_group_method = "track_fallback"
     return {
         "artist": artist or None,
         "album": album or None,
-        "split_group_id": split_group_id,
-        "split_group_method": split_group_method,
     }
 
 
@@ -174,7 +163,7 @@ def main() -> int:
                 except Exception as exc:
                     print(f"SKIP {identity}: {str(exc)[:180]}", flush=True)
                     continue
-                metadata = source_metadata({"artist": artist, "album_title": album}, identity)
+                metadata = source_metadata({"artist": artist, "album_title": album})
                 attribution = f"{artist or 'Unknown creator'} — {title or 'Untitled'}; {source_page}; {license_id}"
                 manifest.append({
                     "id": safe_id,

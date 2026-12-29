@@ -42,8 +42,11 @@ jobs:
           if not token:
               raise SystemExit("HF_TOKEN read secret is required")
           batch_ids = [x.strip() for x in os.environ["BATCH_IDS"].split(",") if x.strip()]
-          if not 1 <= len(batch_ids) <= 10 or any(not re.fullmatch(r"[0-9]{6,20}", x) for x in batch_ids):
-              raise SystemExit("batch_ids must contain 1-10 comma-separated numeric run IDs")
+          if not 1 <= len(batch_ids) <= 10 or any(
+              not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", x) or x in {".", ".."}
+              for x in batch_ids
+          ):
+              raise SystemExit("batch_ids must contain 1-10 safe run-directory names")
 
           totals = Counter()
           methods = Counter()

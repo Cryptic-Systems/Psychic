@@ -1,0 +1,116 @@
+name: Audit shared audio corpus manifests
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_ids:
+        description: Comma-separated existing acquisition run IDs to audit
+        required: true
+        default: "52297464800,52301133563,52303313545"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Hugging Face Hub client
+        run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+      - name: Audit manifests without downloading audio
+        env:
+          HF_READ_TOKEN: ${{ secrets.HF_TOKEN }}
+          BATCH_IDS: ${{ inputs.batch_ids }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from collections import Counter
+          from pathlib import PurePosixPath
+          from huggingface_hub import hf_hub_download
+
+          token = os.environ.get("HF_READ_TOKEN")
+          if not token:
+              raise SystemExit("HF_TOKEN read secret is required")
+          batch_ids = [x.strip() for x in os.environ["BATCH_IDS"].split(",") if x.strip()]
+          if not 1 <= len(batch_ids) <= 10 or any(not re.fullmatch(r"[0-9]{6,20}", x) for x in batch_ids):
+              raise SystemExit("batch_ids must contain 1-10 comma-separated numeric run IDs")
+
+          totals = Counter()
+          methods = Counter()
+          seen_ids, seen_groups, seen_hashes = set(), set(), set()
+          issues = []
+          for run_id in batch_ids:
+              prefix = f"corpora/shared/runs/{run_id}"
+              manifest_path = hf_hub_download(
+                  repo_id="innotrepid/psychic-audio-corpus", repo_type="dataset",
+                  filename=f"{prefix}/manifest.lock.jsonl", token=token,
+              )
+              with open(manifest_path, encoding="utf-8") as handle:
+                  rows = [json.loads(line) for line in handle if line.strip()]
+              if not rows:
+                  issues.append(f"{run_id}: empty manifest")
+                  continue
+              batch = Counter()
+              for index, row in enumerate(rows, 1):
+                  record_id = row.get("id")
+                  track_id = row.get("track_group_id")
+                  digest = row.get("sha256")
+                  audio_file = row.get("audio_file")
+                  artist = row.get("artist_id") or row.get("artist")
+                  album = row.get("album_id") or row.get("album")
+                  method = row.get("split_group_method", "missing")
+                  split_group = row.get("split_group_id")
+                  batch["records"] += 1
+                  batch["artist_metadata"] += bool(isinstance(artist, str) and artist.strip())
+                  batch["album_metadata"] += bool(isinstance(album, str) and album.strip())
+                  batch["artist_or_album_metadata"] += bool(
+                      (isinstance(artist, str) and artist.strip()) or
+                      (isinstance(album, str) and album.strip())
+                  )
+                  batch["track_default_split_group"] += bool(
+                      isinstance(track_id, str) and split_group == track_id
+                  )
+                  batch["missing_split_group_method"] += method == "missing"
+                  methods[method] += 1
+                  if not isinstance(record_id, str) or not record_id.strip():
+                      issues.append(f"{run_id}: row {index}: invalid id")
+                  elif record_id in seen_ids:
+                      issues.append(f"{run_id}: duplicate record id {record_id}")
+                  else:
+                      seen_ids.add(record_id)
+                  if not isinstance(track_id, str) or not track_id.strip():
+                      issues.append(f"{run_id}: row {index}: invalid track_group_id")
+                  elif track_id in seen_groups:
+                      issues.append(f"{run_id}: duplicate track_group_id {track_id}")
+                  else:
+                      seen_groups.add(track_id)
+                  if not isinstance(digest, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+                      issues.append(f"{run_id}: row {index}: invalid SHA-256")
+                  elif digest.lower() in seen_hashes:
+                      issues.append(f"{run_id}: duplicate audio hash")
+                  else:
+                      seen_hashes.add(digest.lower())
+                  if not isinstance(audio_file, str) or "\\\\" in audio_file:
+                      issues.append(f"{run_id}: row {index}: invalid audio path")
+                  else:
+                      path = PurePosixPath(audio_file)
+                      if path.is_absolute() or not path.parts or path.parts[0] != "audio" or any(p in {"", ".", ".."} for p in path.parts):
+                          issues.append(f"{run_id}: row {index}: unsafe audio path")
+              totals.update(batch)
+              print(f"Batch {run_id}: {len(rows)} records; artist metadata {batch['artist_metadata']}; album metadata {batch['album_metadata']}; artist/album metadata {batch['artist_or_album_metadata']}; track-default split IDs {batch['track_default_split_group']}")
+          print("TOTALS " + json.dumps(dict(totals), sort_keys=True))
+          print("SPLIT_GROUP_METHODS " + json.dumps(dict(methods), sort_keys=True))
+          print(f"UNIQUE_IDS {len(seen_ids)} UNIQUE_TRACK_GROUPS {len(seen_groups)} UNIQUE_AUDIO_HASHES {len(seen_hashes)}")
+          if issues:
+              for issue in issues[:100]:
+                  print("ISSUE " + issue)
+              raise SystemExit(f"Audit failed with {len(issues)} issue(s)")
+          if totals["artist_or_album_metadata"] != totals["records"]:
+              raise SystemExit("Not every record has artist or album metadata; split isolation is not proven")
+          print("AUDIT_PASS: all records have artist or album metadata and no duplicate IDs/groups/audio hashes")
+          PY

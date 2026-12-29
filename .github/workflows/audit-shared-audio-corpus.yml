@@ -11,7 +11,7 @@ on:
       batch_ids:
         description: Comma-separated existing acquisition run IDs to audit
         required: true
-        default: "52297464800,52301133563,52303313545"
+        default: "fma-cc0-batch-001,fma-cc0-batch-005,fma-cc0-batch-006"
         type: string
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
       - name: Audit manifests without downloading audio
         env:
           HF_READ_TOKEN: ${{ secrets.HF_TOKEN }}
-          BATCH_IDS: ${{ inputs.batch_ids || '52297464800,52301133563,52303313545' }}
+          BATCH_IDS: ${{ inputs.batch_ids || 'fma-cc0-batch-001,fma-cc0-batch-005,fma-cc0-batch-006' }}
         run: |
           python - <<'PY'
           import json, os, re

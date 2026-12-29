@@ -90,8 +90,10 @@ def main():
 
     global_ids, global_track_ids, global_hashes = {}, {}, {}
     global_split_groups = set()
+    complete_metadata_ids, missing_metadata_by_id = set(), {}
     license_counts, grouping_counts, batch_counts = Counter(), Counter(), {}
-    issues, missing_metadata, audio_checked, total_bytes = [], [], 0, 0
+    issues, audio_checked, total_bytes = [], 0, 0
+    duplicate_copy_records = 0
     records_total = 0
 
     for manifest_name in manifests:
@@ -139,10 +141,15 @@ def main():
 
             if not rid or not row.get("track_group_id"):
                 issues.append(f"{run_id}: missing record id or track_group_id")
+            signature = (str(row.get("track_group_id") or ""), sha, row.get("bytes"), license_id)
             if rid in global_ids:
-                issues.append(f"duplicate record id {rid}: {global_ids[rid]} and {run_id}")
+                previous = global_ids[rid]
+                if previous["signature"] == signature:
+                    duplicate_copy_records += 1
+                else:
+                    issues.append(f"record id collision {rid}: {previous['run_id']} and {run_id} have different content/provenance")
             else:
-                global_ids[rid] = run_id
+                global_ids[rid] = {"run_id": run_id, "signature": signature}
 
             if tid:
                 if tid in global_track_ids:
@@ -161,16 +168,21 @@ def main():
 
             if sha:
                 if sha in global_hashes:
-                    issues.append(f"duplicate audio SHA-256 {sha}: {global_hashes[sha]} and {run_id}")
+                    previous = global_hashes[sha]
+                    if previous["signature"] != signature:
+                        issues.append(f"audio SHA-256 collision across distinct records {sha}: {previous['run_id']} and {run_id}")
                 else:
-                    global_hashes[sha] = run_id
+                    global_hashes[sha] = {"run_id": run_id, "signature": signature}
             else:
                 issues.append(f"{run_id}/{rid}: missing SHA-256")
 
             if license_id not in ALLOWED:
                 issues.append(f"{run_id}/{rid}: non-allowlisted license {license_id!r}")
-            if not all(isinstance(v, str) and v.strip() for v in (artist, album, title)):
-                missing_metadata.append({
+            if all(isinstance(v, str) and v.strip() for v in (artist, album, title)):
+                complete_metadata_ids.add(rid)
+                missing_metadata_by_id.pop(rid, None)
+            elif rid not in complete_metadata_ids:
+                missing_metadata_by_id.setdefault(rid, {
                     "run_id": run_id, "id": rid, "source_track_id": tid or None,
                     "artist": bool(artist), "album": bool(album), "title": bool(title),
                 })
@@ -208,13 +220,15 @@ def main():
         "license_counts": dict(sorted(license_counts.items())),
         "split_group_method_counts": dict(sorted(grouping_counts.items())),
         "unique_record_ids": len(global_ids),
+        "duplicate_immutable_copies_excluded_from_unique_count": duplicate_copy_records,
         "unique_source_track_ids": len(global_track_ids),
         "unique_split_groups": len(global_split_groups),
         "unique_audio_sha256": len(global_hashes),
         "audio_files_verified": audio_checked,
         "audio_verification_requested": bool(a.verify_audio),
-        "metadata_complete_artist_album_title": records_total - len(missing_metadata),
-        "metadata_incomplete_records": missing_metadata,
+        "metadata_complete_artist_album_title": len(complete_metadata_ids),
+        "metadata_incomplete_count_unique_records": len(missing_metadata_by_id),
+        "metadata_incomplete_records": list(missing_metadata_by_id.values()),
         "issues": issues,
         "issue_count": len(issues),
         "training_gate": (
@@ -229,11 +243,11 @@ def main():
         k: v for k, v in report.items()
         if k not in {"metadata_incomplete_records", "issues"}
     }, indent=2))
-    print(f"Metadata-incomplete records: {len(missing_metadata)}; issues: {len(issues)}")
+    print(f"Metadata-incomplete unique records: {len(missing_metadata_by_id)}; duplicate immutable copies: {duplicate_copy_records}; issues: {len(issues)}")
     if issues:
         for issue in issues[:100]:
             print("AUDIT_ISSUE:", issue)
-    return 1 if issues or missing_metadata else 0
+    return 1 if issues or missing_metadata_by_id else 0
 
 
 if __name__ == "__main__":

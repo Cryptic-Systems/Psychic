@@ -85,14 +85,30 @@ jobs:
                       failures.append(f"{batch} row {pos}: source row {row_index} appears more than once")
                       continue
                   seen_indices.add(row_index)
-                  response = session.get(
-                      api,
-                      params={"dataset": dataset, "config": "default", "split": "train",
-                              "offset": row_index, "length": 1},
-                      timeout=(15, 60),
-                  )
-                  response.raise_for_status()
-                  payload = response.json()
+                  response = None
+              for attempt in range(7):
+                  try:
+                      response = session.get(
+                          api,
+                          params={"dataset": dataset, "config": "default", "split": "train",
+                                  "offset": row_index, "length": 1},
+                          timeout=(15, 60),
+                      )
+                      if response.status_code == 429 or response.status_code >= 500:
+                          if attempt == 6:
+                              response.raise_for_status()
+                          retry_after = response.headers.get("Retry-After")
+                          delay = float(retry_after) if retry_after and retry_after.replace(".", "", 1).isdigit() else min(30 * (2 ** attempt), 300)
+                          print(f"Catalogue throttled/transient response ({response.status_code}); retrying in {delay:.0f}s")
+                          time.sleep(delay)
+                          continue
+                      response.raise_for_status()
+                      break
+                  except requests.RequestException:
+                      if attempt == 6:
+                          raise
+                      time.sleep(min(10 * (2 ** attempt), 120))
+              payload = response.json()
                   rows = payload.get("rows", [])
                   if len(rows) != 1 or int(rows[0].get("row_idx", -1)) != row_index:
                       failures.append(f"{batch} row {pos}: catalogue lookup did not return requested row index")
@@ -115,7 +131,7 @@ jobs:
                   if not artist and not album:
                       failures.append(f"{batch} row {pos}: catalogue row has no artist or album metadata")
                   stats["verified_source_rows"] += 1
-                  time.sleep(0.08)
+                  time.sleep(0.5)
               print(f"Inspected {batch}: {len(records)} manifest records")
           print("DIAGNOSTIC_COUNTS " + json.dumps(dict(stats), sort_keys=True))
           print(f"UNIQUE_SOURCE_ROW_INDICES {len(seen_indices)}")

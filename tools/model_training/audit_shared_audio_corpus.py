@@ -212,7 +212,7 @@ def main():
     if issues:
         for issue in issues[:100]:
             print("AUDIT_ISSUE:", issue)
-    return 1 if issues else 0
+    return 1 if issues or missing_metadata else 0
 
 
 if __name__ == "__main__":

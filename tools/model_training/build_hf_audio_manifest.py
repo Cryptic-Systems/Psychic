@@ -40,7 +40,18 @@ def fetch_page(session: requests.Session, *, dataset: str, config: str,
     for attempt in range(1, 7):
         try:
             response = session.get(f"{API}/filter", params=params, timeout=(15, 90))
-            if response.status_code == 429 or response.status_code >= 500:
+            if response.status_code >= 500:
+                # The filtered endpoint can be unavailable while the plain rows
+                # endpoint remains healthy. Read a bounded page and apply the
+                # already-required licence allowlist locally in main().
+                print(f"Dataset Viewer /filter returned HTTP {response.status_code}; falling back to unfiltered /rows", flush=True)
+                rows_params = {"dataset": dataset, "config": config, "split": split,
+                               "offset": offset, "length": length}
+                rows_response = session.get(f"{API}/rows", params=rows_params, timeout=(15, 90))
+                rows_response.raise_for_status()
+                payload = rows_response.json()
+                break
+            if response.status_code == 429:
                 retry_after = response.headers.get("Retry-After", "")
                 try:
                     delay = min(60.0, max(2.0, float(retry_after)))
@@ -51,7 +62,7 @@ def fetch_page(session: requests.Session, *, dataset: str, config: str,
                     print(f"Dataset Viewer {last_error}; retry {attempt}/6 in {delay:.1f}s", flush=True)
                     time.sleep(delay)
                     continue
-                raise RuntimeError(f"Dataset Viewer remained unavailable after 6 attempts ({last_error})")
+                raise RuntimeError(f"Dataset Viewer remained rate-limited after 6 attempts ({last_error})")
             response.raise_for_status()
             payload = response.json()
             break

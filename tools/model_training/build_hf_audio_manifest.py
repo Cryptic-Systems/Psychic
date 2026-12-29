@@ -123,6 +123,8 @@ def main() -> int:
     p.add_argument("--where", required=True, help="Dataset Viewer filter, e.g. \"license\"=6")
     p.add_argument("--license-map", required=True,
                    help="JSON object mapping row license values to SPDX IDs")
+    p.add_argument("--license-column", default="license",
+                   help="Source column containing the licence value")
     p.add_argument("--limit", type=int, default=100)
     p.add_argument("--offset", type=int, default=0)
     p.add_argument("--audio-column", default="audio")
@@ -160,7 +162,7 @@ def main() -> int:
             for item in rows:
                 row = item.get("row") or {}
                 row_index = item.get("row_idx", item.get("rowIdx", cursor))
-                raw_license = row.get("license")
+                raw_license = row.get(args.license_column)
                 license_id = license_map.get(str(raw_license))
                 if not license_id:
                     continue

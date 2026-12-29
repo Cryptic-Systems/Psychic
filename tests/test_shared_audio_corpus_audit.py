@@ -1,6 +1,6 @@
 import unittest
 
-from tools.model_training.audit_shared_audio_corpus import normalise, split_group_for
+from tools.model_training.audit_shared_audio_corpus import lookup_sidecar, normalise, split_group_for
 
 
 class SharedAudioCorpusSplitGroupTests(unittest.TestCase):
@@ -28,6 +28,22 @@ class SharedAudioCorpusSplitGroupTests(unittest.TestCase):
         b = split_group_for({}, {}, "", "", "102", "record-2")
         self.assertEqual(a, ("101", "track"))
         self.assertNotEqual(a, b)
+
+    def test_sidecar_matches_deterministic_manifest_record_id(self):
+        metadata = {"artist": "Artist A", "album": "Album A", "title": "Track A"}
+        row = {"id": "hf-audio-abc123", "track_group_id": "source:default:train:7"}
+        self.assertEqual(
+            lookup_sidecar(row, {}, {"hf-audio-abc123": metadata}, {}),
+            metadata,
+        )
+
+    def test_sidecar_matches_track_group_identity(self):
+        metadata = {"artist": "Artist B"}
+        row = {"id": "legacy-record", "track_group_id": "source:default:train:8"}
+        self.assertEqual(
+            lookup_sidecar(row, {}, {}, {"source:default:train:8": metadata}),
+            metadata,
+        )
 
     def test_normalise_collapses_whitespace_and_case(self):
         self.assertEqual(normalise("  ARTIST   Name "), "artist name")

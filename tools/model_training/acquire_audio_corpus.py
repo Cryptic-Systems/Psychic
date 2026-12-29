@@ -178,7 +178,7 @@ def main() -> int:
         audit["declared_bytes"] = dedupe["bytes_kept"]
         audit["duplicates_excluded"] = dedupe["duplicates_excluded"]
         (args.output / "acquisition-audit.json").write_text(
-            json.dumps(audit, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+            json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
 
         api.upload_folder(

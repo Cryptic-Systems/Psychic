@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.model_training.fetch_audio_resources import fetch_manifest, validate_manifest
+from tools.model_training.fetch_audio_resources import fetch_manifest, validate_manifest, _validate_public_https_url
 
 
 def item(**overrides):
@@ -22,6 +22,14 @@ def item(**overrides):
     }
     row.update(overrides)
     return row, payload
+
+
+class FakeOpener:
+    def __init__(self, response):
+        self.response = response
+
+    def open(self, _request, timeout=60):
+        return self.response
 
 
 class AudioResourceFetcherTests(unittest.TestCase):
@@ -55,7 +63,8 @@ class AudioResourceFetcherTests(unittest.TestCase):
             manifest = Path(directory) / "manifest.json"
             output = Path(directory) / "cache"
             manifest.write_text(json.dumps([row]), encoding="utf-8")
-            with patch("urllib.request.urlopen", return_value=Response()):
+            with patch("tools.model_training.fetch_audio_resources._validate_public_https_url"), \
+                 patch("urllib.request.build_opener", return_value=FakeOpener(Response())):
                 result = fetch_manifest(manifest, output, 1.0)
             self.assertEqual(result["assets"], 1)
             lock = (output / "manifest.lock.jsonl").read_text(encoding="utf-8")
@@ -77,10 +86,15 @@ class AudioResourceFetcherTests(unittest.TestCase):
             manifest = Path(directory) / "manifest.json"
             output = Path(directory) / "cache"
             manifest.write_text(json.dumps([row]), encoding="utf-8")
-            with patch("urllib.request.urlopen", return_value=Response()):
+            with patch("tools.model_training.fetch_audio_resources._validate_public_https_url"), \
+                 patch("urllib.request.build_opener", return_value=FakeOpener(Response())):
                 with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                     fetch_manifest(manifest, output, 1.0)
             self.assertFalse((output / "audio" / "sample-001.wav").exists())
+
+    def test_rejects_loopback_destination_even_over_https(self):
+        with self.assertRaisesRegex(ValueError, "non-public IP"):
+            _validate_public_https_url("https://127.0.0.1/audio.wav")
 
     def test_total_size_budget_is_enforced_before_download(self):
         row, _ = item(bytes=1024**3 + 1)

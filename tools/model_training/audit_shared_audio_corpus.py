@@ -133,6 +133,7 @@ def main():
             tid = str(row.get("source_track_id") or "")
             sha = str(row.get("sha256") or "").lower()
             meta = lookup_sidecar(row, sidecar_by_source, sidecar_by_record, sidecar_by_group)
+            tid = tid or str(meta.get("source_track_id") or "")
             artist = row.get("artist") or meta.get("artist")
             album = row.get("album") or meta.get("album")
             title = row.get("title") or meta.get("title")

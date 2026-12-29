@@ -39,6 +39,19 @@ def normalise(value):
     return re.sub(r"\s+", " ", str(value or "").strip().casefold())
 
 
+def lookup_sidecar(row, source_index, record_index, group_index):
+    """Resolve additive metadata by source ID, deterministic record ID, or group ID."""
+    tid = str(row.get("source_track_id") or "")
+    rid = str(row.get("id") or "")
+    group = str(row.get("track_group_id") or "")
+    return (
+        (source_index.get(tid) if tid else None)
+        or (record_index.get(rid) if rid else None)
+        or (group_index.get(group) if group else None)
+        or {}
+    )
+
+
 def split_group_for(row, meta, artist, album, tid, rid):
     """Use artist, then artist+album, then source-track/record identity."""
     supplied = str(meta.get("split_group") or row.get("split_group") or "").strip()
@@ -117,7 +130,7 @@ def main():
             rid = str(row.get("id") or "")
             tid = str(row.get("source_track_id") or "")
             sha = str(row.get("sha256") or "").lower()
-            meta = (sidecar_by_source.get(tid) if tid else None) or sidecar_by_record.get(rid) or sidecar_by_group.get(str(row.get("track_group_id") or "")) or {}
+            meta = lookup_sidecar(row, sidecar_by_source, sidecar_by_record, sidecar_by_group)
             artist = row.get("artist") or meta.get("artist")
             album = row.get("album") or meta.get("album")
             title = row.get("title") or meta.get("title")

@@ -68,7 +68,7 @@ jobs:
                   source = record.get("source", "")
                   match = re.search(
                       r"Hugging Face dataset " + re.escape(dataset) +
-                      r" \(default/train\), row ([0-9]+); original FMA page (https://[^\s]+)$",
+                      r" \(default/train\), row ([0-9]+); original FMA page (https?://[^\s]+)$",
                       source,
                   )
                   if not match:

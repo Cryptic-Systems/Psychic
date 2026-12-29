@@ -11,7 +11,6 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from huggingface_hub import HfApi, hf_hub_download
 
 ALLOWED = {"CC0-1.0", "CC-BY-4.0"}
 REPO = "innotrepid/psychic-audio-corpus"
@@ -66,6 +65,7 @@ def main():
     if not token:
         raise ValueError("HF_TOKEN read secret is required")
 
+    from huggingface_hub import HfApi, hf_hub_download
     api = HfApi(token=token)
     files = set(api.list_repo_files(repo_id=REPO, repo_type="dataset"))
     manifests = sorted(

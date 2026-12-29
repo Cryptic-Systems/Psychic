@@ -37,7 +37,7 @@ def digest_file(path):
 
 
 def normalise(value):
-    return re.sub(r"\\s+", " ", str(value or "").strip().casefold())
+    return re.sub(r"\s+", " ", str(value or "").strip().casefold())
 
 
 def split_group_for(row, meta, artist, album, tid, rid):
@@ -203,7 +203,7 @@ def main():
         "source_data_modified": False,
     }
     a.output.parent.mkdir(parents=True, exist_ok=True)
-    a.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    a.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({
         k: v for k, v in report.items()
         if k not in {"metadata_incomplete_records", "issues"}

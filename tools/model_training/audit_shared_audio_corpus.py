@@ -89,19 +89,27 @@ def main():
         )
         rows = read_jsonl(local_manifest)
         sidecar_name = prefix + "/metadata.sidecar.jsonl"
-        sidecar = {}
+        sidecar_by_source, sidecar_by_record, sidecar_by_group = {}, {}, {}
         if sidecar_name in files:
             local_sidecar = hf_hub_download(
                 repo_id=REPO, repo_type="dataset", filename=sidecar_name, token=token
             )
             for item in read_jsonl(local_sidecar):
-                key = str(item.get("source_track_id") or "")
-                if not key:
-                    issues.append(f"{run_id}: sidecar record missing source_track_id")
+                source_key = str(item.get("source_track_id") or "")
+                record_key = str(item.get("manifest_record_id") or "")
+                group_key = str(item.get("track_group_id") or item.get("source_identity") or "")
+                if not any((source_key, record_key, group_key)):
+                    issues.append(f"{run_id}: sidecar record has no usable manifest/source identity")
                     continue
-                if key in sidecar:
-                    issues.append(f"{run_id}: duplicate sidecar source_track_id {key}")
-                sidecar[key] = item
+                for index, key, label in (
+                    (sidecar_by_source, source_key, "source_track_id"),
+                    (sidecar_by_record, record_key, "manifest_record_id"),
+                    (sidecar_by_group, group_key, "track_group_id"),
+                ):
+                    if key:
+                        if key in index:
+                            issues.append(f"{run_id}: duplicate sidecar {label} {key}")
+                        index[key] = item
 
         batch_counts[run_id] = len(rows)
         records_total += len(rows)
@@ -109,7 +117,7 @@ def main():
             rid = str(row.get("id") or "")
             tid = str(row.get("source_track_id") or "")
             sha = str(row.get("sha256") or "").lower()
-            meta = sidecar.get(tid, {})
+            meta = (sidecar_by_source.get(tid) if tid else None) or sidecar_by_record.get(rid) or sidecar_by_group.get(str(row.get("track_group_id") or "")) or {}
             artist = row.get("artist") or meta.get("artist")
             album = row.get("album") or meta.get("album")
             title = row.get("title") or meta.get("title")

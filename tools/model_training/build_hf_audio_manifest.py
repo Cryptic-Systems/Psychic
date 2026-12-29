@@ -104,7 +104,7 @@ def main() -> int:
     p.add_argument("--split", default="train")
     p.add_argument("--where", required=True, help="Dataset Viewer filter, e.g. \"license\"=6")
     p.add_argument("--license-map", required=True,
-                   help="JSON object mapping row license values to SPDX IDs, e.g. {\\"6\\":\\"CC0-1.0\\"}")
+                   help="JSON object mapping row license values to SPDX IDs")
     p.add_argument("--limit", type=int, default=100)
     p.add_argument("--offset", type=int, default=0)
     p.add_argument("--audio-column", default="audio")

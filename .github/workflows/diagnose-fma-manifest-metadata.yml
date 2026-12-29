@@ -1,0 +1,126 @@
+name: Diagnose FMA corpus metadata mapping
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_ids:
+        description: Existing immutable FMA batch IDs to inspect
+        required: true
+        default: "fma-cc0-batch-001,fma-cc0-batch-005,fma-cc0-batch-006"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install read-only diagnostic dependencies
+        run: python -m pip install --disable-pip-version-check "requests>=2.31,<3" "huggingface_hub>=0.27,<2"
+      - name: Verify manifest source identities against FMA catalogue
+        env:
+          HF_READ_TOKEN: ${{ secrets.HF_TOKEN }}
+          BATCH_IDS: ${{ inputs.batch_ids }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, re, time
+          from collections import Counter
+          from huggingface_hub import hf_hub_download
+          import requests
+
+          token = os.environ.get("HF_READ_TOKEN")
+          if not token:
+              raise SystemExit("HF_TOKEN read secret is required")
+          batches = [x.strip() for x in os.environ["BATCH_IDS"].split(",") if x.strip()]
+          if not 1 <= len(batches) <= 10 or any(
+              not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", x) or x in {".", ".."}
+              for x in batches
+          ):
+              raise SystemExit("batch_ids must contain 1-10 safe run-directory names")
+
+          dataset = "benjamin-paine/free-music-archive-commercial-16khz-full"
+          api = "https://datasets-server.huggingface.co/rows"
+          session = requests.Session()
+          stats = Counter()
+          failures = []
+          seen_indices = set()
+          for batch in batches:
+              path = hf_hub_download(
+                  repo_id="innotrepid/psychic-audio-corpus",
+                  repo_type="dataset",
+                  filename=f"corpora/shared/runs/{batch}/manifest.lock.jsonl",
+                  token=token,
+              )
+              with open(path, encoding="utf-8") as handle:
+                  records = [json.loads(line) for line in handle if line.strip()]
+              for pos, record in enumerate(records, 1):
+                  stats["records"] += 1
+                  source = record.get("source", "")
+                  match = re.search(
+                      r"Hugging Face dataset " + re.escape(dataset) +
+                      r" \\(default/train\\), row ([0-9]+); original FMA page (https://[^\\s]+)$",
+                      source,
+                  )
+                  if not match:
+                      failures.append(f"{batch} row {pos}: source identity format not recognized")
+                      continue
+                  row_index = int(match.group(1))
+                  source_page = match.group(2)
+                  identity = f"{dataset}:default:train:{row_index}"
+                  expected_id = "hf-audio-" + hashlib.sha256(identity.encode()).hexdigest()[:20]
+                  if record.get("track_group_id") != identity or record.get("id") != expected_id:
+                      failures.append(f"{batch} row {pos}: manifest ID does not match encoded source row {row_index}")
+                      continue
+                  if row_index in seen_indices:
+                      failures.append(f"{batch} row {pos}: source row {row_index} appears more than once")
+                      continue
+                  seen_indices.add(row_index)
+                  response = session.get(
+                      api,
+                      params={"dataset": dataset, "config": "default", "split": "train",
+                              "offset": row_index, "length": 1},
+                      timeout=(15, 60),
+                  )
+                  response.raise_for_status()
+                  payload = response.json()
+                  rows = payload.get("rows", [])
+                  if len(rows) != 1 or int(rows[0].get("row_idx", -1)) != row_index:
+                      failures.append(f"{batch} row {pos}: catalogue lookup did not return requested row index")
+                      continue
+                  row = rows[0].get("row") or {}
+                  if str(row.get("url") or "").strip() != source_page:
+                      failures.append(f"{batch} row {pos}: original FMA page does not match catalogue row")
+                      continue
+                  if str(row.get("license")) != "6":
+                      failures.append(f"{batch} row {pos}: catalogue licence is not CC0 class 6")
+                      continue
+                  artist = str(row.get("artist") or "").strip()
+                  album = str(row.get("album_title") or row.get("album") or "").strip()
+                  if artist:
+                      stats["artist_available"] += 1
+                  if album:
+                      stats["album_available"] += 1
+                  if artist or album:
+                      stats["artist_or_album_available"] += 1
+                  if not artist and not album:
+                      failures.append(f"{batch} row {pos}: catalogue row has no artist or album metadata")
+                  stats["verified_source_rows"] += 1
+                  time.sleep(0.08)
+              print(f"Inspected {batch}: {len(records)} manifest records")
+          print("DIAGNOSTIC_COUNTS " + json.dumps(dict(stats), sort_keys=True))
+          print(f"UNIQUE_SOURCE_ROW_INDICES {len(seen_indices)}")
+          if failures:
+              for item in failures[:100]:
+                  print("ISSUE " + item)
+              raise SystemExit(f"Metadata mapping diagnostic failed: {len(failures)} issue(s)")
+          if stats["verified_source_rows"] != stats["records"]:
+              raise SystemExit("Not every manifest row was verified against the source catalogue")
+          if stats["artist_or_album_available"] != stats["records"]:
+              raise SystemExit("Source catalogue metadata is incomplete for one or more records")
+          print("DIAGNOSTIC_PASS: all manifest records map uniquely to matching CC0 FMA catalogue rows with artist or album metadata")
+          PY

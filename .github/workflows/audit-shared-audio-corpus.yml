@@ -1,0 +1,61 @@
+name: Audit shared audio corpus readiness
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify_audio:
+        description: Download every stored audio file and verify byte count and SHA-256
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit immutable shared corpus batches
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Hugging Face client
+        run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+      - name: Run corpus integrity and metadata audit
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          VERIFY_AUDIO: ${{ inputs.verify_audio }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "$VERIFY_AUDIO" = "true" ]; then args+=(--verify-audio); fi
+          python tools/model_training/audit_shared_audio_corpus.py \
+            --output shared-audio-corpus-readiness.json "${args[@]}"
+      - name: Publish immutable audit report to private training repository
+        if: always() && hashFiles('shared-audio-corpus-readiness.json') != ''
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_WRITE_TOKEN"])
+          repo = "innotrepid/psychic-bass-character-training"
+          local = "shared-audio-corpus-readiness.json"
+          run = os.environ["RUN_NUMBER"]
+          for remote in [
+              f"pilot/shared_audio_corpus_audit/github-{run}/readiness.json",
+              "pilot/shared_audio_corpus_audit/latest/readiness.json",
+          ]:
+              api.upload_file(
+                  path_or_fileobj=local, path_in_repo=remote,
+                  repo_id=repo, repo_type="dataset",
+                  commit_message=f"Publish shared audio corpus audit run {run}",
+              )
+              print(f"Published {remote}")
+          PY

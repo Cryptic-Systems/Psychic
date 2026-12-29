@@ -55,9 +55,4 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$HF_WRITE_TOKEN"
-          python tools/model_training/repair_fma_metadata_sidecar.py \\
-            --source-dataset "${{ inputs.source_dataset }}" \\
-            --source-revision "${{ inputs.source_revision }}" \\
-            --offset "${{ inputs.offset }}" --limit "${{ inputs.limit }}" \\
-            --license-url "http://creativecommons.org/publicdomain/zero/1.0/" \\
-            --dataset-repo "${{ inputs.dataset_repo }}" --run-id "${{ inputs.run_id }}"
+          python tools/model_training/repair_fma_metadata_sidecar.py --source-dataset "${{ inputs.source_dataset }}" --source-revision "${{ inputs.source_revision }}" --offset "${{ inputs.offset }}" --limit "${{ inputs.limit }}" --license-url "http://creativecommons.org/publicdomain/zero/1.0/" --dataset-repo "${{ inputs.dataset_repo }}" --run-id "${{ inputs.run_id }}"

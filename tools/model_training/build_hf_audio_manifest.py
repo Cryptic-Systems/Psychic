@@ -200,6 +200,8 @@ def main() -> int:
                     "id": safe_id,
                     "track_group_id": identity,
                     **metadata,
+                    "title": title or None,
+                    "source_track_id": str(row.get("fma_track_id")) if row.get("fma_track_id") is not None else None,
                     "url": audio_url,
                     "sha256": sha,
                     "bytes": size,

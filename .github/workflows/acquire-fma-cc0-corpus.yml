@@ -1,4 +1,4 @@
-name: Acquire FMA CC0 audio into shared corpus
+name: Acquire licensed CC0 audio into shared corpus
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
         type: string
         default: "250"
       offset:
-        description: Starting offset within the CC0-filtered results; use 0 for first batch
+        description: Starting offset within the selected source filter; use 0 for first batch
         required: true
         type: string
         default: "0"
@@ -17,6 +17,31 @@ on:
         description: Unique immutable batch ID, e.g. fma-cc0-20261228-a
         required: true
         type: string
+      source_dataset:
+        description: Hugging Face source dataset
+        required: true
+        type: string
+        default: Lucasgitguy-co/FMA-CC0-Text-to-Music
+      where:
+        description: Dataset Viewer filter expression for the selected licence
+        required: true
+        type: string
+        default: '"license_url" = ''http://creativecommons.org/publicdomain/zero/1.0/'''
+      license_map:
+        description: JSON mapping of source licence values to SPDX identifiers
+        required: true
+        type: string
+        default: '{"http://creativecommons.org/publicdomain/zero/1.0/":"CC0-1.0"}'
+      license_column:
+        description: Source column containing licence evidence
+        required: true
+        type: string
+        default: license_url
+      source_url_column:
+        description: Source attribution URL column
+        required: true
+        type: string
+        default: source_url
       dataset_repo:
         description: Private shared Hugging Face corpus repository
         required: true
@@ -64,22 +89,29 @@ jobs:
           if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*", os.environ["DATASET_REPO"]):
               raise SystemExit("dataset_repo must be owner/name")
           PY
-      - name: Discover and checksum-pin FMA CC0 audio
+      - name: Discover and checksum-pin licensed CC0 audio
         env:
           MAX_TRACKS: ${{ inputs.max_tracks }}
           OFFSET: ${{ inputs.offset }}
+          SOURCE_DATASET: ${{ inputs.source_dataset }}
+          WHERE: ${{ inputs.where }}
+          LICENSE_MAP: ${{ inputs.license_map }}
+          LICENSE_COLUMN: ${{ inputs.license_column }}
+          SOURCE_URL_COLUMN: ${{ inputs.source_url_column }}
         run: |
           set -euo pipefail
           python tools/model_training/build_hf_audio_manifest.py \
-            --dataset "benjamin-paine/free-music-archive-commercial-16khz-full" \
+            --dataset "$SOURCE_DATASET" \
             --config default \
             --split train \
-            --where '"license"=6' \
-            --license-map '{"6":"CC0-1.0"}' \
+            --where "$WHERE" \
+            --license-map "$LICENSE_MAP" \
+            --license-column "$LICENSE_COLUMN" \
+            --url-column "$SOURCE_URL_COLUMN" \
             --limit "$MAX_TRACKS" \
             --offset "$OFFSET" \
-            --output-manifest "$RUNNER_TEMP/fma-cc0-manifest.json" \
-            --cache-dir "$RUNNER_TEMP/fma-cc0-audio-cache"
+            --output-manifest "$RUNNER_TEMP/cc0-manifest.json" \
+            --cache-dir "$RUNNER_TEMP/cc0-audio-cache"
       - name: Verify cache, upload privately and verify Hugging Face paths
         env:
           HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
@@ -88,8 +120,8 @@ jobs:
           MAX_GIB: ${{ inputs.max_gib }}
         run: |
           set -euo pipefail
-          python tools/model_training/acquire_audio_corpus.py "$RUNNER_TEMP/fma-cc0-manifest.json" \
-            --output "$RUNNER_TEMP/fma-cc0-upload" \
+          python tools/model_training/acquire_audio_corpus.py "$RUNNER_TEMP/cc0-manifest.json" \
+            --output "$RUNNER_TEMP/cc0-upload" \
             --max-gib "$MAX_GIB" \
             --dataset-repo "$DATASET_REPO" \
             --scope shared \

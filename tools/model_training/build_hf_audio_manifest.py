@@ -34,16 +34,34 @@ def safe_audio_url(value: str) -> str:
 
 def fetch_page(session: requests.Session, *, dataset: str, config: str,
                split: str, where: str, offset: int, length: int) -> dict:
-    response = session.get(
-        f"{API}/filter",
-        params={"dataset": dataset, "config": config, "split": split,
-                "where": where, "offset": offset, "length": length},
-        timeout=(15, 90),
-    )
-    if response.status_code == 429 or response.status_code >= 500:
-        raise RuntimeError(f"transient Dataset Viewer HTTP {response.status_code}; retry this run")
-    response.raise_for_status()
-    payload = response.json()
+    params = {"dataset": dataset, "config": config, "split": split,
+              "where": where, "offset": offset, "length": length}
+    last_error = None
+    for attempt in range(1, 7):
+        try:
+            response = session.get(f"{API}/filter", params=params, timeout=(15, 90))
+            if response.status_code == 429 or response.status_code >= 500:
+                retry_after = response.headers.get("Retry-After", "")
+                try:
+                    delay = min(60.0, max(2.0, float(retry_after)))
+                except (TypeError, ValueError):
+                    delay = min(60.0, 2.0 ** attempt)
+                last_error = f"HTTP {response.status_code}"
+                if attempt < 6:
+                    print(f"Dataset Viewer {last_error}; retry {attempt}/6 in {delay:.1f}s", flush=True)
+                    time.sleep(delay)
+                    continue
+                raise RuntimeError(f"Dataset Viewer remained unavailable after 6 attempts ({last_error})")
+            response.raise_for_status()
+            payload = response.json()
+            break
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_error = str(exc)
+            if attempt >= 6:
+                raise RuntimeError(f"Dataset Viewer request failed after 6 attempts: {last_error}") from exc
+            delay = min(60.0, 2.0 ** attempt)
+            print(f"Dataset Viewer connection issue; retry {attempt}/6 in {delay:.1f}s", flush=True)
+            time.sleep(delay)
     if not isinstance(payload, dict) or not isinstance(payload.get("rows"), list):
         raise ValueError("Dataset Viewer returned an unexpected response")
     return payload

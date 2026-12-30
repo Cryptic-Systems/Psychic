@@ -6,7 +6,7 @@ audit report; it never changes manifests or audio. Non-allowlisted/missing IDs
 are reported and left untouched.
 """
 from __future__ import annotations
-import argparse, csv, hashlib, io, json, os, re, sys, zipfile
+import argparse, csv, hashlib, io, json, os, re, sys, zipfile, requests
 from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 from collections import Counter
@@ -76,6 +76,69 @@ def load_catalogue(path):
             by_artist_title={k:v[0] for k,v in by_artist_title.items() if len({x["track_id"] for x in v})==1}
             return {"by_id":result,"by_url":by_url,"by_artist_title":by_artist_title}
 
+def legacy_source_identity(row):
+    """Return an exact public-source row reference recorded in the manifest."""
+    source = str(row.get("source") or "")
+    pattern = (r"Hugging Face dataset " + re.escape(SOURCE_DATASET) +
+               r" \(default/train\), row (\d+); original FMA page (https?://\S+)")
+    match = re.search(pattern, source, re.IGNORECASE)
+    if not match:
+        return None
+    return int(match.group(1)), match.group(2).rstrip(";,.)]}")
+
+
+def fetch_legacy_source_row(index, cache):
+    """Read metadata only from the pinned Dataset Viewer row; audio is never fetched."""
+    page = (index // 100) * 100
+    if page not in cache:
+        response = requests.get(
+            "https://datasets-server.huggingface.co/rows",
+            params={"dataset": SOURCE_DATASET, "config": "default",
+                    "split": "train", "offset": page, "length": 100},
+            timeout=45,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if payload.get("error") or not isinstance(payload.get("rows"), list):
+            raise ValueError("Dataset Viewer returned an invalid legacy metadata page")
+        cache[page] = {int(item["row_idx"]): item["row"]
+                       for item in payload["rows"]}
+    return cache[page].get(index)
+
+
+def legacy_source_metadata(row, cache):
+    identity = legacy_source_identity(row)
+    if not identity:
+        return None
+    index, recorded_url = identity
+    source_row = fetch_legacy_source_row(index, cache)
+    if not source_row:
+        return None
+    # Both the recorded row index and original FMA URL must agree exactly
+    # after URL-syntax canonicalisation; never join on a title guess.
+    if normalise_fma_url(recorded_url) != normalise_fma_url(source_row.get("url")):
+        return None
+    artist = str(source_row.get("artist") or "").strip()
+    album = str(source_row.get("album_title") or "").strip()
+    title = str(source_row.get("title") or "").strip()
+    # ClassLabel indices from the pinned dataset schema:
+    # 4 = CC-BY 4.0, 6 = CC0 1.0. All other licences are excluded.
+    try:
+        license_index = int(source_row.get("license"))
+    except (TypeError, ValueError):
+        return None
+    license_id = {4: "CC-BY-4.0", 6: "CC0-1.0"}.get(license_index)
+    if not license_id or not all((artist, album, title)):
+        return None
+    return {
+        "artist": artist, "album": album, "title": title,
+        "track_url": str(source_row.get("url") or ""),
+        "license": license_id,
+        "license_title": license_id,
+        "source_row_index": index,
+    }
+
+
 def track_id(row):
     for key in ("source_track_id","fma_track_id","track_id"):
         value=row.get(key)
@@ -114,7 +177,7 @@ def main():
     files=set(api.list_repo_files(repo_id=a.dataset_repo,repo_type="dataset"))
     manifests=sorted(x for x in files if x.startswith("corpora/shared/runs/") and x.endswith("/manifest.lock.jsonl"))
     if not manifests: raise ValueError("No historical shared corpus manifests found")
-    report={"schema_version":1,"catalogue_sha1":ARCHIVE_SHA1,"source_repo":a.dataset_repo,"manifests_scanned":len(manifests),"records_scanned":0,"sidecars_written":0,"matched_allowlisted":0,"unmatched_or_unlicensed":0,"source_data_modified":False,"batches":{}}
+    legacy_row_cache={}\n    report={"schema_version":1,"catalogue_sha1":ARCHIVE_SHA1,"source_repo":a.dataset_repo,"manifests_scanned":len(manifests),"records_scanned":0,"sidecars_written":0,"matched_allowlisted":0,"unmatched_or_unlicensed":0,"source_data_modified":False,"batches":{}}
     for manifest in manifests:
         prefix=manifest.rsplit("/",1)[0]; run_id=prefix.rsplit("/",1)[-1]
         local=hf_hub_download(repo_id=a.dataset_repo,repo_type="dataset",filename=manifest,token=token)
@@ -162,7 +225,7 @@ def main():
                 unmatched.append({"record_id":row.get("id"),"source_track_id":tid or None,"reason":"no exact FMA match, incomplete catalogue fields, or licence not allowlisted"})
                 continue
             identity=str(row.get("track_group_id") or row.get("id") or f"fma:{tid}")
-            sidecar.append({"manifest_record_id":str(row.get("id") or ""),"source_track_id":tid,"track_group_id":str(row.get("track_group_id") or identity),"source_dataset":"FMA official metadata archive","source_revision":"sha1:"+ARCHIVE_SHA1,"title":meta["title"],"artist":meta["artist"],"album":meta["album"],"source_url":meta["track_url"],"license":meta["license"],"license_provenance":"Exact per-track licence title in checksum-pinned official FMA tracks.csv","split_group":norm(meta["artist"]),"split_group_method":"artist","metadata_provenance":"Matched by "+match_method+" in checksum-pinned official FMA metadata archive"})
+            sidecar.append({"manifest_record_id":str(row.get("id") or ""),"source_track_id":tid,"track_group_id":str(row.get("track_group_id") or identity),"source_dataset":"FMA official metadata archive","source_revision":"sha1:"+ARCHIVE_SHA1 if match_method != "exact_pinned_source_row_and_fma_url" else SOURCE_REVISION,"title":meta["title"],"artist":meta["artist"],"album":meta["album"],"source_url":meta["track_url"],"license":meta["license"],"license_provenance":"Exact per-track licence title in checksum-pinned official FMA tracks.csv","split_group":norm(meta["artist"]),"split_group_method":"artist","metadata_provenance":("Matched by exact row index and original FMA URL in pinned Hugging Face source dataset" if match_method == "exact_pinned_source_row_and_fma_url" else "Matched by "+match_method+" in checksum-pinned official FMA metadata archive")})
         sidecar_path=prefix+"/metadata.sidecar.jsonl"
         if sidecar:
             payload="".join(json.dumps(x,ensure_ascii=False,sort_keys=True)+"\n" for x in sidecar).encode()

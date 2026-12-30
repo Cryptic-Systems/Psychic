@@ -133,7 +133,12 @@ def fetch_all(session, dataset=DATASET, config="default", split="train",
                     "offset": offset, "length": PAGE_SIZE, **({"revision": revision} if revision else {})},
             timeout=(20, 180),
         )
-        response.raise_for_status()
+        if not response.ok:
+            detail = response.text[:2000].replace("\\n", " ")
+            raise requests.HTTPError(
+                f"{response.status_code} {response.reason} for {response.url}; body={detail}",
+                response=response,
+            )
         payload = response.json()
         page = payload.get("rows")
         if not isinstance(page, list):
@@ -224,7 +229,8 @@ def main():
     session.headers.update({"User-Agent": "Psychic-FMA-commercial-audit/1.0"})
     try:
         rows, total = fetch_all(session, expected_rows=args.expected_rows,
-                                sleep_seconds=max(0.0, args.sleep))
+                                sleep_seconds=max(0.0, args.sleep),
+                                revision=args.revision.lower())
         candidates, quarantine, counts = audit_rows(rows, args.revision.lower())
         if counts["rows_audited"] != total:
             raise ValueError("internal audit count does not match full source enumeration")

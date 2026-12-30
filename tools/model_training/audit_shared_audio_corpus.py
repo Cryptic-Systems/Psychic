@@ -154,11 +154,13 @@ def main():
 
             if tid:
                 if tid in global_track_ids:
-                    issues.append(
-                        f"duplicate source_track_id {tid}: {global_track_ids[tid]} and {run_id}"
-                    )
+                    previous = global_track_ids[tid]
+                    if previous["record_id"] != rid:
+                        issues.append(
+                            f"duplicate source_track_id {tid}: {previous['run_id']}/{previous['record_id']} and {run_id}/{rid}"
+                        )
                 else:
-                    global_track_ids[tid] = run_id
+                    global_track_ids[tid] = {"run_id": run_id, "record_id": rid}
 
             split_group, method = split_group_for(row, meta, artist, album, tid, rid)
             if not split_group:
@@ -233,7 +235,7 @@ def main():
         "issues": issues,
         "issue_count": len(issues),
         "training_gate": (
-            "blocked" if issues or missing_metadata
+            "blocked" if issues or missing_metadata_by_id
             else "corpus_integrity_passed; independent label evidence and gold split audit still required"
         ),
         "source_data_modified": False,

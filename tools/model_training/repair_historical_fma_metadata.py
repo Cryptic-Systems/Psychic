@@ -118,7 +118,7 @@ def main():
             match_method="exact_fma_track_id" if meta else ""
             if not meta:
                 provenance=" ".join(str(row.get(key) or "") for key in ("source_url","url","source","attribution","license_url"))
-                urls=re.findall(r"https?://(?:www\\.)?freemusicarchive\\.org/[^\\s<>\\\"']+",provenance,re.IGNORECASE)
+                urls=re.findall(r"https?://(?:www\.)?freemusicarchive\.org/[^\s<>\"']+",provenance,re.IGNORECASE)
                 for candidate in urls:
                     meta=catalogue_by_url.get(normalise_fma_url(candidate))
                     if meta:

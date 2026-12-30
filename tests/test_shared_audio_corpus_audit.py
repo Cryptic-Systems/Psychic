@@ -1,6 +1,7 @@
 import unittest
 
-from tools.model_training.audit_shared_audio_corpus import lookup_sidecar, normalise, split_group_for
+from tools.model_training.audit_shared_audio_corpus import lookup_sidecar, normalise, source_track_identity_matches, split_group_for
+from tools.model_training.fetch_audio_resources import validate_manifest
 
 
 class SharedAudioCorpusSplitGroupTests(unittest.TestCase):
@@ -44,6 +45,26 @@ class SharedAudioCorpusSplitGroupTests(unittest.TestCase):
             lookup_sidecar(row, {}, {}, {"source:default:train:8": metadata}),
             metadata,
         )
+
+    def test_repeated_source_track_is_allowed_only_for_same_metadata_and_split(self):
+        previous = {
+            "split_group": "artist a",
+            "metadata_signature": ("artist a", "album a", "track a"),
+        }
+        self.assertTrue(source_track_identity_matches(previous, "artist a", "Artist A", "Album A", "Track A"))
+        self.assertFalse(source_track_identity_matches(previous, "artist b", "Artist A", "Album A", "Track A"))
+        self.assertFalse(source_track_identity_matches(previous, "artist a", "Artist A", "Album A", "Different Track"))
+
+    def test_training_manifest_rejects_duplicate_source_track_id(self):
+        base = {
+            "track_group_id": "group-a", "url": "https://example.com/a.mp3",
+            "sha256": "a" * 64, "license": "CC0-1.0", "source": "source",
+            "attribution": "attribution", "bytes": 4096,
+        }
+        rows = [dict(base, id="record-a", source_track_id="20086"),
+                dict(base, id="record-b", source_track_id="20086")]
+        errors = validate_manifest(rows)
+        self.assertTrue(any("duplicate source_track_id" in error for error in errors))
 
     def test_normalise_collapses_whitespace_and_case(self):
         self.assertEqual(normalise("  ARTIST   Name "), "artist name")

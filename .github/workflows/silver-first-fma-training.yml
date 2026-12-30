@@ -205,7 +205,7 @@ jobs:
 
       - name: Integrate shared audio as an unlabelled PU pool
         run: |
-          python -m unittest tests.test_integrate_shared_audio_unlabelled_pool -v
+          python -m unittest discover -s tests -p 'test_integrate_shared_audio_unlabelled_pool.py' -v
           python tools/model_training/integrate_shared_audio_unlabelled_pool.py \
             build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
             build/silver-first/data/shared_audio_features.jsonl \

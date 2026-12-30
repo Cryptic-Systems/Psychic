@@ -13,6 +13,8 @@ from collections import Counter
 from huggingface_hub import HfApi, hf_hub_download
 
 ARCHIVE_SHA1 = "f0df49ffe5f2a6008d7dc83c6915b31835dfe733"
+SOURCE_DATASET = "benjamin-paine/free-music-archive-commercial-16khz-full"
+SOURCE_REVISION = "4fad7a587e80adca671184bd017d1d6ae8ea9a1d"
 REPO = "innotrepid/psychic-audio-corpus"
 ALLOWED = {"CC0-1.0", "CC-BY-4.0"}
 

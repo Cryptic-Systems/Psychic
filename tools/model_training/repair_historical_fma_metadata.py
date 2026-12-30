@@ -7,6 +7,7 @@ are reported and left untouched.
 """
 from __future__ import annotations
 import argparse, csv, hashlib, io, json, os, re, sys, zipfile
+from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 from collections import Counter
 from huggingface_hub import HfApi, hf_hub_download
@@ -17,6 +18,18 @@ ALLOWED = {"CC0-1.0", "CC-BY-4.0"}
 
 def norm(s):
     return re.sub(r"\s+", " ", str(s or "").strip().casefold())
+
+def normalise_fma_url(value):
+    """Canonicalise only URL syntax; preserve the exact FMA path for strict joins."""
+    try:
+        parts=urlsplit(str(value or "").strip())
+        host=(parts.hostname or "").lower()
+        if parts.scheme.lower() not in {"http","https"} or host not in {"freemusicarchive.org","www.freemusicarchive.org"}:
+            return ""
+        path=re.sub(r"/+","/",parts.path).rstrip("/").casefold()
+        return "https://freemusicarchive.org"+path
+    except Exception:
+        return ""
 
 def load_catalogue(path):
     if hashlib.sha1(path.read_bytes()).hexdigest() != ARCHIVE_SHA1:
@@ -34,16 +47,26 @@ def load_catalogue(path):
                 return max(xs,key=lambda i:len(cols[i])) if xs else None
             ix={"id":0,"license":find("track_license"),"artist":find("artist_name"),"album":find("album_title"),"title":find("track_title"),"url":find("track_url",False)}
             result={}
+            by_url={}
             for values in reader:
                 if not values: continue
                 def get(k):
                     i=ix[k]; return values[i].strip() if i is not None and i<len(values) else ""
                 tid=get("id")
                 lic=" ".join(get("license").lower().split())
-                spdx={"attribution 4.0 international":"CC-BY-4.0","cc0 1.0 universal":"CC0-1.0"}.get(lic)
+                spdx=None
+                if "attribution 4.0 international" in lic and not any(x in lic for x in ("noncommercial","no derivatives","share alike")):
+                    spdx="CC-BY-4.0"
+                elif "cc0 1.0 universal" in lic or lic in {"cc0","creative commons zero"}:
+                    spdx="CC0-1.0"
                 if tid and tid not in result:
-                    result[tid]={"track_id":tid,"artist":get("artist"),"album":get("album"),"title":get("title"),"track_url":get("url"),"license":spdx,"license_title":get("license")}
-            return result
+                    item={"track_id":tid,"artist":get("artist"),"album":get("album"),"title":get("title"),"track_url":get("url"),"license":spdx,"license_title":get("license")}
+                    result[tid]=item
+                    key=normalise_fma_url(get("url"))
+                    if key and key not in by_url:
+                        by_url[key]=item
+            # Return both exact numeric-ID and exact canonical-URL indexes.
+            return {"by_id":result,"by_url":by_url}
 
 def track_id(row):
     for key in ("source_track_id","fma_track_id","track_id"):
@@ -76,7 +99,9 @@ def main():
     a=p.parse_args()
     token=os.getenv("HF_WRITE_TOKEN") or os.getenv("HF_TOKEN")
     if not token: raise ValueError("HF_WRITE_TOKEN/HF_TOKEN is required")
-    catalogue=load_catalogue(a.archive)
+    catalogue_indexes=load_catalogue(a.archive)
+    catalogue=catalogue_indexes["by_id"]
+    catalogue_by_url=catalogue_indexes["by_url"]
     api=HfApi(token=token)
     files=set(api.list_repo_files(repo_id=a.dataset_repo,repo_type="dataset"))
     manifests=sorted(x for x in files if x.startswith("corpora/shared/runs/") and x.endswith("/manifest.lock.jsonl"))
@@ -90,11 +115,21 @@ def main():
         for row in records:
             report["records_scanned"]+=1
             tid=track_id(row); meta=catalogue.get(tid)
+            match_method="exact_fma_track_id" if meta else ""
+            if not meta:
+                provenance=" ".join(str(row.get(key) or "") for key in ("source_url","url","source","attribution","license_url"))
+                urls=re.findall(r"https?://(?:www\\.)?freemusicarchive\\.org/[^\\s<>\\\"']+",provenance,re.IGNORECASE)
+                for candidate in urls:
+                    meta=catalogue_by_url.get(normalise_fma_url(candidate))
+                    if meta:
+                        tid=meta["track_id"]
+                        match_method="exact_fma_track_url"
+                        break
             if not meta or meta["license"] not in ALLOWED or not all(meta[k] for k in ("artist","album","title")):
                 unmatched.append({"record_id":row.get("id"),"source_track_id":tid or None,"reason":"no exact FMA match, incomplete catalogue fields, or licence not allowlisted"})
                 continue
             identity=str(row.get("track_group_id") or row.get("id") or f"fma:{tid}")
-            sidecar.append({"manifest_record_id":str(row.get("id") or ""),"source_track_id":tid,"track_group_id":str(row.get("track_group_id") or identity),"source_dataset":"FMA official metadata archive","source_revision":"sha1:"+ARCHIVE_SHA1,"title":meta["title"],"artist":meta["artist"],"album":meta["album"],"source_url":meta["track_url"],"license":meta["license"],"license_provenance":"Exact per-track licence title in checksum-pinned official FMA tracks.csv","split_group":norm(meta["artist"]),"split_group_method":"artist","metadata_provenance":"Matched by exact FMA track ID; official metadata archive"})
+            sidecar.append({"manifest_record_id":str(row.get("id") or ""),"source_track_id":tid,"track_group_id":str(row.get("track_group_id") or identity),"source_dataset":"FMA official metadata archive","source_revision":"sha1:"+ARCHIVE_SHA1,"title":meta["title"],"artist":meta["artist"],"album":meta["album"],"source_url":meta["track_url"],"license":meta["license"],"license_provenance":"Exact per-track licence title in checksum-pinned official FMA tracks.csv","split_group":norm(meta["artist"]),"split_group_method":"artist","metadata_provenance":"Matched by "+match_method+" in checksum-pinned official FMA metadata archive"})
         sidecar_path=prefix+"/metadata.sidecar.jsonl"
         if sidecar:
             payload="".join(json.dumps(x,ensure_ascii=False,sort_keys=True)+"\n" for x in sidecar).encode()

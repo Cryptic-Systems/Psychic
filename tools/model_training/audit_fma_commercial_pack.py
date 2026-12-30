@@ -121,14 +121,14 @@ def classify_row(item):
 
 
 def fetch_all(session, dataset=DATASET, config="default", split="train",
-              expected_rows=EXPECTED_ROWS, sleep_seconds=0.0):
+              expected_rows=EXPECTED_ROWS, sleep_seconds=0.0, revision=None):
     offset, seen_indices, rows = 0, set(), []
     reported_total = None
     while True:
         response = session.get(
             f"{API}/rows",
             params={"dataset": dataset, "config": config, "split": split,
-                    "offset": offset, "length": PAGE_SIZE},
+                    "offset": offset, "length": PAGE_SIZE, **({"revision": revision} if revision else {})},
             timeout=(15, 120),
         )
         if response.status_code == 429 or response.status_code >= 500:

@@ -207,3 +207,18 @@ A new regression test probes representative tones (40, 80, 180, and 350 Hz) at 4
 The existing 19-value schema-v1 feature contract remains unchanged. An additive native TrackContentFeatureExtractorV2 now exposes schema v2 with 23 values: the original 19 values in the exact same order, followed by normalized prominence for the four bounded bass bands (20–60, 60–120, 120–250, and 250–500 Hz). Schema-v2 extraction rejects non-finite or out-of-range bounded measurements and preserves the original schema-v1 feature values exactly.
 
 The native WAV extractor and JSONL preparation now accept an explicit schema selection (`--schema-version 1|2` for the extractor and `--feature-schema-version 1|2` for preparation); v1 remains the default. Prepared records carry their schema version, and the dataset validator accepts either 19-value v1 or 23-value v2 while rejecting mixed-version datasets. The baseline trainer explicitly rejects v2 until the model artifact, inference C ABI, and Dart loader are migrated together. This is not yet end-to-end model/runtime support: do not train, publish, or load a v2 model. Existing v1 artifacts remain valid and are not silently reinterpreted. No classifier decision rule consumes the new features yet.
+
+## Schema-v2 runtime migration contract
+
+The current inference ABI is deliberately fixed to a 19-value feature vector and its public structs are consumed by existing hosts. Do not change the existing array dimensions or reinterpret schema-v1 fields in place: doing so would silently change C struct layout and risk breaking Resonate and other FFI consumers.
+
+The runtime migration must therefore be additive:
+
+1. Keep the existing schema-v1 extraction and prediction symbols, structs, Dart payload parsing, and model artifacts operational.
+2. Add distinct schema-v2 model/vector ABI types with 23-value weight rows and distinct extraction/prediction entry points. Do not enlarge the existing DspBassCharacterModel or change the existing prediction symbol.
+3. Carry the four bounded bass measurements through the public scan snapshot and Dart FFI layout in a versioned/additive way. The current public scan summary does not yet expose those four measurements, so schema-v2 prediction cannot be fed by the native scan path until this is completed.
+4. Make the artifact parser dispatch on the explicit feature schema version and require the exact matching feature count and weight-row length. Reject unknown versions, mismatched dimensions, non-finite values and mixed/ambiguous metadata before allocating native payloads.
+5. Keep v1 and v2 inference separate in tests, including ABI layout checks, feature ordering, v1 regression fixtures, v2 end-to-end scan extraction, invalid-value rejection, and abstention parity.
+6. Only after C ABI, Dart bindings, model parser, extractor and tests agree may the trainer accept schema-v2 datasets. A v2 artifact must never be produced for a runtime that cannot load and execute it.
+
+The C++ model runtime currently validates only schema v1, and the Flutter artifact parser likewise accepts only 19-value weights. The first runtime migration commit should add the parallel native v2 model representation and unit tests while leaving the v1 contract untouched; subsequent commits can wire the C ABI, scan extraction, Dart bindings and trainer in dependency order.

@@ -71,6 +71,31 @@ Do not rename a coarse 50–100 Hz proxy as a physically exact sub-bass
 measurement. Preserve schema versioning when feature semantics or order
 change.
 
+### Existing filter implementation audit (2026-12-30)
+
+The current host scan implements eight independent second-order band-pass
+biquads with nominal centre frequencies **50, 100, 200, 400, 800, 1600, 3200
+and 6400 Hz**, and a nominal Butterworth-like Q of **0.7071**. These are
+overlapping centre-frequency measurements, not eight non-overlapping
+frequency bins with hard lower/upper edges. At sample rates where a nominal
+centre exceeds 45% of Nyquist, the implementation caps that centre at 45% of
+the sample rate; therefore the 6.4 kHz channel is not a true 6.4 kHz centre at
+low sample rates.
+
+The existing 120 Hz one-pole low-pass is a separate broad bass-RMS diagnostic;
+it is not a 20–60 Hz sub-bass detector. The current classifier averages the
+50/100 Hz and 200/400 Hz centre-channel prominence values. Consequently,
+"deep-sub dominant" is currently only a coarse relative low-frequency
+prominence heuristic.
+
+A new host-side regression test, `track_scan_spectral_response_tests`,
+checks that each nominal centre produces the strongest corresponding channel
+at 44.1 and 96 kHz, and that relative band prominence remains stable under a
+12 dB input gain change. These tests verify implementation behaviour; they do
+not establish final psychoacoustic class boundaries or prove the filters have
+ideal passband isolation. Dedicated 20–60 Hz and adjacent bass-band filters
+remain a planned feature-extension step.
+
 ## Rule engine
 
 The rule engine must be deterministic, versioned and inspectable.

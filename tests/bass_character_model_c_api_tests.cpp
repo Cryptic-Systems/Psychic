@@ -119,6 +119,27 @@ int main() {
     assert(heuristic_class <= DSP_BASS_CHARACTER_BROAD_OR_BALANCED);
     assert(std::isfinite(heuristic_confidence) &&
            heuristic_confidence >= 0.0f && heuristic_confidence <= 1.0f);
+
+    DspTrackScanSnapshotV2 snapshot_v2{};
+    assert(dsp_track_scan_get_snapshot_v2(scan, &snapshot_v2) == DSP_OK);
+    assert(snapshot_v2.base.state == DSP_TRACK_SCAN_COMPLETED);
+    for (float value : snapshot_v2.bounded_bass_band_rms_db)
+        assert(std::isfinite(value));
+    for (float value : snapshot_v2.bounded_bass_band_prominence_db)
+        assert(std::isfinite(value) && value >= -144.0f && value <= 144.0f);
+    float extracted_v2[DSP_BASS_MODEL_FEATURE_COUNT_V2]{};
+    uint32_t heuristic_v2 = 99;
+    float confidence_v2 = -1.0f;
+    assert(dsp_track_scan_extract_content_features_v2(
+        scan, extracted_v2, &heuristic_v2, &confidence_v2) == DSP_OK);
+    for (std::size_t i = 0; i < DSP_BASS_MODEL_FEATURE_COUNT; ++i)
+        assert(std::fabs(extracted_v2[i] - extracted[i]) < 1.0e-6f);
+    for (std::size_t i = DSP_BASS_MODEL_FEATURE_COUNT;
+         i < DSP_BASS_MODEL_FEATURE_COUNT_V2; ++i)
+        assert(std::isfinite(extracted_v2[i]) &&
+               extracted_v2[i] >= 0.0f && extracted_v2[i] <= 1.0f);
+    assert(heuristic_v2 == heuristic_class);
+    assert(std::fabs(confidence_v2 - heuristic_confidence) < 1.0e-6f);
     dsp_track_scan_destroy(scan);
 
     return 0;

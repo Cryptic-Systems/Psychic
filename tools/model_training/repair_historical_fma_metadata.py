@@ -112,6 +112,21 @@ def main():
         local=hf_hub_download(repo_id=a.dataset_repo,repo_type="dataset",filename=manifest,token=token)
         records=[json.loads(x) for x in Path(local).read_text(encoding="utf-8").splitlines() if x.strip()]
         sidecar=[]; unmatched=[]
+        # Capture a small, text-only schema/provenance sample so the next audit
+        # can identify where the original source identity was stored. No audio
+        # payloads or binary data are read or emitted.
+        report.setdefault("manifest_schema_samples", {})[run_id] = [
+            {
+                "keys": sorted(row.keys()),
+                "provenance_fields": {
+                    key: row.get(key) for key in sorted(row.keys())
+                    if any(token in key.casefold() for token in
+                           ("source", "url", "fma", "track", "artist", "album", "title", "license", "attribution"))
+                    and isinstance(row.get(key), (str, int, float, type(None)))
+                }
+            }
+            for row in records[:3]
+        ]
         for row in records:
             report["records_scanned"]+=1
             tid=track_id(row); meta=catalogue.get(tid)

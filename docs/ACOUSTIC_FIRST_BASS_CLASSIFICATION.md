@@ -248,3 +248,29 @@ preserving the original 19 feature positions. A successful run may therefore
 produce no eligible Bass training examples if metadata evidence is sparse or
 class support is inadequate. In that case the Bass head remains blocked rather
 than relaxing corroboration or support gates.
+
+## Gold-free acoustic structure discovery (2026-12-30)
+
+The FMA Music Flamingo acquisition audit scanned 594 catalogue rows. It found
+33 tracks already represented in the feature checkpoint, 561 rows whose
+licence was missing or outside the current allowlist, and zero additional
+eligible candidates. The acquisition limit was not the bottleneck. Do not
+weaken licence checks or infer permission from a dataset's hosting location.
+
+A separate unsupervised diagnostic, `acoustic_feature_clustering.py`, now
+groups the existing Psychic feature vectors without creating Bass labels.
+The scaler and K-means centroids are fitted on train rows only; validation and
+test rows are assigned to the frozen train centroids. Artist/recording split
+groups must remain isolated. Cluster IDs are arbitrary feature-space
+partitions, not the four Bass classes, pseudo-labels, or evidence of
+classification accuracy. Existing `targets` and `weak_sources` are
+preserved unchanged. The workflow retains the assignments and an audit report
+privately for inspection.
+
+This gives the research pipeline a gold-free way to inspect recurring
+acoustic feature structure while the licensed acquisition search is expanded.
+It does not unblock Bass supervised/weakly supervised training: independent
+evidence-family and per-class support gates remain in force. The next data
+expansion must use a source with explicit per-record licence/attribution
+provenance and enough new, diverse audio; no source is assumed eligible merely
+because it is publicly downloadable.

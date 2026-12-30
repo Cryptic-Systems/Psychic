@@ -161,6 +161,22 @@ typedef struct {
     float global_minimum_probability;
     float class_minimum_probability[DSP_BASS_MODEL_MAX_CLASSES];
 } DspBassCharacterModel;
+
+/* Additive 23-feature schema-v2 model payload. The schema-v1 ABI above is unchanged. */
+#define DSP_BASS_FEATURE_SCHEMA_VERSION_V2 2u
+#define DSP_BASS_MODEL_FEATURE_COUNT_V2 23u
+typedef struct {
+    uint32_t model_schema_version;
+    uint32_t feature_schema_version;
+    uint32_t feature_count;
+    uint32_t class_count;
+    uint32_t class_ids[DSP_BASS_MODEL_MAX_CLASSES];
+    float weights[DSP_BASS_MODEL_MAX_CLASSES][DSP_BASS_MODEL_FEATURE_COUNT_V2];
+    float biases[DSP_BASS_MODEL_MAX_CLASSES];
+    float temperature;
+    float global_minimum_probability;
+    float class_minimum_probability[DSP_BASS_MODEL_MAX_CLASSES];
+} DspBassCharacterModelV2;
 typedef struct {
     int valid;
     int accepted;
@@ -345,6 +361,15 @@ DSP_API DspError dsp_track_scan_extract_content_features(
 DSP_API DspError dsp_bass_character_model_predict(
     const DspBassCharacterModel* model,
     const float features[DSP_BASS_MODEL_FEATURE_COUNT],
+    DspBassCharacterModelDecision* out);
+
+/**
+ * Predict using the additive 23-value schema-v2 acoustic feature vector.
+ * Host/control-thread only. Schema-v1 entry points and layouts are unchanged.
+ */
+DSP_API DspError dsp_bass_character_model_predict_v2(
+    const DspBassCharacterModelV2* model,
+    const float features[DSP_BASS_MODEL_FEATURE_COUNT_V2],
     DspBassCharacterModelDecision* out);
 
 DSP_API const char* dsp_version(void);

@@ -164,13 +164,13 @@ int main(int argc, char** argv) {
         case dsp::BassCharacter::Indeterminate: break;
     }
     std::cout.precision(9);
-    std::cout << "{\\"feature_schema_version\\":" << schema_version << ",\\"features\\":[";
+    std::cout << "{\"feature_schema_version\":" << schema_version << ",\"features\":[";
     const std::size_t feature_count = schema_version == 2 ? features_v2.values.size() : features.values.size();
     for (std::size_t i = 0; i < feature_count; ++i) {
         if (i) std::cout << ",";
         std::cout << (schema_version == 2 ? features_v2.values[i] : features.values[i]);
     }
-    std::cout << "],\\"heuristic\\":{\\"label\\":\\"" << heuristic_label
-              << "\\",\\"confidence\\":" << heuristic.confidence << "}}\\n";
+    std::cout << "],\"heuristic\":{\"label\":\"" << heuristic_label
+              << "\",\"confidence\":" << heuristic.confidence << "}}\n";
     return 0;
 }

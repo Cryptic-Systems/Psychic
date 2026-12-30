@@ -186,3 +186,17 @@ and disagreement rather than automatically replacing acoustic results.
 - No automatic promotion of rule labels to gold.
 - No claim that machine output is inherently unbiased or superior to humans.
   The objective is reproducibility, measurable evidence and auditable error.
+
+
+## Bounded bass measurements (measurement-only stage)
+
+The host-side PCM scan now calculates four additional bounded measurements using cascaded second-order Butterworth high-pass and low-pass sections:
+
+- 20–60 Hz: deep-sub region
+- 60–120 Hz: upper-sub / low-bass region
+- 120–250 Hz: bass-body region
+- 250–500 Hz: upper-bass body and harmonics region
+
+These are explicit passband measurements rather than centre-frequency peaking filters. The values are accumulated as time-weighted band energy and exposed in the host analysis summary as absolute dBFS and integrated-RMS-relative prominence. They are diagnostic measurements only: classifier thresholds, the existing 19-value model feature schema, training labels, and playback processing remain unchanged. The adjacent filters have overlapping transition regions around their nominal cutoffs; they should not be interpreted as ideal brick-wall partitions.
+
+A new regression test probes representative tones (40, 80, 180, and 350 Hz) at 44.1 and 96 kHz, checks that each tone selects its intended bounded band, and checks gain-normalized prominence invariance. Passing these tests establishes basic filter response and numerical stability, not classification accuracy on music.

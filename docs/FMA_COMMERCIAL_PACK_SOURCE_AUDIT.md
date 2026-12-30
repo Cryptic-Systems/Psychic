@@ -1,0 +1,80 @@
+# FMA commercially licensed pack: source audit
+
+**Audit date:** 2026-12-30  
+**Status:** candidate source only; not yet approved for ingestion  
+**Dataset:** `benjamin-paine/free-music-archive-commercial-16khz-full`  
+**Dataset page:** https://huggingface.co/datasets/benjamin-paine/free-music-archive-commercial-16khz-full
+
+## Why it is worth investigating
+
+The public dataset card describes 8,802 full-length FMA recordings (about 531 hours, 10.5 GB) selected as commercially licensed samples. Its schema exposes an audio payload, title, artist, album title, original FMA URL, a per-record license class, and a separate copyright string. This is a potentially much larger audio source than the exhausted 594-row FMA Music Flamingo catalogue scan.
+
+The dataset card lists per-record license classes:
+- CC-BY 1.0, 2.0, 2.5, 3.0 and 4.0
+- CC0 1.0
+- CC-Sampling+ 1.0
+- FMA Sound Recording Common Law
+- Free Art License
+- Public Domain Mark 1.0
+
+The dataset-level `cc-by-4.0` tag describes the dataset card/metadata and must **not** be treated as the audio license. The audio license must be read from each record.
+
+## Initial Dataset Viewer audit
+
+The Dataset Viewer reports 8,802 rows in the split, but its statistics response is marked partial and currently covers 5,417 examples. Within that indexed subset, the per-record license frequencies are:
+
+| Per-record class | Indexed rows |
+|---|---:|
+| CC-BY 4.0 | 2,120 |
+| CC-BY 3.0 | 1,783 |
+| CC0 1.0 | 752 |
+| FMA Sound Recording Common Law | 397 |
+| Public Domain Mark 1.0 | 196 |
+| CC-BY 1.0 | 104 |
+| CC-BY 2.0 | 33 |
+| Free Art License | 16 |
+| CC-Sampling+ 1.0 | 14 |
+| CC-BY 2.5 | 2 |
+| **Indexed total** | **5,417** |
+
+A conservative query for the clearly commercial CC-BY/CC0 classes with an empty copyright field returned 4,733 candidate rows within that indexed subset:
+- CC-BY 1.0: 104
+- CC-BY 2.0: 32
+- CC-BY 2.5: 2
+- CC-BY 3.0: 1,761
+- CC-BY 4.0: 2,083
+- CC0 1.0: 751
+
+These are preliminary Dataset Viewer counts, not a full-corpus audit. The Viewer marks the filtered results partial; do not extrapolate these counts to all 8,802 rows or claim 4,733 fully verified recordings.
+
+## Data-quality issue discovered
+
+The `license` class and `copyright` field can conflict. For example, some records have license class CC-BY 4.0 while the copyright field explicitly says CC BY-NC-SA 3.0 US. The indexed subset contains 37 CC-BY 4.0 records with a non-empty copyright field, including 16 explicit BY-NC-SA conflicts. Other non-empty copyright values look like rights-holder names rather than license statements, but they are ambiguous without source-level reconciliation.
+
+Therefore:
+1. Never trust the dataset-level license tag as an audio license.
+2. Never ingest a row with a license/copyright contradiction.
+3. For the first conservative importer, require a per-row CC-BY 1.0/2.0/2.5/3.0/4.0 or CC0 1.0 class **and** an empty copyright field; quarantine all non-empty copyright fields.
+4. Preserve the exact class label, mapped license URI, copyright string, dataset revision, row index, artist, album, title, and original FMA URL.
+5. Reconcile each candidate against original FMA metadata/track IDs where possible before split assignment. Artist/album grouping must prevent leakage.
+6. Verify the full 8,802-row manifest before reporting final eligible counts. Dataset Viewer partial statistics are not sufficient.
+
+## Ingestion constraints
+
+The source audio is distributed in a 16 kHz representation. This is adequate for the current 20–500 Hz bounded bass measurements, but it is not a substitute for full-band 44.1/48 kHz audio and must be recorded as a source-quality stratum. Do not compare its high-frequency features as if they came from full-resolution masters.
+
+The dataset provides artist and album fields but does not expose the descriptive bass-language metadata needed by Psychic's current independent metadata evidence family. These recordings can expand acoustic feature coverage and support blinded review, but they do not automatically create Bass silver labels. The existing two-independent-family rule and minimum class-support gates remain unchanged.
+
+Some original FMA URLs are blank. Where no original page is available, retain the dataset repository and stable row index as provenance, but do not invent an original track page or track ID. A deterministic row key may be used only together with the pinned dataset revision.
+
+## Decision
+
+Proceed to build a separate, test-covered acquisition adapter only after it can:
+- enumerate the complete source manifest, not just the currently indexed Viewer subset;
+- apply the conservative per-record license/copyright gate;
+- crosswalk source rows to stable FMA track/artist/album identities without guessing;
+- download selected audio without retaining or publishing the raw files;
+- write complete attribution and source provenance into Psychic's feature checkpoint;
+- preserve existing artist/album split groups and avoid duplicate recordings.
+
+Until those checks pass, this source is a promising lead, not an approved corpus addition. Do not weaken the existing FMA licence allowlist or treat the 4,733 preliminary candidates as verified eligible audio.

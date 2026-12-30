@@ -177,7 +177,4 @@ jobs:
           python -m unittest discover -s tests -p 'test_*.py' -v
       - name: Probe native bass classifier on controlled synthetic examples
         if: runner.os == 'Linux'
-        run: |
-          python tools/model_training/synthetic_bass_classifier_probe.py \\
-            --extractor build/tools/model_training/psychic_extract_track_features \\
-            --output build/synthetic-bass-classifier-probe.json
+        run: python tools/model_training/synthetic_bass_classifier_probe.py --extractor build/tools/model_training/psychic_extract_track_features --output build/synthetic-bass-classifier-probe.json

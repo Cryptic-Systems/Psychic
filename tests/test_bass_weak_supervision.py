@@ -166,7 +166,7 @@ class BassWeakSupervisionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "v2.jsonl"
-            source.write_text("".join(json.dumps(x) + "\\n" for x in rows))
+            source.write_text("".join(json.dumps(x) + "\n" for x in rows))
             report = build(source, root / "out.jsonl", root / "report.json", 1)
             self.assertEqual(report["records"], 4)
             self.assertEqual(report["source_models"]["source_models"]["signal_measurements"]["coverage"], 4)
@@ -182,7 +182,7 @@ class BassWeakSupervisionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "mixed.jsonl"
-            source.write_text("".join(json.dumps(x) + "\\n" for x in rows))
+            source.write_text("".join(json.dumps(x) + "\n" for x in rows))
             with self.assertRaisesRegex(ValueError, "one feature schema version"):
                 build(source, root / "out.jsonl", root / "report.json", 1)
 

@@ -307,7 +307,8 @@ def train(path: Path, output: Path, min_bass_per_class: int = 5,
     semantic_counts = {}
     for task in TASKS:
         task_rows = [r for r in train_rows
-                     if isinstance(r.get("targets", {}).get(task), dict)]
+                     if isinstance(r.get("targets", {}).get(task), dict)
+                     or r.get("training_pool") == "shared_audio_unlabelled"]
         counts = Counter(label for r in task_rows
                          for label in (r["targets"][task].get("labels") or []))
         semantic_counts[task] = dict(sorted(counts.items()))

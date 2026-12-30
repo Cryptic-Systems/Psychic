@@ -35,7 +35,7 @@ jobs:
         env:
           HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          DATASET_REPO: ${{ inputs.dataset_repo }}
+          DATASET_REPO: ${{ inputs.dataset_repo || 'innotrepid/psychic-audio-corpus' }}
         run: |
           set -euo pipefail
           python tools/model_training/repair_historical_fma_metadata.py --archive "$RUNNER_TEMP/fma_metadata.zip" --dataset-repo "$DATASET_REPO" --output "$RUNNER_TEMP/historical-fma-repair-report.json"

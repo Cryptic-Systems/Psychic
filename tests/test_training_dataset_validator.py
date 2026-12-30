@@ -114,11 +114,14 @@ class DatasetValidatorTests(unittest.TestCase):
         self.assertTrue(any("not approved for training" in error for error in errors))
 
     def test_rejects_wrong_feature_schema_and_nonfinite_values(self):
-        row = record("r1", "track-a", "train")
-        row["feature_schema_version"] = 2
-        row["features"][4] = float("nan")
-        errors, _ = self.validate_rows([row])
+        wrong_schema = record("r1", "track-a", "train")
+        wrong_schema["feature_schema_version"] = 3
+        errors, _ = self.validate_rows([wrong_schema])
         self.assertTrue(any("feature_schema_version" in error for error in errors))
+
+        nonfinite = record("r2", "track-b", "train")
+        nonfinite["features"][4] = float("nan")
+        errors, _ = self.validate_rows([nonfinite])
         self.assertTrue(any("finite" in error for error in errors))
 
     def test_accepts_schema_v2_and_reports_23_features(self):

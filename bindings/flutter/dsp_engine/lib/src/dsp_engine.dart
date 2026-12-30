@@ -1395,6 +1395,10 @@ class DspTrackScanSession {
   /// Host/control-thread only; never call from the render callback.
   BassCharacterScanAssessment assessBassCharacterModel(
       BassCharacterModelPayload model, {required int trackGeneration}) {
+    if (model.featureSchemaVersion == 2) {
+      return assessBassCharacterModelV2(model, trackGeneration: trackGeneration);
+    }
+
     _ensure();
     if (trackGeneration <= 0) {
       throw ArgumentError.value(trackGeneration, 'trackGeneration',
@@ -1457,6 +1461,81 @@ class DspTrackScanSession {
         effectiveConfidence: useModel
             ? modelPrediction.confidence : heuristicConfidence.value,
         features: List<double>.generate(19, (i) => nativeFeatures[i]),
+        trackGeneration: trackGeneration,
+      );
+    } finally {
+      calloc.free(nativeFeatures);
+      calloc.free(heuristicClass);
+      calloc.free(heuristicConfidence);
+      calloc.free(nativeModel);
+      calloc.free(nativeDecision);
+    }
+  }
+
+  BassCharacterScanAssessment assessBassCharacterModelV2(
+      BassCharacterModelPayload model, {required int trackGeneration}) {
+    _ensure();
+    if (trackGeneration <= 0) {
+      throw ArgumentError.value(trackGeneration, 'trackGeneration',
+          'Must be a positive track generation');
+    }
+    final nativeFeatures = calloc<Float>(23);
+    final heuristicClass = calloc<Uint32>();
+    final heuristicConfidence = calloc<Float>();
+    final nativeModel = calloc<DspBassCharacterModelV2Native>();
+    final nativeDecision = calloc<DspBassCharacterModelDecisionNative>();
+    try {
+      _check(_bindings.dsp_track_scan_extract_content_features_v2(
+          _handle, nativeFeatures, heuristicClass, heuristicConfidence));
+      nativeModel.ref
+        ..model_schema_version = 2
+        ..feature_schema_version = 2
+        ..feature_count = 23
+        ..class_count = model.classIds.length
+        ..temperature = model.temperature
+        ..global_minimum_probability = model.globalMinimumProbability;
+      if (model.classIds.length < 2 || model.classIds.length > 5 ||
+          model.weights.length != model.classIds.length ||
+          model.biases.length != model.classIds.length ||
+          model.classMinimumProbabilities.length != model.classIds.length) {
+        throw ArgumentError('Invalid bass model dimensions');
+      }
+      for (var c = 0; c < model.classIds.length; c++) {
+        if (model.weights[c].length != 23) {
+          throw ArgumentError('Bass model weight rows must contain 23 values');
+        }
+        nativeModel.ref.class_ids[c] = model.classIds[c].index;
+        nativeModel.ref.biases[c] = model.biases[c];
+        nativeModel.ref.class_minimum_probability[c] =
+            model.classMinimumProbabilities[c];
+        for (var k = 0; k < 23; k++) {
+          nativeModel.ref.weights[c * 23 + k] = model.weights[c][k];
+        }
+      }
+      _check(_bindings.dsp_bass_character_model_predict_v2(
+          nativeModel, nativeFeatures, nativeDecision));
+      final result = nativeDecision.ref;
+      final heuristicId = heuristicClass.value;
+      if (result.character >= BassCharacterModelClass.values.length ||
+          heuristicId >= BassCharacterModelClass.values.length) {
+        throw StateError('Native bass classifier returned an invalid class');
+      }
+      final heuristic = BassCharacterModelClass.values[heuristicId];
+      final modelPrediction = BassCharacterModelPrediction(
+        valid: result.valid != 0,
+        accepted: result.accepted != 0,
+        character: BassCharacterModelClass.values[result.character],
+        confidence: result.confidence,
+      );
+      final useModel = modelPrediction.valid && modelPrediction.accepted;
+      return BassCharacterScanAssessment(
+        model: modelPrediction,
+        heuristicCharacter: heuristic,
+        heuristicConfidence: heuristicConfidence.value,
+        effectiveCharacter: useModel ? modelPrediction.character : heuristic,
+        effectiveConfidence: useModel
+            ? modelPrediction.confidence : heuristicConfidence.value,
+        features: List<double>.generate(23, (i) => nativeFeatures[i]),
         trackGeneration: trackGeneration,
       );
     } finally {

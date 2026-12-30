@@ -15,7 +15,7 @@ on:
       max_tracks:
         description: "Maximum additional individually licensed tracks to process"
         required: true
-        default: "0"
+        default: "50"
         type: string
       epochs:
         description: "CPU training epochs"
@@ -119,7 +119,7 @@ jobs:
             --output-metadata build/silver-first/data/fma_metadata_new.jsonl \
             --audio-dir build/silver-first/audio \
             --extractor build/tools/model_training/psychic_extract_track_features \
-            --max-tracks "${{ inputs.max_tracks || '0' }}"
+            --max-tracks "${{ inputs.max_tracks || '50' }}"
       - name: Bridge the separately extracted FMA archive checkpoint
         run: |
           python -m unittest discover -s tests -p 'test_bridge_fma_archive_features.py' -v

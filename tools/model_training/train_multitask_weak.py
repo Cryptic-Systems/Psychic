@@ -17,7 +17,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-FEATURE_COUNT = 19
+FEATURE_COUNTS = {1: 19, 2: 23}
 TASKS = ("genre", "mood", "instrumentation")
 BASS_REQUIRED_LABELS = ("broad_or_balanced", "deep_sub_dominant",
                         "upper_bass_dominant", "transient_weighted")
@@ -25,6 +25,7 @@ BASS_REQUIRED_LABELS = ("broad_or_balanced", "deep_sub_dominant",
 
 def load_rows(path: Path) -> list[dict]:
     rows = []
+    observed_versions = set()
     for line_no, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
@@ -34,11 +35,16 @@ def load_rows(path: Path) -> list[dict]:
             raise ValueError(f"line {line_no}: invalid JSON: {exc.msg}") from exc
         if not isinstance(row, dict):
             raise ValueError(f"line {line_no}: expected object")
+        schema_version = row.get("feature_schema_version", 1)
+        if schema_version not in FEATURE_COUNTS:
+            raise ValueError(f"line {line_no}: unsupported feature schema version")
+        observed_versions.add(schema_version)
+        feature_count = FEATURE_COUNTS[schema_version]
         features = row.get("features")
-        if (not isinstance(features, list) or len(features) != FEATURE_COUNT
+        if (not isinstance(features, list) or len(features) != feature_count
                 or any(isinstance(x, bool) or not isinstance(x, (int, float))
                        or not math.isfinite(x) or not 0 <= x <= 1 for x in features)):
-            raise ValueError(f"line {line_no}: expected {FEATURE_COUNT} finite normalized features")
+            raise ValueError(f"line {line_no}: expected {feature_count} finite normalized features")
         if row.get("split") not in {"train", "validation", "test"}:
             raise ValueError(f"line {line_no}: invalid split")
         if not isinstance(row.get("provenance"), dict):
@@ -48,6 +54,8 @@ def load_rows(path: Path) -> list[dict]:
         rows.append(row)
     if not rows:
         raise ValueError("dataset contains no records")
+    if len(observed_versions) != 1:
+        raise ValueError("dataset must use one feature schema version")
     groups = {}
     tracks = {}
     for row in rows:
@@ -81,7 +89,8 @@ def softmax(values: list[float]) -> list[float]:
 def fit_softmax(rows: list[dict], labels: list[str], epochs: int, lr: float,
                 l2: float, silver_weight: float,
                 heuristic_silver_weight: float = 0.15) -> tuple[list[list[float]], list[float], dict]:
-    weights = [[0.0] * FEATURE_COUNT for _ in labels]
+    feature_count = len(rows[0]["features"])
+    weights = [[0.0] * feature_count for _ in labels]
     biases = [0.0] * len(labels)
     index = {label: i for i, label in enumerate(labels)}
     counts = Counter()
@@ -106,7 +115,7 @@ def fit_softmax(rows: list[dict], labels: list[str], epochs: int, lr: float,
     if total_weight <= 0:
         raise ValueError("bass training has no positive-confidence examples")
     for _ in range(epochs):
-        grad = [[0.0] * FEATURE_COUNT for _ in labels]
+        grad = [[0.0] * feature_count for _ in labels]
         bias_grad = [0.0] * len(labels)
         for row in rows:
             target = row["targets"]["bass_character"]
@@ -122,7 +131,7 @@ def fit_softmax(rows: list[dict], labels: list[str], epochs: int, lr: float,
                     grad[c][j] += error * x
         for c in range(len(labels)):
             biases[c] -= lr * bias_grad[c] / total_weight
-            for j in range(FEATURE_COUNT):
+            for j in range(feature_count):
                 weights[c][j] -= lr * (grad[c][j] / total_weight + l2 * weights[c][j])
     return weights, biases, {
         "weighted_examples": total_weight,
@@ -135,7 +144,8 @@ def fit_binary(rows: list[dict], task: str, label: str, epochs: int,
                lr: float, l2: float, unlabeled_negative_weight: float) -> dict:
     # Metadata omissions are not reliable negatives. Use a deliberately small
     # positive-unlabeled penalty and record it in the artifact.
-    weights = [0.0] * FEATURE_COUNT
+    feature_count = len(rows[0]["features"])
+    weights = [0.0] * feature_count
     bias = 0.0
     task_confidence = max(
         (max(0.0, min(1.0, float((r["targets"].get(task) or {}).get("confidence", 0))))
@@ -148,7 +158,7 @@ def fit_binary(rows: list[dict], task: str, label: str, epochs: int,
         sample_weights.append(confidence if positive else unlabeled_negative_weight * task_confidence)
     total_weight = max(sum(sample_weights), 1e-12)
     for _ in range(epochs):
-        grad = [0.0] * FEATURE_COUNT
+        grad = [0.0] * feature_count
         bias_grad = 0.0
         for row, sample_weight in zip(rows, sample_weights):
             target = row["targets"].get(task) or {}
@@ -161,7 +171,7 @@ def fit_binary(rows: list[dict], task: str, label: str, epochs: int,
             for j, x in enumerate(row["features"]):
                 grad[j] += error*x
         bias -= lr * bias_grad / total_weight
-        for j in range(FEATURE_COUNT):
+        for j in range(feature_count):
             weights[j] -= lr * (grad[j] / total_weight + l2 * weights[j])
     return {"weights": weights, "bias": bias}
 
@@ -210,6 +220,8 @@ def train(path: Path, output: Path, min_bass_per_class: int = 5,
           unlabeled_negative_weight: float = 0.05,
           min_silver_confidence: float = 0.50) -> dict:
     rows = load_rows(path)
+    feature_schema_version = rows[0].get("feature_schema_version", 1)
+    feature_count = FEATURE_COUNTS[feature_schema_version]
     train_rows = [r for r in rows if r["split"] == "train"]
     val_rows = [r for r in rows if r["split"] == "validation"]
     test_rows = [r for r in rows if r["split"] == "test"]
@@ -325,8 +337,8 @@ def train(path: Path, output: Path, min_bass_per_class: int = 5,
         }
     artifact = {
         "artifact_schema_version": 1,
-        "feature_schema_version": 1,
-        "feature_count": FEATURE_COUNT,
+        "feature_schema_version": feature_schema_version,
+        "feature_count": feature_count,
         "model_type": "confidence_weighted_experimental_multitask_logistic",
         "dataset_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "training_config": {"epochs": epochs, "learning_rate": learning_rate,

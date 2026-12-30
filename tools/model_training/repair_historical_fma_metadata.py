@@ -224,7 +224,12 @@ def main():
                     if meta:
                         tid=meta["track_id"]
                         match_method="exact_unique_artist_title"
-            if not meta:
+            # The official catalogue can contain the exact track while its
+            # legacy licence field is absent or non-allowlisted. In that case,
+            # consult the pinned source row and require the same exact FMA URL;
+            # the source-row licence is authoritative for this fallback.
+            if (not meta or meta.get("license") not in ALLOWED
+                    or not all(meta.get(k) for k in ("artist","album","title"))):
                 legacy_meta=legacy_source_metadata(row,legacy_row_cache)
                 if legacy_meta:
                     meta=legacy_meta

@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install dependencies
-        run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2"
+        run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2" "requests>=2.31,<3"
       - name: Download and verify official FMA metadata archive
         run: |
           curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 https://os.unil.cloud.switch.ch/fma/fma_metadata.zip --output "$RUNNER_TEMP/fma_metadata.zip"

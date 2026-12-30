@@ -1,6 +1,11 @@
 name: Repair historical FMA corpus metadata
 
 on:
+  push:
+    branches: [fix/shared-corpus-split-group-audit]
+    paths:
+      - "tools/model_training/repair_historical_fma_metadata.py"
+      - ".github/workflows/repair-historical-fma-metadata.yml"
   workflow_dispatch:
     inputs:
       dataset_repo:

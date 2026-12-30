@@ -1,3 +1,4 @@
+# Re-run after exact pinned-source licence fallback correction.
 name: Repair historical FMA corpus metadata
 
 on:

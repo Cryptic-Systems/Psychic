@@ -455,3 +455,13 @@ else()
     target_compile_options(track_scan_spectral_response_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME track_scan_spectral_response_tests COMMAND track_scan_spectral_response_tests)
+
+# Verify the new bounded bass bands select their intended frequency ranges.
+add_executable(track_scan_bounded_bass_tests track_scan_bounded_bass_tests.cpp)
+target_include_directories(track_scan_bounded_bass_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(track_scan_bounded_bass_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(track_scan_bounded_bass_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME track_scan_bounded_bass_tests COMMAND track_scan_bounded_bass_tests)

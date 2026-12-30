@@ -26,7 +26,7 @@ LABELS = (
     "transient_weighted",
     "broad_or_balanced",
 )
-FEATURE_COUNT = 19
+FEATURE_COUNTS = {1: 19, 2: 23}
 FAMILIES = ("signal_measurements", "explicit_metadata")
 
 
@@ -41,11 +41,15 @@ def read_rows(path: Path) -> list[dict]:
             raise ValueError(f"line {line_no}: invalid JSON: {exc.msg}") from exc
         if not isinstance(row, dict):
             raise ValueError(f"line {line_no}: expected object")
+        schema_version = row.get("feature_schema_version", 1)
+        if schema_version not in FEATURE_COUNTS:
+            raise ValueError(f"line {line_no}: unsupported feature schema version")
+        feature_count = FEATURE_COUNTS[schema_version]
         features = row.get("features")
-        if (not isinstance(features, list) or len(features) != FEATURE_COUNT
+        if (not isinstance(features, list) or len(features) != feature_count
                 or any(isinstance(x, bool) or not isinstance(x, (int, float))
                        or not math.isfinite(x) or not 0 <= x <= 1 for x in features)):
-            raise ValueError(f"line {line_no}: expected {FEATURE_COUNT} finite normalized features")
+            raise ValueError(f"line {line_no}: expected {feature_count} finite normalized features")
         if row.get("split") not in {"train", "validation", "test"}:
             raise ValueError(f"line {line_no}: invalid split")
         provenance = row.get("provenance")
@@ -54,6 +58,9 @@ def read_rows(path: Path) -> list[dict]:
         rows.append(row)
     if not rows:
         raise ValueError("dataset contains no rows")
+    versions = {row.get("feature_schema_version", 1) for row in rows}
+    if len(versions) != 1:
+        raise ValueError("dataset must use one feature schema version")
     seen = set()
     group_splits = {}
     track_splits = {}

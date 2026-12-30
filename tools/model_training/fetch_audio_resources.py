@@ -32,6 +32,7 @@ def validate_manifest(rows: object) -> list[str]:
     if not isinstance(rows, list) or not rows:
         return ["manifest must be a non-empty JSON array"]
     seen: set[str] = set()
+    seen_source_track_ids: set[str] = set()
     for index, row in enumerate(rows):
         prefix = f"item {index + 1}"
         if not isinstance(row, dict):
@@ -47,6 +48,11 @@ def validate_manifest(rows: object) -> list[str]:
             if item_id in seen:
                 errors.append(f"{prefix}: duplicate id {item_id!r}")
             seen.add(item_id)
+        source_track_id = row.get("source_track_id")
+        if isinstance(source_track_id, str) and source_track_id.strip():
+            if source_track_id in seen_source_track_ids:
+                errors.append(f"{prefix}: duplicate source_track_id {source_track_id!r}; select one canonical audio record per source track")
+            seen_source_track_ids.add(source_track_id)
         license_id = row.get("license")
         if isinstance(license_id, str) and license_id not in ALLOWED_LICENSES:
             errors.append(f"{prefix}: license {license_id!r} is not on the commercial-use allowlist")

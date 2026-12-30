@@ -79,7 +79,7 @@ class BaselineTrainerTests(unittest.TestCase):
             rows[0]["feature_schema_version"] = 2
             rows[0]["features"] = [0.5] * 23
             dataset.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
-            with self.assertRaisesRegex(ValueError, "one supported feature schema"):
+            with self.assertRaisesRegex(ValueError, "mixes feature schema versions"):
                 train(dataset, Path(directory) / "mixed.json", epochs=10,
                       min_train_per_class=4)
 

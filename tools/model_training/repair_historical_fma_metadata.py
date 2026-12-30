@@ -65,8 +65,16 @@ def load_catalogue(path):
                     key=normalise_fma_url(get("url"))
                     if key and key not in by_url:
                         by_url[key]=item
-            # Return both exact numeric-ID and exact canonical-URL indexes.
-            return {"by_id":result,"by_url":by_url}
+            # Strict fallback for legacy FMA /music/... URLs: only a unique
+            # exact normalized artist+title pair is accepted. Ambiguities are
+            # excluded; this is not fuzzy matching.
+            by_artist_title={}
+            for item in result.values():
+                key=(norm(item["artist"]),norm(item["title"]))
+                if all(key):
+                    by_artist_title.setdefault(key,[]).append(item)
+            by_artist_title={k:v[0] for k,v in by_artist_title.items() if len({x["track_id"] for x in v})==1}
+            return {"by_id":result,"by_url":by_url,"by_artist_title":by_artist_title}
 
 def track_id(row):
     for key in ("source_track_id","fma_track_id","track_id"):
@@ -131,15 +139,24 @@ def main():
             report["records_scanned"]+=1
             tid=track_id(row); meta=catalogue.get(tid)
             match_method="exact_fma_track_id" if meta else ""
+            provenance=" ".join(str(row.get(key) or "") for key in ("source_url","url","source","attribution","license_url"))
             if not meta:
-                provenance=" ".join(str(row.get(key) or "") for key in ("source_url","url","source","attribution","license_url"))
-                urls=re.findall(r"https?://(?:www\.)?freemusicarchive\.org/[^\s<>\"']+",provenance,re.IGNORECASE)
+                urls=re.findall(r"https?://(?:www\\.)?freemusicarchive\\.org/[^\\s<>\\"']+",provenance,re.IGNORECASE)
                 for candidate in urls:
                     meta=catalogue_by_url.get(normalise_fma_url(candidate))
                     if meta:
                         tid=meta["track_id"]
                         match_method="exact_fma_track_url"
                         break
+            if not meta:
+                # Legacy provenance format: "Artist — Title; URL; licence".
+                identity=str(row.get("attribution") or "").split(";",1)[0]
+                if " — " in identity:
+                    artist,title=identity.split(" — ",1)
+                    meta=catalogue_indexes["by_artist_title"].get((norm(artist),norm(title)))
+                    if meta:
+                        tid=meta["track_id"]
+                        match_method="exact_unique_artist_title"
             if not meta or meta["license"] not in ALLOWED or not all(meta[k] for k in ("artist","album","title")):
                 unmatched.append({"record_id":row.get("id"),"source_track_id":tid or None,"reason":"no exact FMA match, incomplete catalogue fields, or licence not allowlisted"})
                 continue

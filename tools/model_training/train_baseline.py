@@ -239,6 +239,9 @@ def train(dataset: Path, output: Path, epochs: int = 500,
     if errors:
         raise ValueError("dataset validation failed: " + "; ".join(errors))
     rows = load_rows(dataset)
+    versions = {row.get("feature_schema_version") for row in rows}
+    if versions != {1}:
+        raise ValueError("baseline trainer currently supports feature schema v1 only; v2 training remains blocked pending model/runtime migration")
     train_rows = [r for r in rows if r["split"] == "train"]
     validation_rows = [r for r in rows if r["split"] == "validation"]
     test_rows = [r for r in rows if r["split"] == "test"]

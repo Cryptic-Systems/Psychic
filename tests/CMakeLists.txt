@@ -444,3 +444,14 @@ if(WIN32 AND TARGET dsp_engine)
     )
 endif()
 add_test(NAME bass_character_model_c_api_tests COMMAND bass_character_model_c_api_tests)
+
+
+# Verify whole-track spectral filter centres and gain-normalized prominence.
+add_executable(track_scan_spectral_response_tests track_scan_spectral_response_tests.cpp)
+target_include_directories(track_scan_spectral_response_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(track_scan_spectral_response_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(track_scan_spectral_response_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME track_scan_spectral_response_tests COMMAND track_scan_spectral_response_tests)

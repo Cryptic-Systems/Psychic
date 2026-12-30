@@ -254,6 +254,14 @@ typedef struct {
     DspTrackIntelligenceReport intelligence;
 } DspTrackScanSnapshot;
 
+/* Versioned additive scan view carrying bounded bass-band measurements. */
+#define DSP_TRACK_SCAN_FEATURE_SCHEMA_VERSION_V2 2u
+typedef struct {
+    DspTrackScanSnapshot base;
+    float bounded_bass_band_rms_db[4]; /* 20-60, 60-120, 120-250, 250-500 Hz */
+    float bounded_bass_band_prominence_db[4];
+} DspTrackScanSnapshotV2;
+
 typedef struct {
     float sample_rate;
     int channels;
@@ -355,6 +363,15 @@ typedef struct {
 DSP_API DspError dsp_track_scan_extract_content_features(
     const DspTrackScanSession* session,
     float features[DSP_BASS_MODEL_FEATURE_COUNT],
+    uint32_t* heuristic_character,
+    float* heuristic_confidence);
+
+/** Versioned scan snapshot and 23-value extractor; v1 API/layout untouched. */
+DSP_API DspError dsp_track_scan_get_snapshot_v2(
+    const DspTrackScanSession* session, DspTrackScanSnapshotV2* out);
+DSP_API DspError dsp_track_scan_extract_content_features_v2(
+    const DspTrackScanSession* session,
+    float features[DSP_BASS_MODEL_FEATURE_COUNT_V2],
     uint32_t* heuristic_character,
     float* heuristic_confidence);
 

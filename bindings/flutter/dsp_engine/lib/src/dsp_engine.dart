@@ -19,14 +19,17 @@ enum BassCharacterModelClass {
 /// Host-loaded model payload. JSON parsing and artifact signature/hash checks
 /// remain host responsibilities; this value is copied into a fixed-size ABI.
 class BassCharacterModelPayload {
+  final int featureSchemaVersion;
   final List<BassCharacterModelClass> classIds;
   final List<List<double>> weights;
+  int get featureCount => featureSchemaVersion == 2 ? 23 : 19;
   final List<double> biases;
   final double temperature;
   final double globalMinimumProbability;
   final List<double> classMinimumProbabilities;
 
   const BassCharacterModelPayload({
+    this.featureSchemaVersion = 1,
     required this.classIds,
     required this.weights,
     required this.biases,
@@ -38,9 +41,11 @@ class BassCharacterModelPayload {
   /// Parse and validate the experimental schema-v2 trainer artifact.
   /// File integrity/signature verification remains the host's responsibility.
   factory BassCharacterModelPayload.fromArtifactJson(Map<String, dynamic> json) {
+    final featureSchemaVersion = json['feature_schema_version'];
+    final featureCount = json['feature_count'];
     if (json['model_schema_version'] != 2 ||
-        json['feature_schema_version'] != 1 ||
-        json['feature_count'] != 19 ||
+        (featureSchemaVersion != 1 && featureSchemaVersion != 2) ||
+        featureCount != (featureSchemaVersion == 1 ? 19 : 23) ||
         json['task'] != 'bass_character' ||
         json['model_type'] != 'multinomial_logistic_regression') {
       throw const FormatException('Unsupported Psychic bass model artifact schema');
@@ -74,8 +79,8 @@ class BassCharacterModelPayload {
       }
       classIds.add(classId);
       final row = rawWeights[i];
-      if (row is! List || row.length != 19) {
-        throw const FormatException('Bass model weight row must contain 19 values');
+      if (row is! List || row.length != featureCount) {
+        throw FormatException('Bass model weight row must contain $featureCount values');
       }
       weights.add(row.map(_modelNumber).toList(growable: false));
       biases.add(_modelNumber(rawBiases[i]));
@@ -98,6 +103,7 @@ class BassCharacterModelPayload {
       thresholds.add(value);
     }
     return BassCharacterModelPayload(
+      featureSchemaVersion: featureSchemaVersion as int,
       classIds: classIds,
       weights: weights,
       biases: biases,

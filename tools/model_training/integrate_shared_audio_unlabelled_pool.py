@@ -88,6 +88,7 @@ def integrate(base_path: Path, pool_path: Path, output_path: Path,
         record_ids.add(record_id)
         track_ids.add(track_id)
         split_groups[row["split_group_id"]] = row["split"]
+        row["training_pool"] = "shared_audio_unlabelled"
         accepted.append(row)
 
     combined = base + accepted

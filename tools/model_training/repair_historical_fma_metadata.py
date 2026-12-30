@@ -16,7 +16,7 @@ REPO = "innotrepid/psychic-audio-corpus"
 ALLOWED = {"CC0-1.0", "CC-BY-4.0"}
 
 def norm(s):
-    return re.sub(r"\\s+", " ", str(s or "").strip().casefold())
+    return re.sub(r"\s+", " ", str(s or "").strip().casefold())
 
 def load_catalogue(path):
     if hashlib.sha1(path.read_bytes()).hexdigest() != ARCHIVE_SHA1:
@@ -48,10 +48,25 @@ def load_catalogue(path):
 def track_id(row):
     for key in ("source_track_id","fma_track_id","track_id"):
         value=row.get(key)
-        if value is not None and str(value).strip(): return str(value).strip()
-    url=str(row.get("source_url") or row.get("url") or "")
-    m=re.search(r"/tracks/(\\d+)",url)
-    return m.group(1) if m else ""
+        if value is not None and str(value).strip():
+            candidate=str(value).strip()
+            if re.fullmatch(r"\d+", candidate):
+                return str(int(candidate))
+    # Historical lock manifests store the original FMA page inside the
+    # human-readable source/attribution fields; the audio URL is not the
+    # catalogue URL. Search all provenance fields for an explicit numeric ID.
+    provenance=" ".join(str(row.get(key) or "") for key in
+                        ("source_url","url","source","attribution","license_url"))
+    patterns=(
+        r"freemusicarchive\.org/(?:track|tracks)/(?:[^\s?#]*/)?(\d+)(?:[/?#\s]|$)",
+        r"(?:fma[_ -]?track[_ -]?id|track[_ -]?id)\s*[:=]\s*(\d+)",
+        r"[?&](?:track_id|trackId)=(\d+)",
+    )
+    for pattern in patterns:
+        match=re.search(pattern, provenance, re.IGNORECASE)
+        if match:
+            return str(int(match.group(1)))
+    return ""
 
 def main():
     p=argparse.ArgumentParser()

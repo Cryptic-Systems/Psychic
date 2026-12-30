@@ -18,6 +18,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 DATASET = "benjamin-paine/free-music-archive-commercial-16khz-full"
 API = "https://datasets-server.huggingface.co"
@@ -129,10 +131,8 @@ def fetch_all(session, dataset=DATASET, config="default", split="train",
             f"{API}/rows",
             params={"dataset": dataset, "config": config, "split": split,
                     "offset": offset, "length": PAGE_SIZE, **({"revision": revision} if revision else {})},
-            timeout=(15, 120),
+            timeout=(20, 180),
         )
-        if response.status_code == 429 or response.status_code >= 500:
-            raise RuntimeError(f"transient Dataset Viewer HTTP {response.status_code}; rerun audit")
         response.raise_for_status()
         payload = response.json()
         page = payload.get("rows")
@@ -206,13 +206,21 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--expected-rows", type=int, default=EXPECTED_ROWS)
     parser.add_argument("--revision", required=True, help="Pinned 40-hex dataset commit SHA")
-    parser.add_argument("--sleep", type=float, default=0.1)
+    parser.add_argument("--sleep", type=float, default=1.5)
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-fA-F]{40}", args.revision):
         parser.error("--revision must be a 40-character commit SHA")
     if args.expected_rows != EXPECTED_ROWS:
         parser.error("expected row count is pinned to the audited dataset card value 8802")
     session = requests.Session()
+    retry = Retry(
+        total=8, connect=4, read=4, status=8,
+        backoff_factor=3.0, respect_retry_after_header=True,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=frozenset({"GET"}),
+        raise_on_status=True,
+    )
+    session.mount("https://", HTTPAdapter(max_retries=retry))
     session.headers.update({"User-Agent": "Psychic-FMA-commercial-audit/1.0"})
     try:
         rows, total = fetch_all(session, expected_rows=args.expected_rows,

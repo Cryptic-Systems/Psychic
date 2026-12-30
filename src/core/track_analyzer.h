@@ -25,6 +25,9 @@ struct TrackAnalysisSummary {
     // diagnostic source features, not equalizer targets or LUFS values.
     std::array<float, 8> band_rms_db{{-120.f,-120.f,-120.f,-120.f,-120.f,-120.f,-120.f,-120.f}};
     std::array<float, 8> band_prominence_db{};
+    // True bounded bass-band measurements (20-60, 60-120, 120-250, 250-500 Hz).
+    std::array<float, 4> bounded_bass_band_rms_db{{-120.f,-120.f,-120.f,-120.f}};
+    std::array<float, 4> bounded_bass_band_prominence_db{};
     float spectral_confidence = 0.f;
     float sample_peak_db = -120.f;
     float sample_peak_safety_ceiling_db = -1.f;
@@ -66,6 +69,7 @@ public:
         signal_energy_ = bass_energy_ = crest_time_sum_ = 0.0;
         band_energy_.fill(0.0);
         spectral_seconds_ = 0.0;
+        bounded_bass_band_energy_.fill(0.0);
         sample_peak_db_ = -120.f;
         true_peak_db_ = -120.f;
         true_peak_measured_ = false;
@@ -138,6 +142,25 @@ public:
         }
     }
 
+    void add_bounded_bass_spectral_block(
+        float rms_db, float peak_db, float bass_rms_db,
+        const std::array<float, 8>& band_rms_db,
+        const std::array<float, 4>& bounded_bass_band_rms_db,
+        double duration_seconds, uint32_t transition = 0,
+        float transition_confidence = 0.f) noexcept {
+        if (!(duration_seconds > 0.0) || !std::isfinite(duration_seconds)) return;
+        add_spectral_block(rms_db, peak_db, bass_rms_db, band_rms_db,
+                           duration_seconds, transition, transition_confidence);
+        const float safe_rms = std::isfinite(rms_db)
+            ? std::max(-120.f, std::min(24.f, rms_db)) : -120.f;
+        if (safe_rms <= kSilenceThresholdDb) return;
+        for (std::size_t i = 0; i < bounded_bass_band_energy_.size(); ++i) {
+            const float safe_band = std::isfinite(bounded_bass_band_rms_db[i])
+                ? std::max(-120.f, std::min(24.f, bounded_bass_band_rms_db[i])) : -120.f;
+            bounded_bass_band_energy_[i] += std::pow(10.0, safe_band / 10.0) * duration_seconds;
+        }
+    }
+
     void add_true_peak_linear(double peak) noexcept {
         if (!std::isfinite(peak) || peak < 0.0) return;
         const double bounded = std::max(1.0e-12, peak);
@@ -180,6 +203,14 @@ public:
             for (std::size_t i = 0; i < band_energy_.size(); ++i) {
                 out.band_rms_db[i] = to_db(band_energy_[i] / spectral_seconds_);
                 out.band_prominence_db[i] = out.band_rms_db[i] - out.integrated_rms_db;
+            }
+        }
+        if (spectral_seconds_ > 0.0) {
+            for (std::size_t i = 0; i < bounded_bass_band_energy_.size(); ++i) {
+                out.bounded_bass_band_rms_db[i] = to_db(
+                    bounded_bass_band_energy_[i] / spectral_seconds_);
+                out.bounded_bass_band_prominence_db[i] =
+                    out.bounded_bass_band_rms_db[i] - out.integrated_rms_db;
             }
         }
         out.mean_crest_db = static_cast<float>(crest_time_sum_ / active_seconds_);
@@ -246,6 +277,7 @@ private:
     double bass_energy_ = 0.0;
     double crest_time_sum_ = 0.0;
     std::array<double, 8> band_energy_{};
+    std::array<double, 4> bounded_bass_band_energy_{};
     double spectral_seconds_ = 0.0;
     double high_crest_seconds_ = 0.0;
     float sample_peak_db_ = -120.f;

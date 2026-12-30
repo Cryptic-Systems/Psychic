@@ -58,8 +58,6 @@ def split_group_for(row, meta, artist, album, tid, rid):
     method = str(meta.get("split_group_method") or row.get("split_group_method") or "").strip()
     if supplied:
         if method not in {"artist", "album", "track"}:
-            # Older sidecars may supply a group without a method. Infer only
-            # what the available catalogue fields support.
             method = "artist" if artist else ("album" if album else "track")
         return supplied, method
     if artist:
@@ -67,6 +65,14 @@ def split_group_for(row, meta, artist, album, tid, rid):
     if album:
         return normalise(f"{artist or 'unknown-artist'}::{album}"), "album"
     return str(tid or rid), "track"
+
+
+def source_track_identity_matches(previous, split_group, artist, album, title):
+    """True only when repeated source IDs resolve to the same catalogue identity and split."""
+    return (
+        previous["split_group"] == split_group
+        and previous["metadata_signature"] == tuple(normalise(v) for v in (artist, album, title))
+    )
 
 
 def main():
@@ -94,6 +100,7 @@ def main():
     license_counts, grouping_counts, batch_counts = Counter(), Counter(), {}
     issues, audio_checked, total_bytes = [], 0, 0
     duplicate_copy_records = 0
+    duplicate_source_track_records = 0
     records_total = 0
 
     for manifest_name in manifests:
@@ -152,22 +159,34 @@ def main():
             else:
                 global_ids[rid] = {"run_id": run_id, "signature": signature}
 
-            if tid:
-                if tid in global_track_ids:
-                    previous = global_track_ids[tid]
-                    if previous["record_id"] != rid:
-                        issues.append(
-                            f"duplicate source_track_id {tid}: {previous['run_id']}/{previous['record_id']} and {run_id}/{rid}"
-                        )
-                else:
-                    global_track_ids[tid] = {"run_id": run_id, "record_id": rid}
-
             split_group, method = split_group_for(row, meta, artist, album, tid, rid)
             if not split_group:
                 issues.append(f"{run_id}/{rid}: unable to derive split group")
             else:
                 global_split_groups.add(split_group)
             grouping_counts[method] += 1
+
+            if tid:
+                if tid in global_track_ids:
+                    previous = global_track_ids[tid]
+                    if previous["record_id"] != rid:
+                        if source_track_identity_matches(previous, split_group, artist, album, title):
+                            # Same catalogue track acquired into more than one immutable batch.
+                            # Keep both source copies intact, but count one logical track.
+                            duplicate_source_track_records += 1
+                        else:
+                            issues.append(
+                                f"conflicting duplicate source_track_id {tid}: "
+                                f"{previous['run_id']}/{previous['record_id']} and {run_id}/{rid} "
+                                "have different metadata or split-group identity"
+                            )
+                else:
+                    global_track_ids[tid] = {
+                        "run_id": run_id,
+                        "record_id": rid,
+                        "split_group": split_group,
+                        "metadata_signature": tuple(normalise(v) for v in (artist, album, title)),
+                    }
 
             if sha:
                 if sha in global_hashes:
@@ -225,6 +244,8 @@ def main():
         "unique_record_ids": len(global_ids),
         "duplicate_immutable_copies_excluded_from_unique_count": duplicate_copy_records,
         "unique_source_track_ids": len(global_track_ids),
+        "duplicate_source_track_records_same_metadata_and_split": duplicate_source_track_records,
+        "training_manifest_must_select_one_record_per_source_track_id": True,
         "unique_split_groups": len(global_split_groups),
         "unique_audio_sha256": len(global_hashes),
         "audio_files_verified": audio_checked,
@@ -246,7 +267,7 @@ def main():
         k: v for k, v in report.items()
         if k not in {"metadata_incomplete_records", "issues"}
     }, indent=2))
-    print(f"Metadata-incomplete unique records: {len(missing_metadata_by_id)}; duplicate immutable copies: {duplicate_copy_records}; issues: {len(issues)}")
+    print(f"Metadata-incomplete unique records: {len(missing_metadata_by_id)}; duplicate immutable copies: {duplicate_copy_records}; repeated source-track records with matching identity: {duplicate_source_track_records}; issues: {len(issues)}")
     if issues:
         for issue in issues[:100]:
             print("AUDIT_ISSUE:", issue)

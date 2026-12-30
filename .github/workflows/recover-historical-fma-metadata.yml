@@ -1,0 +1,35 @@
+name: Recover historical FMA catalogue metadata
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview matches only; set false to upload additive sidecars
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  recover:
+    name: Match historical manifests to FMA catalogue
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check "requests>=2.31,<3" "huggingface_hub>=0.27,<2"
+      - name: Recover metadata without touching audio or manifests
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          python tools/model_training/recover_historical_fma_metadata.py "${args[@]}"

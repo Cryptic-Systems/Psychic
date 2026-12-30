@@ -69,7 +69,8 @@ jobs:
           audio_root = root / "audio"
           audio_root.mkdir(parents=True, exist_ok=True)
           merged = root / "manifest.lock.jsonl"
-          seen_ids, seen_groups, seen_hashes = set(), set(), set()
+          seen_ids, seen_groups, seen_hashes = {}, set(), set()
+          duplicate_rows_skipped = 0
           lines = []
           for run_id in [x.strip() for x in os.environ["BATCH_IDS"].split(",") if x.strip()]:
               prefix = f"corpora/shared/runs/{run_id}"
@@ -100,13 +101,37 @@ jobs:
                           or audio_rel.parts[0] != "audio"):
                       raise SystemExit(f"{run_id}: {record_id}: audio_file must be a safe audio/... relative path")
                   digest = digest.lower()
-                  if record_id in seen_ids:
-                      raise SystemExit(f"duplicate source record id across batches: {record_id}")
+                  # A record may be present in more than one immutable batch. Deduplicate
+                  # only byte-identical source identities with matching provenance; never
+                  # silently choose between conflicting metadata or split assignments.
+                  identity_fields = (
+                      "track_group_id", "sha256", "license", "source", "attribution",
+                      "source_track_id", "artist_id", "artist", "album_id", "album", "title",
+                  )
+                  identity = {
+                      key: (str(row.get(key, "")).strip().casefold()
+                            if key == "sha256" else str(row.get(key, "")).strip())
+                      for key in identity_fields
+                  }
+                  prior_identity = seen_ids.get(record_id)
+                  if prior_identity is not None:
+                      conflicts = [
+                          key for key in identity_fields
+                          if prior_identity[key] != identity[key]
+                      ]
+                      if conflicts:
+                          raise SystemExit(
+                              f"conflicting duplicate source record id {record_id}; "
+                              f"fields differ: {', '.join(conflicts)}"
+                          )
+                      duplicate_rows_skipped += 1
+                      print(f"Deduplicated identical repeated record {record_id} from {run_id}")
+                      continue
                   if group_id in seen_groups:
-                      raise SystemExit(f"duplicate track_group_id across batches: {group_id}")
+                      raise SystemExit(f"duplicate track_group_id across distinct records: {group_id}")
                   if digest in seen_hashes:
-                      raise SystemExit(f"duplicate audio SHA-256 across batches: {digest}")
-                  seen_ids.add(record_id)
+                      raise SystemExit(f"duplicate audio SHA-256 across distinct records: {digest}")
+                  seen_ids[record_id] = identity
                   seen_groups.add(group_id)
                   seen_hashes.add(digest)
                   row["source_batch_run_id"] = run_id
@@ -123,7 +148,7 @@ jobs:
                   lines.append(json.dumps(row, sort_keys=True))
               print(f"Verified {len(rows)} manifest rows from {run_id}")
           merged.write_text("\n".join(lines) + "\n", encoding="utf-8")
-          print(f"Prepared {len(lines)} records with unique IDs, track groups, and audio hashes")
+          print(f"Prepared {len(lines)} unique records; skipped {duplicate_rows_skipped} identical repeated manifest rows")
           PY
       - name: Build Psychic native feature extractor
         run: |

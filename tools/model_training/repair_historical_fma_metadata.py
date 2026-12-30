@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Reconstruct historical FMA metadata using the checksum-pinned official catalogue.
+
+Only exact FMA track IDs are joined. The script writes additive sidecars and an
+audit report; it never changes manifests or audio. Non-allowlisted/missing IDs
+are reported and left untouched.
+"""
+from __future__ import annotations
+import argparse, csv, hashlib, io, json, os, re, sys, zipfile
+from pathlib import Path
+from collections import Counter
+from huggingface_hub import HfApi, hf_hub_download
+
+ARCHIVE_SHA1 = "f0df49ffe5f2a6008d7dc83c6915b31835dfe733"
+REPO = "innotrepid/psychic-audio-corpus"
+ALLOWED = {"CC0-1.0", "CC-BY-4.0"}
+
+def norm(s):
+    return re.sub(r"\\s+", " ", str(s or "").strip().casefold())
+
+def load_catalogue(path):
+    if hashlib.sha1(path.read_bytes()).hexdigest() != ARCHIVE_SHA1:
+        raise ValueError("Official FMA metadata archive checksum mismatch")
+    with zipfile.ZipFile(path) as z:
+        names = [n for n in z.namelist() if n.lower().endswith("/tracks.csv") or n.lower()=="tracks.csv"]
+        if len(names) != 1: raise ValueError(f"Expected one tracks.csv, found {names}")
+        with z.open(names[0]) as raw:
+            reader = csv.reader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+            top, sub = next(reader), next(reader)
+            cols = ["_".join(x for x in ((top[i].strip().lower() if i<len(top) else ""), (sub[i].strip().lower() if i<len(sub) else "")) if x) for i in range(max(len(top),len(sub)))]
+            def find(token, required=True):
+                xs=[i for i,n in enumerate(cols) if token in n]
+                if not xs and required: raise ValueError("Missing FMA column "+token)
+                return max(xs,key=lambda i:len(cols[i])) if xs else None
+            ix={"id":0,"license":find("track_license"),"artist":find("artist_name"),"album":find("album_title"),"title":find("track_title"),"url":find("track_url",False)}
+            result={}
+            for values in reader:
+                if not values: continue
+                def get(k):
+                    i=ix[k]; return values[i].strip() if i is not None and i<len(values) else ""
+                tid=get("id")
+                lic=" ".join(get("license").lower().split())
+                spdx={"attribution 4.0 international":"CC-BY-4.0","cc0 1.0 universal":"CC0-1.0"}.get(lic)
+                if tid and tid not in result:
+                    result[tid]={"track_id":tid,"artist":get("artist"),"album":get("album"),"title":get("title"),"track_url":get("url"),"license":spdx,"license_title":get("license")}
+            return result
+
+def track_id(row):
+    for key in ("source_track_id","fma_track_id","track_id"):
+        value=row.get(key)
+        if value is not None and str(value).strip(): return str(value).strip()
+    url=str(row.get("source_url") or row.get("url") or "")
+    m=re.search(r"/tracks/(\\d+)",url)
+    return m.group(1) if m else ""
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--archive",type=Path,required=True)
+    p.add_argument("--dataset-repo",default=REPO)
+    p.add_argument("--output",type=Path,required=True)
+    a=p.parse_args()
+    token=os.getenv("HF_WRITE_TOKEN") or os.getenv("HF_TOKEN")
+    if not token: raise ValueError("HF_WRITE_TOKEN/HF_TOKEN is required")
+    catalogue=load_catalogue(a.archive)
+    api=HfApi(token=token)
+    files=set(api.list_repo_files(repo_id=a.dataset_repo,repo_type="dataset"))
+    manifests=sorted(x for x in files if x.startswith("corpora/shared/runs/") and x.endswith("/manifest.lock.jsonl"))
+    if not manifests: raise ValueError("No historical shared corpus manifests found")
+    report={"schema_version":1,"catalogue_sha1":ARCHIVE_SHA1,"source_repo":a.dataset_repo,"manifests_scanned":len(manifests),"records_scanned":0,"sidecars_written":0,"matched_allowlisted":0,"unmatched_or_unlicensed":0,"source_data_modified":False,"batches":{}}
+    for manifest in manifests:
+        prefix=manifest.rsplit("/",1)[0]; run_id=prefix.rsplit("/",1)[-1]
+        local=hf_hub_download(repo_id=a.dataset_repo,repo_type="dataset",filename=manifest,token=token)
+        records=[json.loads(x) for x in Path(local).read_text(encoding="utf-8").splitlines() if x.strip()]
+        sidecar=[]; unmatched=[]
+        for row in records:
+            report["records_scanned"]+=1
+            tid=track_id(row); meta=catalogue.get(tid)
+            if not meta or meta["license"] not in ALLOWED or not all(meta[k] for k in ("artist","album","title")):
+                unmatched.append({"record_id":row.get("id"),"source_track_id":tid or None,"reason":"no exact FMA match, incomplete catalogue fields, or licence not allowlisted"})
+                continue
+            identity=str(row.get("track_group_id") or row.get("id") or f"fma:{tid}")
+            sidecar.append({"manifest_record_id":str(row.get("id") or ""),"source_track_id":tid,"track_group_id":str(row.get("track_group_id") or identity),"source_dataset":"FMA official metadata archive","source_revision":"sha1:"+ARCHIVE_SHA1,"title":meta["title"],"artist":meta["artist"],"album":meta["album"],"source_url":meta["track_url"],"license":meta["license"],"license_provenance":"Exact per-track licence title in checksum-pinned official FMA tracks.csv","split_group":norm(meta["artist"]),"split_group_method":"artist","metadata_provenance":"Matched by exact FMA track ID; official metadata archive"})
+        sidecar_path=prefix+"/metadata.sidecar.jsonl"
+        if sidecar:
+            payload="".join(json.dumps(x,ensure_ascii=False,sort_keys=True)+"\n" for x in sidecar).encode()
+            api.upload_file(path_or_fileobj=payload,path_in_repo=sidecar_path,repo_id=a.dataset_repo,repo_type="dataset",commit_message="Add verified historical FMA metadata sidecar "+run_id)
+            check=hf_hub_download(repo_id=a.dataset_repo,repo_type="dataset",filename=sidecar_path,token=token,force_download=True)
+            if Path(check).read_bytes()!=payload: raise IOError("Sidecar readback mismatch: "+run_id)
+            report["sidecars_written"]+=1; report["matched_allowlisted"]+=len(sidecar)
+        report["unmatched_or_unlicensed"]+=len(unmatched)
+        report["batches"][run_id]={"manifest_records":len(records),"matched_allowlisted":len(sidecar),"unmatched_or_unlicensed":len(unmatched),"sidecar_path":sidecar_path if sidecar else None,"unmatched_examples":unmatched[:20]}
+    report_path="pilot/historical_fma_metadata_repair/latest/report.json"
+    body=(json.dumps(report,indent=2,sort_keys=True)+"\n").encode()
+    api.upload_file(path_or_fileobj=body,path_in_repo=report_path,repo_id="innotrepid/psychic-bass-character-training",repo_type="dataset",commit_message="Publish historical FMA metadata repair audit")
+    print(json.dumps(report,indent=2))
+    if report["unmatched_or_unlicensed"]: return 2
+    return 0
+
+if __name__=="__main__":
+    try: raise SystemExit(main())
+    except Exception as exc:
+        print("ERROR:",exc,file=sys.stderr); raise

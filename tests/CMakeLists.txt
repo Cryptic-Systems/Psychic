@@ -465,3 +465,14 @@ else()
     target_compile_options(track_scan_bounded_bass_tests PRIVATE -fexceptions -frtti -fno-fast-math)
 endif()
 add_test(NAME track_scan_bounded_bass_tests COMMAND track_scan_bounded_bass_tests)
+
+
+# Isolated native inference runtime for the additive 23-value feature schema.
+add_executable(bass_character_model_v2_tests bass_character_model_v2_tests.cpp)
+target_include_directories(bass_character_model_v2_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(bass_character_model_v2_tests PRIVATE /fp:precise)
+else()
+    target_compile_options(bass_character_model_v2_tests PRIVATE -fexceptions -frtti -fno-fast-math)
+endif()
+add_test(NAME bass_character_model_v2_tests COMMAND bass_character_model_v2_tests)

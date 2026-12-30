@@ -1,0 +1,163 @@
+# Acoustic-first bass-character classification
+
+**Status:** research architecture and implementation plan  
+**Updated:** 2026-12-30  
+**Scope:** four whole-track bass-character classes plus an indeterminate outcome
+
+## Decision
+
+Psychic will classify bass character from measured audio properties first.
+The deterministic classifier already present in
+`src/core/bass_character_intelligence.h` is the starting implementation.
+We will extend and validate it rather than create a parallel classifier.
+
+This system describes the acoustic behaviour of the signal. It does not infer
+instrument identity, genre, artist intent, sound quality or listener taste.
+
+## Outcomes
+
+- `deep_sub_dominant`: sustained/recurrent low-frequency energy concentrated
+  in the deepest measured bass region relative to the upper-bass region.
+- `upper_bass_dominant`: stronger relative energy in the upper-bass body than
+  in the deepest measured bass region.
+- `transient_weighted`: bass impact dominated by recurring short attacks,
+  supported by transient/crest statistics and temporal envelope evidence.
+- `broad_or_balanced`: substantial bass energy distributed across the defined
+  low-frequency regions without a decisive deep, upper or transient dominance.
+- `indeterminate`: insufficient signal quality, insufficient frequency
+  resolution, mixed evidence, unsupported content or low confidence.
+
+The four categories are mutually exclusive *dominant-character outputs* for
+the current taxonomy. Internally, Psychic should retain continuous measurements
+and class scores so mixed signals are not destroyed by a forced one-hot label.
+
+## Measurement contract
+
+All measurements must be derived from the decoded audio, not filenames,
+metadata, genre tags, artist identity or human descriptions.
+
+### Required measurements
+
+1. **Band energy:** energy-domain averages for explicitly documented low
+   frequency bands, expressed relative to programme energy.
+2. **Relative band ratios:** deep-to-upper and adjacent-band ratios in dB.
+3. **Temporal envelope:** low-band RMS/envelope over time, including
+   persistence, modulation and recurring bursts.
+4. **Transient behaviour:** crest percentiles, transient density, attack and
+   decay characteristics, and the fraction of active time exhibiting
+   high-crest events.
+5. **Signal quality:** active duration, silence, clipping/true-peak confidence,
+   spectral confidence and analysis coverage.
+6. **Robustness controls:** loudness normalization, channel aggregation rules,
+   sample-rate handling and stable behaviour across mastering levels.
+
+Use relative dB and energy ratios for classification. Do not rely on a fixed
+absolute dBFS threshold as the category identity: overall gain and mastering
+would otherwise change the answer. Absolute signal level remains useful for
+quality checks, not as the sole bass-character criterion.
+
+### Frequency-boundary audit
+
+The current `BassCharacterIntelligence` implementation averages the existing
+50/100 Hz and 200/400 Hz prominence measurements. The analyzer describes its
+eight bands as log-spaced from 50 Hz to 6.4 kHz. These measurements are coarse
+band summaries; they do not directly establish a dedicated 20–60 Hz band.
+Before changing class thresholds, inspect the actual filter responses and
+document passbands, centre frequencies, overlap and leakage. Add a dedicated
+20–60 Hz measurement only if the extractor can support it accurately and
+consistently across supported sample rates.
+
+Do not rename a coarse 50–100 Hz proxy as a physically exact sub-bass
+measurement. Preserve schema versioning when feature semantics or order
+change.
+
+## Rule engine
+
+The rule engine must be deterministic, versioned and inspectable.
+
+For each track it returns:
+- class scores or comparable evidence margins for all four classes;
+- selected class or `indeterminate`;
+- confidence score, explicitly not called a probability until calibrated;
+- measured values and evidence flags supporting the decision;
+- rule-set version, feature schema version and abstention reason.
+
+The existing implementation has initial rules:
+- deep dominance: deep-band prominence and deep-vs-upper separation;
+- upper dominance: upper-band prominence and inverse separation;
+- transient dominance: high crest percentile plus recurring high-crest time;
+- broad/balanced: broad low-frequency energy and small deep/upper separation.
+
+These thresholds are provisional. Do not tune them against the held-out test
+set. Add explicit competing-class margins and abstention for overlapping
+profiles. A single isolated peak must never trigger transient-weighted.
+
+## Labels and learning
+
+### Silver / provisional
+
+The rule engine may produce silver labels for eligible recordings. Each silver
+record must retain the full measurement evidence, rule version, confidence,
+audio hash, source/license provenance and artist/album split group.
+
+A model trained on these labels is learning to approximate the rule engine.
+It can be useful for compact inference or speed, but agreement with its teacher
+is not independent evidence that either is correct.
+
+### Gold / independent evaluation
+
+Maintain a separate blinded gold set, annotated without access to machine
+predictions, rule scores or feature plots. Use independent reviewers and
+adjudication. Keep this set separate from rule-generated labels and prevent
+artist/album/recording-family leakage across train, validation and test.
+
+Only independent gold data can support claims about real-world accuracy.
+Synthetic recipe labels are never real-audio gold or silver labels.
+
+## Evaluation
+
+Report:
+- per-class precision, recall and F1;
+- confusion matrix and balanced accuracy;
+- coverage and indeterminate/abstention rate;
+- confidence calibration and selective accuracy;
+- class-specific false-positive patterns;
+- performance by source, genre, mastering level, sample rate and recording
+  family where lawful metadata is available;
+- robustness under gain changes and channel-layout changes.
+
+Compare the rule engine to the independent gold set. Preserve disagreement
+cases for audit. Do not assume human majority is infallible; report agreement
+and disagreement rather than automatically replacing acoustic results.
+
+## Implementation sequence
+
+1. **Stabilize current baseline:** fix CI invocation, run the native synthetic
+   probe, retain its confusion matrix as a diagnostic only.
+2. **Audit measurement physics:** document the actual filter passbands,
+   band-energy calculation, channel aggregation and gain invariance.
+3. **Extend features:** add dedicated low-frequency bands and temporal
+   low-band envelope/attack/decay measurements where the audit shows gaps.
+   Version the feature schema.
+4. **Refine rules:** implement versioned class evidence, margins, calibrated
+   confidence and explicit abstention; add adversarial and boundary tests.
+5. **Build independent gold:** curate a blinded, licensed, diverse evaluation
+   set with artist/album/recording-family split isolation.
+6. **Evaluate and calibrate:** tune only on train/validation; open test once
+   after the rule set is frozen.
+7. **Train a learned model:** only if it offers a measurable benefit beyond
+   deterministic rules on independent gold. Keep model inference off the
+   real-time audio callback.
+8. **Integrate conservatively:** return diagnostics to the host/control thread;
+   do not let classification bypass headroom, peak protection, device
+   confidence or user controls.
+
+## Explicit non-goals
+
+- No modification of the existing bass/virtual-bass audio generator.
+- No inference of 808, kick, bass guitar or other instrument identity from
+  these four character classes.
+- No use of synthetic recipe labels as real-corpus labels.
+- No automatic promotion of rule labels to gold.
+- No claim that machine output is inherently unbiased or superior to humans.
+  The objective is reproducibility, measurable evidence and auditable error.

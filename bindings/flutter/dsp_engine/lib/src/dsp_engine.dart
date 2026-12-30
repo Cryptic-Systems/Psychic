@@ -1475,6 +1475,9 @@ class DspTrackScanSession {
   BassCharacterScanAssessment assessBassCharacterModelV2(
       BassCharacterModelPayload model, {required int trackGeneration}) {
     _ensure();
+    if (model.featureSchemaVersion != 2) {
+      throw ArgumentError('Schema-v2 scan assessment requires a schema-v2 model');
+    }
     if (trackGeneration <= 0) {
       throw ArgumentError.value(trackGeneration, 'trackGeneration',
           'Must be a positive track generation');

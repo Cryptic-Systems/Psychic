@@ -133,7 +133,7 @@ bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, 
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 2) {
+    if (argc != 2 && argc != 4) {
         std::cerr << "usage: psychic_extract_track_features input.wav\n";
         return 2;
     }

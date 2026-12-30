@@ -1,17 +1,13 @@
 name: Psychic Silver-First FMA Corpus Training
 
 on:
-  push:
-    branches:
-      - research/bass-weak-supervision-pilot
-    paths:
-      - ".github/workflows/silver-first-fma-training.yml"
-      - "tools/model_training/acquire_fma_flamingo_silver.py"
-      - "tools/model_training/bass_weak_supervision.py"
-      - "tools/model_training/metadata_weak_supervision.py"
-      - "tools/model_training/train_multitask_weak.py"
   workflow_dispatch:
     inputs:
+      feature_run_id:
+        description: "Verified unlabelled shared-audio feature run to integrate"
+        required: true
+        default: "spatial-features-20261230-a"
+        type: string
       max_tracks:
         description: "Maximum additional individually licensed tracks to process"
         required: true
@@ -34,7 +30,7 @@ jobs:
     steps:
       - name: Require the Bass research branch
         run: |
-          expected="refs/heads/research/bass-weak-supervision-pilot"
+          expected="refs/heads/research/integrate-shared-audio-unlabelled-pool"
           if [ "$GITHUB_REF" != "$expected" ]; then
             echo "::error::This experiment must run from research/bass-weak-supervision-pilot; selected ref was $GITHUB_REF"
             exit 1
@@ -105,6 +101,42 @@ jobs:
           else:
               print("No completed human-review CSV uploaded; base gold corpus unchanged.")
           PY
+      - name: Download and validate shared unlabelled feature run
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          FEATURE_RUN_ID: ${{ inputs.feature_run_id }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+          run_id = os.environ["FEATURE_RUN_ID"]
+          if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", run_id):
+              raise SystemExit(f"Unsafe shared feature run ID: {run_id}")
+          prefix = f"pilot/shared_audio_features/{run_id}"
+          repo = "innotrepid/psychic-bass-character-training"
+          files = {
+              "features.jsonl": Path("build/silver-first/data/shared_audio_features.jsonl"),
+              "feature-extraction-report.json": Path("build/silver-first/data/shared_audio_feature_report.json"),
+              "source-manifest.lock.jsonl": Path("build/silver-first/data/shared_audio_source_manifest.lock.jsonl"),
+          }
+          for remote, local in files.items():
+              downloaded = hf_hub_download(
+                  repo_id=repo, repo_type="dataset", filename=f"{prefix}/{remote}",
+                  token=os.environ["HF_TOKEN"],
+              )
+              local.write_bytes(Path(downloaded).read_bytes())
+              print(f"Downloaded {prefix}/{remote}")
+          report = json.loads(files["feature-extraction-report.json"].read_text())
+          rows = [json.loads(line) for line in files["features.jsonl"].read_text().splitlines() if line.strip()]
+          if report.get("training_status") != "feature_extraction_only; no weak labels or model training":
+              raise SystemExit("Shared feature run is not explicitly marked feature-only")
+          if report.get("bass_labels_created") != 0 or report.get("independent_metadata_evidence_available") is not False:
+              raise SystemExit("Shared feature run violates the unlabelled-pool contract")
+          if report.get("accepted_records") != len(rows) or not rows:
+              raise SystemExit("Shared feature report count does not match the feature JSONL")
+          print(f"Validated {len(rows)} unlabelled shared feature rows from {run_id}")
+          PY
       - name: Build Psychic's native 19-feature extractor
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDSP_BUILD_TESTS=OFF -DDSP_BUILD_EXAMPLES=OFF
@@ -170,6 +202,20 @@ jobs:
             --report build/silver-first/data/silver-first-corpus-report.json \
             --features build/silver-first/data/fma_features_v2.json \
             --heuristic-silver-threshold 0.75
+
+      - name: Integrate shared audio as an unlabelled PU pool
+        run: |
+          python -m unittest tests.test_integrate_shared_audio_unlabelled_pool -v
+          python tools/model_training/integrate_shared_audio_unlabelled_pool.py \
+            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            build/silver-first/data/shared_audio_features.jsonl \
+            --output build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            --report build/silver-first/data/shared_audio_pool_integration_report.json
+          cat build/silver-first/data/shared_audio_pool_integration_report.json
+          {
+            echo "## Shared unlabelled audio integration"
+            cat build/silver-first/data/shared_audio_pool_integration_report.json
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Export blind, class-balanced Bass gold-review queue
         run: |
@@ -297,6 +343,7 @@ jobs:
               "data/bass_weak_supervision_report_v1.json": f"{prefix}/bass_weak_supervision_report_v1.json",
               "data/bass-weak-supervision-summary.json": f"{prefix}/bass-weak-supervision-summary.json",
               "data/silver-first-corpus-report.json": "pilot/exports/silver-first-corpus-report.json",
+              "data/shared_audio_pool_integration_report.json": f"{prefix}/shared_audio_pool_integration_report.json",
               "data/acquisition-report.json": f"{prefix}/acquisition-report.json",
               "data/fma_archive_bridge_report.json": f"{prefix}/fma_archive_bridge_report.json",
               "model/psychic_multitask_silver_first_v2.json": f"{prefix}/psychic_multitask_silver_first_v2.json",

@@ -223,6 +223,12 @@ def main():
                     if meta:
                         tid=meta["track_id"]
                         match_method="exact_unique_artist_title"
+            if not meta:
+                legacy_meta=legacy_source_metadata(row,legacy_row_cache)
+                if legacy_meta:
+                    meta=legacy_meta
+                    tid="legacy-source-row:"+str(legacy_meta["source_row_index"])
+                    match_method="exact_pinned_source_row_and_fma_url"
             if not meta or meta["license"] not in ALLOWED or not all(meta[k] for k in ("artist","album","title")):
                 unmatched.append({"record_id":row.get("id"),"source_track_id":tid or None,"reason":"no exact FMA match, incomplete catalogue fields, or licence not allowlisted"})
                 continue

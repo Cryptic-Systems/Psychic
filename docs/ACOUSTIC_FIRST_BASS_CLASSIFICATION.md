@@ -200,3 +200,10 @@ The host-side PCM scan now calculates four additional bounded measurements using
 These are explicit passband measurements rather than centre-frequency peaking filters. The values are accumulated as time-weighted band energy and exposed in the host analysis summary as absolute dBFS and integrated-RMS-relative prominence. They are diagnostic measurements only: classifier thresholds, the existing 19-value model feature schema, training labels, and playback processing remain unchanged. The adjacent filters have overlapping transition regions around their nominal cutoffs; they should not be interpreted as ideal brick-wall partitions.
 
 A new regression test probes representative tones (40, 80, 180, and 350 Hz) at 44.1 and 96 kHz, checks that each tone selects its intended bounded band, and checks gain-normalized prominence invariance. Passing these tests establishes basic filter response and numerical stability, not classification accuracy on music.
+
+
+## Versioned model-feature extension
+
+The existing 19-value schema-v1 feature contract remains unchanged. An additive native TrackContentFeatureExtractorV2 now exposes schema v2 with 23 values: the original 19 values in the exact same order, followed by normalized prominence for the four bounded bass bands (20–60, 60–120, 120–250, and 250–500 Hz). Schema-v2 extraction rejects non-finite or out-of-range bounded measurements and preserves the original schema-v1 feature values exactly.
+
+This is an API and regression-test milestone, not yet a dataset migration. The WAV extractor, JSONL preparation, dataset validator, trainer, model artifact, inference C ABI, and Dart loader still consume schema v1. They must be upgraded together behind explicit schema-version handling before any schema-v2 corpus or model is produced or loaded. Existing v1 artifacts remain valid and are not silently reinterpreted. No classifier decision rule has started consuming the new features yet.

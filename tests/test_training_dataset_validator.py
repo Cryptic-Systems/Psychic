@@ -121,6 +121,23 @@ class DatasetValidatorTests(unittest.TestCase):
         self.assertTrue(any("feature_schema_version" in error for error in errors))
         self.assertTrue(any("finite" in error for error in errors))
 
+    def test_accepts_schema_v2_and_reports_23_features(self):
+        row = record("v2", "track-v2", "train")
+        row["feature_schema_version"] = 2
+        row["features"] = [0.5] * 23
+        errors, summary = self.validate_rows([row])
+        self.assertEqual(errors, [])
+        self.assertEqual(summary["feature_schema_version"], 2)
+        self.assertEqual(summary["feature_count"], 23)
+
+    def test_rejects_mixed_feature_schema_versions(self):
+        first = record("v1", "track-v1", "train")
+        second = record("v2", "track-v2", "test")
+        second["feature_schema_version"] = 2
+        second["features"] = [0.5] * 23
+        errors, _ = self.validate_rows([first, second])
+        self.assertTrue(any("mixes feature schema versions" in error for error in errors))
+
     def test_rejects_missing_provenance_and_unknown_label(self):
         row = record("r1", "track-a", "train", "made_up_label")
         del row["provenance"]["license"]

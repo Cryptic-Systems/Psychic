@@ -60,4 +60,42 @@ private:
  static bool fr(float v,float lo,float hi)noexcept{return std::isfinite(v)&&v>=lo&&v<=hi;}
  static float clamp01(float v)noexcept{return std::max(0.f,std::min(1.f,v));}
 };
+
+/*
+ * Schema v2 is additive: schema v1 remains byte-for-byte compatible for
+ * existing datasets and model artifacts. The final four values encode
+ * bounded 20-60, 60-120, 120-250, and 250-500 Hz band prominence.
+ */
+struct TrackContentFeatureVectorV2 {
+ static constexpr uint32_t kSchemaVersion=2;
+ static constexpr std::size_t kFeatureCount=23;
+ bool valid=false;
+ uint32_t schema_version=kSchemaVersion;
+ std::array<float,kFeatureCount> values{};
+};
+class TrackContentFeatureExtractorV2 {
+public:
+ static constexpr std::array<const char*,TrackContentFeatureVectorV2::kFeatureCount> feature_names{{
+  "band_50_prominence","band_100_prominence","band_200_prominence","band_400_prominence",
+  "band_800_prominence","band_1600_prominence","band_3200_prominence","band_6400_prominence",
+  "log_spectral_centroid","spectral_flatness","bass_prominence","crest_p90",
+  "high_crest_ratio","loudness_range","silence_ratio","section_transition_ratio",
+  "true_peak_confidence","required_output_reduction","spectral_confidence",
+  "bounded_bass_20_60_prominence","bounded_bass_60_120_prominence",
+  "bounded_bass_120_250_prominence","bounded_bass_250_500_prominence"
+ }};
+ static TrackContentFeatureVectorV2 extract(const TrackAnalysisSummary& a) noexcept {
+  TrackContentFeatureVectorV2 out{};
+  const auto legacy=TrackContentFeatureExtractor::extract(a);
+  if(!legacy.valid) return out;
+  for(std::size_t i=0;i<legacy.values.size();++i) out.values[i]=legacy.values[i];
+  for(std::size_t i=0;i<a.bounded_bass_band_prominence_db.size();++i) {
+   const float value=a.bounded_bass_band_prominence_db[i];
+   if(!std::isfinite(value)||value < -144.f||value > 144.f) return TrackContentFeatureVectorV2{};
+   out.values[19+i]=std::max(0.f,std::min(1.f,(value+24.f)/48.f));
+  }
+  out.valid=true;
+  return out;
+ }
+};
 } // namespace dsp

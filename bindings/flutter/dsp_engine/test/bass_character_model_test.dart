@@ -34,6 +34,42 @@ void main() {
     expect(model.classMinimumProbabilities, [0.7, 0.8]);
   });
 
+  test('loads 23-feature schema-v2 artifact with exact dimensions', () {
+    final value = artifact()
+      ..['feature_schema_version'] = 2
+      ..['feature_count'] = 23
+      ..['weights'] = [
+        List<double>.filled(23, 0.1),
+        List<double>.filled(23, -0.1),
+      ];
+    final model = BassCharacterModelPayload.fromArtifactJson(value);
+    expect(model.featureSchemaVersion, 2);
+    expect(model.featureCount, 23);
+    expect(model.weights, everyElement(hasLength(23)));
+  });
+
+  test('rejects schema-v2 artifact with mismatched dimensions', () {
+    final badCount = artifact()
+      ..['feature_schema_version'] = 2
+      ..['feature_count'] = 19
+      ..['weights'] = [
+        List<double>.filled(23, 0.1),
+        List<double>.filled(23, -0.1),
+      ];
+    expect(() => BassCharacterModelPayload.fromArtifactJson(badCount),
+        throwsFormatException);
+
+    final badRow = artifact()
+      ..['feature_schema_version'] = 2
+      ..['feature_count'] = 23
+      ..['weights'] = [
+        List<double>.filled(22, 0.1),
+        List<double>.filled(23, -0.1),
+      ];
+    expect(() => BassCharacterModelPayload.fromArtifactJson(badRow),
+        throwsFormatException);
+  });
+
   test('rejects unsupported schema and malformed thresholds', () {
     final wrongVersion = artifact()..['model_schema_version'] = 1;
     expect(() => BassCharacterModelPayload.fromArtifactJson(wrongVersion),

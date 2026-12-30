@@ -179,7 +179,8 @@ def main():
     files=set(api.list_repo_files(repo_id=a.dataset_repo,repo_type="dataset"))
     manifests=sorted(x for x in files if x.startswith("corpora/shared/runs/") and x.endswith("/manifest.lock.jsonl"))
     if not manifests: raise ValueError("No historical shared corpus manifests found")
-    legacy_row_cache={}\n    report={"schema_version":1,"catalogue_sha1":ARCHIVE_SHA1,"source_repo":a.dataset_repo,"manifests_scanned":len(manifests),"records_scanned":0,"sidecars_written":0,"matched_allowlisted":0,"unmatched_or_unlicensed":0,"source_data_modified":False,"batches":{}}
+    legacy_row_cache={}
+    report={"schema_version":1,"catalogue_sha1":ARCHIVE_SHA1,"source_repo":a.dataset_repo,"manifests_scanned":len(manifests),"records_scanned":0,"sidecars_written":0,"matched_allowlisted":0,"unmatched_or_unlicensed":0,"source_data_modified":False,"batches":{}}
     for manifest in manifests:
         prefix=manifest.rsplit("/",1)[0]; run_id=prefix.rsplit("/",1)[-1]
         local=hf_hub_download(repo_id=a.dataset_repo,repo_type="dataset",filename=manifest,token=token)

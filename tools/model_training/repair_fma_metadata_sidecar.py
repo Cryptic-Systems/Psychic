@@ -29,8 +29,13 @@ def main():
   if row.get("license_url")!=a.license_url: raise ValueError("source row does not match required CC0 licence")
   artist=str(row.get("artist") or "").strip();album=str(row.get("album") or "").strip();title=str(row.get("title") or "").strip();tid=row.get("fma_track_id")
   if not all([artist,album,title]) or tid is None: raise ValueError("missing catalogue metadata")
+  row_index=item.get("row_idx",item.get("rowIdx"))
+  if row_index is None: raise ValueError("source row is missing its stable row index")
+  source_identity=f"{a.source_dataset}:default:{a.split}:{row_index}"
+  manifest_record_id="hf-audio-"+__import__("hashlib").sha256(source_identity.encode("utf-8")).hexdigest()[:20]
   records.append({"source_dataset":a.source_dataset,"source_revision":a.source_revision,"source_split":a.split,
-   "source_row_index":item.get("row_idx",item.get("rowIdx")),"source_track_id":tid,"title":title,"artist":artist,"album":album,
+   "source_row_index":row_index,"source_identity":source_identity,"track_group_id":source_identity,
+   "manifest_record_id":manifest_record_id,"source_track_id":str(tid),"title":title,"artist":artist,"album":album,
    "genres":row.get("genres") or [],"license_url":row.get("license_url"),"source_url":row.get("source_url"),
    "split_group":norm(artist),"split_group_method":"artist",
    "metadata_provenance":"Copied from source dataset row. Publisher attributes CC0-1.0 based on FMA metadata; not independently re-verified per artist."})

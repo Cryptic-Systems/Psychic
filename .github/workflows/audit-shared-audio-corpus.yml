@@ -1,6 +1,11 @@
 name: Audit shared audio corpus readiness
 
 on:
+  push:
+    branches: [fix/shared-corpus-split-group-audit]
+    paths:
+      - "tools/model_training/audit_shared_audio_corpus.py"
+      - ".github/workflows/audit-shared-audio-corpus.yml"
   workflow_dispatch:
     inputs:
       verify_audio:
@@ -27,7 +32,7 @@ jobs:
       - name: Run corpus integrity and metadata audit
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          VERIFY_AUDIO: ${{ inputs.verify_audio }}
+          VERIFY_AUDIO: ${{ inputs.verify_audio || 'true' }}
         run: |
           set -euo pipefail
           args=()

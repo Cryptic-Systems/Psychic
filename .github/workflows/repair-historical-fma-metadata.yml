@@ -1,0 +1,42 @@
+# Re-run after exact pinned-source licence fallback correction.
+name: Repair historical FMA corpus metadata
+
+on:
+  push:
+    branches: [fix/shared-corpus-split-group-audit]
+    paths:
+      - "tools/model_training/repair_historical_fma_metadata.py"
+      - ".github/workflows/repair-historical-fma-metadata.yml"
+  workflow_dispatch:
+    inputs:
+      dataset_repo:
+        description: Private shared audio corpus repository
+        required: true
+        type: string
+        default: innotrepid/psychic-audio-corpus
+permissions:
+  contents: read
+jobs:
+  repair:
+    name: Match historical manifests to official FMA catalogue
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.27,<2" "requests>=2.31,<3"
+      - name: Download and verify official FMA metadata archive
+        run: |
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 https://os.unil.cloud.switch.ch/fma/fma_metadata.zip --output "$RUNNER_TEMP/fma_metadata.zip"
+          echo "f0df49ffe5f2a6008d7dc83c6915b31835dfe733  $RUNNER_TEMP/fma_metadata.zip" | sha1sum --check -
+      - name: Reconstruct metadata and upload additive sidecars
+        env:
+          HF_WRITE_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          DATASET_REPO: ${{ inputs.dataset_repo || 'innotrepid/psychic-audio-corpus' }}
+        run: |
+          set -euo pipefail
+          python tools/model_training/repair_historical_fma_metadata.py --archive "$RUNNER_TEMP/fma_metadata.zip" --dataset-repo "$DATASET_REPO" --output "$RUNNER_TEMP/historical-fma-repair-report.json"

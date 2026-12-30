@@ -221,4 +221,30 @@ The runtime migration must therefore be additive:
 5. Keep v1 and v2 inference separate in tests, including ABI layout checks, feature ordering, v1 regression fixtures, v2 end-to-end scan extraction, invalid-value rejection, and abstention parity. Native end-to-end extraction and Dart artifact-dimension tests are now present; cross-platform CI remains pending.
 6. Only after C ABI, Dart bindings, model parser, extractor and tests agree may the trainer accept schema-v2 datasets. A v2 artifact must never be produced for a runtime that cannot load and execute it.
 
-The parallel native schema-v2 model representation, native runtime tests, public `DspBassCharacterModelV2` payload, and `dsp_bass_character_model_predict_v2` C ABI entry point are implemented additively. The versioned `DspTrackScanSnapshotV2` carries the four bounded bass-band RMS and prominence measurements without changing the v1 snapshot. `dsp_track_scan_extract_content_features_v2` builds the 23-value vector from a completed native scan. C API tests verify v2 snapshot measurements, finite/ranged features, exact preservation of the first 19 v1 values, and heuristic parity. Dart FFI now declares the v2 model, snapshot, extraction, and prediction symbols. The Dart artifact parser dispatches on explicit feature schema 1/2 and requires exact 19/23 feature counts and row lengths; high-level scan assessment and inference dispatch to the matching native ABI. Flutter tests cover v2 parsing and malformed dimensions. These changes are committed but have not yet passed fresh cross-platform CI. The trainer remains intentionally blocked for v2 until runtime and artifact compatibility are verified.
+The parallel native schema-v2 model representation, native runtime tests, public `DspBassCharacterModelV2` payload, and `dsp_bass_character_model_predict_v2` C ABI entry point are implemented additively. The versioned `DspTrackScanSnapshotV2` carries the four bounded bass-band RMS and prominence measurements without changing the v1 snapshot. `dsp_track_scan_extract_content_features_v2` builds the 23-value vector from a completed native scan. C API tests verify v2 snapshot measurements, finite/ranged features, exact preservation of the first 19 v1 values, and heuristic parity. Dart FFI now declares the v2 model, snapshot, extraction, and prediction symbols. The Dart artifact parser dispatches on explicit feature schema 1/2 and requires exact 19/23 feature counts and row lengths; high-level scan assessment and inference dispatch to the matching native ABI. Flutter tests cover v2 parsing and malformed dimensions. These changes are committed but have not yet passed fresh cross-platform CI. The supervised trainer and gold-free weak-label engine now accept homogeneous schema-v1 (19-value) or schema-v2 (23-value) datasets. The weak-label engine retains the original first-19 feature indices and rejects mixed-schema corpora. Runtime compatibility is covered by the schema-v2 native and Flutter CI checks; this is an engineering compatibility result, not evidence of classification accuracy.
+
+
+## Gold-free weak-supervision pilot
+
+The FMA silver-first workflow can run without completed human Bass reviews. A
+review CSV, when present, is imported as gold; when absent, the base corpus is
+used unchanged and the weak-supervision stage still runs.
+
+The Bass label model uses two deliberately separate evidence families:
+(1) the signal-measurement family, including the native heuristic as a
+correlated baseline within that family, and (2) explicit bass-character
+language in licensed metadata. Correlated DSP rules are not counted as
+separate votes. A silver training label requires corroboration from both
+families and a posterior score of at least 0.65; single-family votes and
+disagreements abstain. Source weights are declared priors, not learned
+reliability estimates, and the posterior is not a calibrated probability.
+
+The model fits source coverage from train-split rows only. Validation and test
+gold are evaluation-only; zero human-gold rows are required for the gold-free
+fit. Silver labels remain silver and are never promoted to gold. The current
+FMA workflow still extracts its legacy 19-feature schema-v1 checkpoint; the
+weak-label engine additionally accepts schema-v2 23-feature rows while
+preserving the original 19 feature positions. A successful run may therefore
+produce no eligible Bass training examples if metadata evidence is sparse or
+class support is inadequate. In that case the Bass head remains blocked rather
+than relaxing corroboration or support gates.

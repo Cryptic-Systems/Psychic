@@ -64,6 +64,9 @@ public:
         true_peak_history_count_.fill(0);
         for (auto& band : band_filter_state_)
             for (auto& channel : band) channel = BiquadState{};
+        for (auto& band : bounded_bass_filter_state_)
+            for (auto& stage : band)
+                for (auto& channel : stage) channel = BiquadState{};
         filter_sample_rate_ = 0.0;
         expected_duration_seconds_ = expected_duration_seconds;
         processed_duration_seconds_ = 0.0;
@@ -112,6 +115,9 @@ public:
             filter_channels_ = channels;
             for (auto& band : band_filter_state_)
                 for (auto& channel : band) channel = BiquadState{};
+            for (auto& band : bounded_bass_filter_state_)
+                for (auto& stage : band)
+                    for (auto& channel : stage) channel = BiquadState{};
             static constexpr double centers[8] =
                 {50.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0, 6400.0};
             constexpr double q = 0.7071067811865476;
@@ -124,6 +130,26 @@ public:
                     (alpha / a0), 0.0, (-alpha / a0),
                     (-2.0 * c / a0), ((1.0 - alpha) / a0)};
             }
+            // Four genuinely bounded bass bands: 20-60, 60-120, 120-250, 250-500 Hz.
+            // Each is a cascaded 2nd-order Butterworth high-pass and low-pass.
+            const double edges[5] = {20.0, 60.0, 120.0, 250.0, 500.0};
+            const auto make_coefficients = [sample_rate](double cutoff, bool highpass) {
+                const double w = 2.0 * 3.14159265358979323846 * cutoff / sample_rate;
+                const double c = std::cos(w), alpha = std::sin(w) * 0.7071067811865476;
+                const double a0 = 1.0 + alpha;
+                if (highpass) return BiquadCoefficients{
+                    (1.0 + c) * 0.5 / a0, -(1.0 + c) / a0,
+                    (1.0 + c) * 0.5 / a0, -2.0 * c / a0,
+                    (1.0 - alpha) / a0};
+                return BiquadCoefficients{
+                    (1.0 - c) * 0.5 / a0, (1.0 - c) / a0,
+                    (1.0 - c) * 0.5 / a0, -2.0 * c / a0,
+                    (1.0 - alpha) / a0};
+            };
+            for (std::size_t band = 0; band < 4; ++band) {
+                bounded_bass_coefficients_[band][0] = make_coefficients(edges[band], true);
+                bounded_bass_coefficients_[band][1] = make_coefficients(edges[band + 1], false);
+            }
             filter_sample_rate_ = sample_rate;
         }
 
@@ -133,6 +159,7 @@ public:
         double sum_squares = 0.0;
         double bass_sum_squares = 0.0;
         std::array<double, 8> band_sum_squares{};
+        std::array<double, 4> bounded_bass_band_sum_squares{};
         double peak = 0.0;
         double true_peak = 0.0;
         const std::size_t sample_count = frames * channels;
@@ -175,6 +202,19 @@ public:
                 low_state = (1.0 - alpha) * raw + alpha * low_state;
                 bass_sum_squares += low_state * low_state;
 
+                for (std::size_t band = 0; band < bounded_bass_coefficients_.size(); ++band) {
+                    auto& high_state = bounded_bass_filter_state_[band][0][channel];
+                    const auto& high = bounded_bass_coefficients_[band][0];
+                    const double high_value = high.b0 * raw + high_state.z1;
+                    high_state.z1 = high.b1 * raw - high.a1 * high_value + high_state.z2;
+                    high_state.z2 = high.b2 * raw - high.a2 * high_value;
+                    auto& low_state = bounded_bass_filter_state_[band][1][channel];
+                    const auto& low = bounded_bass_coefficients_[band][1];
+                    const double band_value = low.b0 * high_value + low_state.z1;
+                    low_state.z1 = low.b1 * high_value - low.a1 * band_value + low_state.z2;
+                    low_state.z2 = low.b2 * high_value - low.a2 * band_value;
+                    bounded_bass_band_sum_squares[band] += band_value * band_value;
+                }
                 for (std::size_t band = 0; band < band_coefficients_.size(); ++band) {
                     const auto& coeff = band_coefficients_[band];
                     auto& state = band_filter_state_[band][channel];
@@ -202,6 +242,10 @@ public:
         for (std::size_t band = 0; band < band_rms_db.size(); ++band)
             band_rms_db[band] = to_db(band_sum_squares[band] /
                                       static_cast<double>(sample_count));
+        std::array<float, 4> bounded_bass_band_rms_db{};
+        for (std::size_t band = 0; band < bounded_bass_band_rms_db.size(); ++band)
+            bounded_bass_band_rms_db[band] = to_db(
+                bounded_bass_band_sum_squares[band] / static_cast<double>(sample_count));
 
         const TrackSectionCue section_cue =
             section_detector_.update(rms_db, band_rms_db, duration);
@@ -213,8 +257,8 @@ public:
             selected_transition = section_cue.transition;
             selected_transition_confidence = section_cue.confidence;
         }
-        analyzer_.add_spectral_block(rms_db, peak_db, bass_rms_db,
-                                     band_rms_db, duration,
+        analyzer_.add_bounded_bass_spectral_block(rms_db, peak_db, bass_rms_db,
+                                     band_rms_db, bounded_bass_band_rms_db, duration,
                                      selected_transition,
                                      selected_transition_confidence);
         analyzer_.add_true_peak_linear(true_peak);
@@ -270,6 +314,8 @@ private:
     struct BiquadCoefficients { double b0=0.0, b1=0.0, b2=0.0, a1=0.0, a2=0.0; };
     std::array<std::array<BiquadState, 8>, 8> band_filter_state_{};
     std::array<BiquadCoefficients, 8> band_coefficients_{};
+    std::array<std::array<BiquadCoefficients, 2>, 4> bounded_bass_coefficients_{};
+    std::array<std::array<std::array<BiquadState, 8>, 2>, 4> bounded_bass_filter_state_{};
     double filter_sample_rate_ = 0.0;
     uint32_t filter_channels_ = 0;
     TrackScanState state_ = TrackScanState::Idle;

@@ -3,7 +3,7 @@ name: Psychic Silver-First FMA Corpus Training
 on:
   push:
     branches:
-      - research/bass-weak-supervision-pilot
+      - research/acoustic-first-bass-classification
     paths:
       - ".github/workflows/silver-first-fma-training.yml"
       - "tools/model_training/acquire_fma_flamingo_silver.py"
@@ -34,9 +34,9 @@ jobs:
     steps:
       - name: Require the Bass research branch
         run: |
-          expected="refs/heads/research/bass-weak-supervision-pilot"
+          expected="refs/heads/research/acoustic-first-bass-classification"
           if [ "$GITHUB_REF" != "$expected" ]; then
-            echo "::error::This experiment must run from research/bass-weak-supervision-pilot; selected ref was $GITHUB_REF"
+            echo "::error::This experiment must run from research/acoustic-first-bass-classification; selected ref was $GITHUB_REF"
             exit 1
           fi
           echo "Running the Bass weak-supervision experiment from $GITHUB_REF"

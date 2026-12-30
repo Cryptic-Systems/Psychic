@@ -281,8 +281,8 @@ def main() -> int:
     parser.add_argument("--extractor", type=Path, required=True)
     parser.add_argument("--max-tracks", type=int, default=24)
     args = parser.parse_args()
-    if not 1 <= args.max_tracks <= 50:
-        parser.error("--max-tracks must be in [1, 50]")
+    if not 0 <= args.max_tracks <= 50:
+        parser.error("--max-tracks must be in [0, 50]")
     if not args.extractor.is_file():
         parser.error(f"native extractor not found: {args.extractor}")
 

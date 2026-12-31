@@ -48,24 +48,28 @@ def normalize_license(value):
 
 
 def track_id_from_url(value):
+    """Return a stable identity for modern /track/ and legacy /music/ FMA URLs."""
     if not isinstance(value, str) or not value.strip():
         return None
     parsed = urlparse(value.strip())
-    if parsed.scheme != "https" or parsed.hostname not in {
+    if parsed.scheme not in {"http", "https"} or parsed.hostname not in {
         "freemusicarchive.org", "www.freemusicarchive.org"
     }:
         return None
-    match = re.search(r"/track/([^/?#]+)", parsed.path, re.I)
-    if not match:
-        return None
-    return match.group(1).strip() or None
+    path = parsed.path.rstrip("/")
+    modern = re.fullmatch(r"/track/([^/]+)", path, re.I)
+    if modern:
+        return modern.group(1).strip() or None
+    # Older FMA permalinks use /music/{artist}/{album}/{track}. A hash of the
+    # complete normalized path avoids collisions between equal track slugs.
+    if re.fullmatch(r"/music/[^/]+/[^/]+/[^/]+", path, re.I):
+        return "legacy-" + hashlib.sha256(path.casefold().encode("utf-8")).hexdigest()[:24]
+    return None
 
 
 def stable_group(row, track_id, row_index):
     artist = str(row.get("artist") or "").strip()
     album = str(row.get("album_title") or "").strip()
-    # Artist grouping is deliberately conservative: it prevents cross-album
-    # leakage for the same artist. Missing artist falls back to album, then row.
     if artist:
         return "artist:" + artist.casefold(), "artist"
     if album:
@@ -236,7 +240,7 @@ def main():
             raise ValueError("internal audit count does not match full source enumeration")
         args.output_dir.mkdir(parents=True, exist_ok=True)
         def write_jsonl(path, values):
-            path.write_text("".join(json.dumps(x, sort_keys=True, ensure_ascii=False) + "\n"
+            path.write_text("".join(json.dumps(x, sort_keys=True, ensure_ascii=False) + "\\n"
                                     for x in values), encoding="utf-8")
         write_jsonl(args.output_dir / "eligible_candidates.jsonl", candidates)
         write_jsonl(args.output_dir / "quarantine.jsonl", quarantine)
@@ -260,7 +264,7 @@ def main():
             ).hexdigest(),
         }
         (args.output_dir / "audit_report.json").write_text(
-            json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
         print(json.dumps(report, indent=2, sort_keys=True))
         return 0
     except Exception as exc:

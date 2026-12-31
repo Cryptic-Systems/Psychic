@@ -7,6 +7,7 @@ on:
       - research/acoustic-first-bass-classification
     paths:
       - tools/model_training/audit_fma_commercial_pack.py
+      - tools/model_training/audit_fma_commercial_pack_parquet.py
       - tests/test_audit_fma_commercial_pack.py
       - .github/workflows/audit-fma-commercial-pack.yml
 
@@ -16,20 +17,19 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install audit dependency
-        run: python -m pip install --disable-pip-version-check "requests>=2.31,<3"
+      - name: Install metadata-only Parquet reader
+        run: python -m pip install --disable-pip-version-check "requests>=2.31,<3" "duckdb>=1.1,<2"
       - name: Test conservative eligibility and provenance gates
         run: python -m unittest discover -s tests -p 'test_audit_fma_commercial_pack.py' -v
-      - name: Enumerate and audit the complete pinned source split
+      - name: Enumerate pinned Parquet shards with metadata projection only
         run: |
-          python tools/model_training/audit_fma_commercial_pack.py \
-            --revision 4fad7a587e80adca671184bd017d1d6ae8ea9a1d \
+          python tools/model_training/audit_fma_commercial_pack_parquet.py \
             --output-dir build/fma-commercial-audit
       - name: Preserve metadata-only audit outputs
         if: always()

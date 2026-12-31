@@ -1,7 +1,7 @@
 # FMA commercially licensed pack: source audit
 
 **Audit date:** 2026-12-30  
-**Status:** candidate source only; not yet approved for ingestion  
+**Status:** full metadata audit complete; candidate source-page crosswalk pending; not approved for ingestion  
 **Dataset:** `benjamin-paine/free-music-archive-commercial-16khz-full`  
 **Dataset page:** https://huggingface.co/datasets/benjamin-paine/free-music-archive-commercial-16khz-full
 
@@ -19,7 +19,7 @@ The dataset card lists per-record license classes:
 
 The dataset-level `cc-by-4.0` tag describes the dataset card/metadata and must **not** be treated as the audio license. The audio license must be read from each record.
 
-## Initial Dataset Viewer audit
+## Historical partial Dataset Viewer audit (superseded by the full-manifest result below)
 
 The Dataset Viewer reports 8,802 rows in the split, but its statistics response is marked partial and currently covers 5,417 examples. Within that indexed subset, the per-record license frequencies are:
 
@@ -79,11 +79,11 @@ Proceed to build a separate, test-covered acquisition adapter only after it can:
 
 Until those checks pass, this source is a promising lead, not an approved corpus addition. Do not weaken the existing FMA licence allowlist or treat the 4,733 preliminary candidates as verified eligible audio.
 
-## Full-manifest access investigation (2026-12-31)
+## Historical full-manifest access investigation (2026-12-31; Viewer route superseded)
 
 The pinned repository tree at revision `4fad7a587e80adca671184bd017d1d6ae8ea9a1d` was enumerated directly. It contains only `.gitattributes`, `README.md`, and a `data/` directory with 13 Parquet shards. There are no CSV/JSON/JSONL metadata sidecars or smaller metadata-only files at this revision. The 13 Parquet files range from approximately 454 MB to 1.07 GB each (about 10.9 GB total stored shard size); each contains the audio column alongside the metadata columns.
 
-The current full-audit script uses the Dataset Viewer `/rows` endpoint. Its first page works, but the pinned full enumeration fails at offset 3,200 because the Viewer reports HTTP 422: a Parquet row-group scan exceeds its 300 MB processing limit. Reducing the request to a single row succeeded once at that offset, but a subsequent 10-row request was rejected by the Hub. A sequence of thousands of one-row calls is not a safe or scalable workaround. The five audit unit tests pass; this is a source-access/Viewer limitation, not evidence that the audit passed.
+The original Dataset Viewer enumeration route was abandoned after it failed at offset 3,200 with HTTP 422. The subsequent projected Parquet audit, documented below, supersedes that failed approach.
 
 ### Next technical path: projected Parquet metadata scan
 
@@ -91,7 +91,7 @@ The next implementation should read the pinned Parquet shards through HTTP range
 
 Before replacing the Viewer path, add a small diagnostic that proves the storage client is actually issuing range reads and that selected-column reads do not transfer the audio column chunks. Record per-shard row counts and bytes transferred. If the selected metadata columns cannot be read efficiently and reproducibly with range requests, stop rather than silently download all audio-containing Parquet shards. No paid hosted compute should be started without explicit spending approval.
 
-This investigation does not change the license allowlist, establish any eligible-row count, authorize audio acquisition, or create labels. The source remains blocked pending a complete metadata-only manifest audit.
+At this historical stage, no eligible-row count had been established. The later full-manifest result below supersedes this status.
 
 
 
@@ -166,10 +166,10 @@ audio download. The next adapter must:
 No licence allowlist expansion, paid compute, audio acquisition, label creation,
 or merge is authorised by this audit result.
 
-## Projected Parquet audit implementation (2026-12-31)
+## Projected Parquet audit implementation (historical implementation notes; verified result follows)
 
 A separate implementation now exists at `tools/model_training/audit_fma_commercial_pack_parquet.py`. It reads the 13 original Parquet shards at the exact pinned commit, not the Dataset Viewer converted-Parquet reference. DuckDB's HTTP filesystem reader is used with an explicit six-column projection (`title`, `url`, `artist`, `album_title`, `license`, `copyright`); the query deliberately does not select `audio` or use `SELECT *`. Stable source row indices are assigned in shard order and the script requires exactly 8,802 rows before producing candidate/quarantine manifests. The existing conservative classifier and duplicate-track checks are reused.
 
-The audit workflow now installs DuckDB and runs this projected reader after the existing unit tests, with a 45-minute limit. This is an implementation attempt, not yet a verified success: until the workflow completes, we have not demonstrated that the runner's HTTP transport uses range requests efficiently, that projection avoids audio-column transfer in practice, or that the full manifest can be read within the runner limit. Inspect the workflow logs and resulting report before treating any count as valid. The workflow must fail closed on missing shards, query errors, or a row count other than 8,802.
+The audit workflow installs DuckDB and runs this projected reader after the unit tests, with a 45-minute limit. The implementation was subsequently verified by workflow run #7, with results and caveats recorded in the preceding verified-results section.
 
 No audio is selected or decoded by the script; no audio acquisition, label creation, training, or licence-policy change is authorized by this step.

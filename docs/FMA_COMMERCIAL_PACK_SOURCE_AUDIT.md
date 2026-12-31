@@ -207,3 +207,33 @@ The 100-page pilot is triggered by the workflow update and must complete
 before any decision about a full metadata crosswalk. Audio acquisition,
 feature extraction, weak supervision, Bass training, licence-policy changes,
 paid compute, and PR merge remain separate and unauthorized gates.
+
+
+## Expanded source-page crosswalk pilot (2026-12-31; workflow run #9)
+
+The 100-page artist-diverse pilot completed successfully on commit
+`2e7f8d77eda5e015bac02be563ec1fcd0fbc3254`. The workflow's crosswalk
+unit tests and full metadata audit both passed. The pilot report SHA-256 is
+`d87192e8ab5ab0a745630d4a9a08dfc3d59620f80ae9d704cd1f05c772c52f6f`.
+
+| Pilot outcome | Rows |
+|---|---:|
+| Page identity and expected licence markers matched; manual review still required | 63 |
+| Source page returned a non-200 response | 25 |
+| Expected licence marker not visible on the page | 10 |
+| Track or artist identity not confirmed | 2 |
+| **Total probed** | **100** |
+
+The match rate is 63% for this deterministic artist-diverse pilot, but it is
+not a legal-clearance rate. All 63 matching rows remain explicitly
+`pilot_match_requires_review`; none is approved for audio acquisition. The
+37 other rows remain quarantined. This pilot is a sample of the candidate
+manifest, not a full crosswalk, and its rates must not be extrapolated as
+candidate eligibility.
+
+The next step is a larger bounded 500-page metadata-only pilot. It will retain
+the existing strict host/HTTPS, response-size, retry, identity, and licence
+evidence checks. Its purpose is to reveal whether the 100-page result is
+stable across a larger artist-diverse sample and to identify recurring page
+failure patterns. No audio acquisition, label creation, licence-policy
+expansion, paid compute, or merge is authorized.

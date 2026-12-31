@@ -9,6 +9,8 @@ on:
       - tools/model_training/audit_fma_commercial_pack.py
       - tools/model_training/audit_fma_commercial_pack_parquet.py
       - tests/test_audit_fma_commercial_pack.py
+      - tools/model_training/fma_source_page_crosswalk.py
+      - tests/test_fma_source_page_crosswalk.py
       - .github/workflows/audit-fma-commercial-pack.yml
 
 permissions:
@@ -31,6 +33,14 @@ jobs:
         run: |
           python tools/model_training/audit_fma_commercial_pack_parquet.py \
             --output-dir build/fma-commercial-audit
+      - name: Test bounded source-page crosswalk pilot
+        run: python -m unittest discover -s tests -p 'test_fma_source_page_crosswalk.py' -v
+      - name: Probe bounded artist-diverse source-page sample (no audio)
+        run: |
+          python tools/model_training/fma_source_page_crosswalk.py \
+            --input build/fma-commercial-audit/eligible_candidates.jsonl \
+            --output-dir build/fma-commercial-audit/crosswalk-pilot \
+            --limit 24 --sleep 0.25
       - name: Preserve metadata-only audit outputs
         if: always()
         uses: actions/upload-artifact@v4

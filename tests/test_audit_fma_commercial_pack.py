@@ -31,6 +31,22 @@ class CommercialPackAuditTests(unittest.TestCase):
         self.assertIsNone(candidate)
         self.assertEqual(rejected["reason"], "record_license_outside_existing_psychic_allowlist")
 
+    def test_legacy_http_music_urls_are_supported_with_path_scoped_ids(self):
+        url = "http://freemusicarchive.org/music/Parsley_Flakes/Parsley_Flakes_mp3s/Lady_Love"
+        track_id = AUDIT.track_id_from_url(url)
+        self.assertTrue(track_id.startswith("legacy-"))
+        candidate, rejected = AUDIT.classify_row(item(1, url=url))
+        self.assertIsNone(rejected)
+        self.assertEqual(candidate["source_track_id"], track_id)
+        self.assertEqual(candidate["original_fma_url"], url)
+
+    def test_legacy_track_identity_includes_artist_and_album_path(self):
+        first = AUDIT.track_id_from_url(
+            "http://freemusicarchive.org/music/Artist_A/Album_A/Same_Title")
+        second = AUDIT.track_id_from_url(
+            "http://freemusicarchive.org/music/Artist_B/Album_B/Same_Title")
+        self.assertNotEqual(first, second)
+
     def test_copyright_conflicts_are_quarantined(self):
         candidate, rejected = AUDIT.classify_row(item(
             1, "CC-BY 4.0", "CC BY-NC-SA 3.0 US"))

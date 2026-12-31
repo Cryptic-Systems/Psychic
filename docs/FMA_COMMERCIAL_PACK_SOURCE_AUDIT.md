@@ -1,7 +1,7 @@
 # FMA commercially licensed pack: source audit
 
 **Audit date:** 2026-12-30  
-**Status:** full metadata audit complete; candidate source-page crosswalk pending; not approved for ingestion  
+**Status:** full metadata audit complete; 24-page crosswalk pilot complete; expanded 100-page pilot queued; not approved for ingestion  
 **Dataset:** `benjamin-paine/free-music-archive-commercial-16khz-full`  
 **Dataset page:** https://huggingface.co/datasets/benjamin-paine/free-music-archive-commercial-16khz-full
 
@@ -173,3 +173,37 @@ A separate implementation now exists at `tools/model_training/audit_fma_commerci
 The audit workflow installs DuckDB and runs this projected reader after the unit tests, with a 45-minute limit. The implementation was subsequently verified by workflow run #7, with results and caveats recorded in the preceding verified-results section.
 
 No audio is selected or decoded by the script; no audio acquisition, label creation, training, or licence-policy change is authorized by this step.
+
+
+## Source-page crosswalk pilot result (2026-12-31; workflow run #8)
+
+The first bounded, deterministic artist-diverse source-page pilot completed on
+commit `f841b1abf22ef95cb925746a03a8c3724dea986f`. It probed 24 candidate
+pages without downloading audio. Four crosswalk unit tests passed. The report
+classified the outcomes as follows:
+
+| Pilot outcome | Rows |
+|---|---:|
+| Page identity and expected licence markers matched; manual review still required | 13 |
+| Source page returned a non-200 response | 7 |
+| Expected licence marker not visible on the page | 3 |
+| Track or artist identity not confirmed | 1 |
+| **Total probed** | **24** |
+
+A matching page is labelled `pilot_match_requires_review`, never cleared.
+The pilot's 13 matches are metadata evidence only and do not establish legal
+clearance or authorize audio acquisition. Non-200 pages, absent licence
+markers, and identity mismatches remain quarantined. The pilot report hash is
+`c5387fe62b0bb44697d0151ffcb2fbd556e79fc213f462e005d95dd17a91934c`.
+
+The workflow has now been expanded to a deterministic 100-page artist-diverse
+pilot, retaining the same strict page-host/HTTPS checks, response-size cap,
+retry policy, identity/licence evidence capture, and review-only outcome.
+This larger pilot is intended to estimate source-page availability and parser
+coverage across a broader artist sample; it is not a full crosswalk of the
+5,340 candidates and must not be used to extrapolate legal eligibility.
+
+The 100-page pilot is triggered by the workflow update and must complete
+before any decision about a full metadata crosswalk. Audio acquisition,
+feature extraction, weak supervision, Bass training, licence-policy changes,
+paid compute, and PR merge remain separate and unauthorized gates.

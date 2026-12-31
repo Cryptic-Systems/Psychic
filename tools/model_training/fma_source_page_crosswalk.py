@@ -24,6 +24,7 @@ LICENSE_MARKERS = {
     "CC0-1.0": ("creativecommons.org/publicdomain/zero/1.0", "cc0 1.0", "cc0"),
 }
 MAX_BODY = 1_000_000
+MAX_PILOT_LIMIT = 500
 
 
 def norm(value: str) -> str:
@@ -183,8 +184,8 @@ def main():
     parser.add_argument("--limit", type=int, default=24)
     parser.add_argument("--sleep", type=float, default=0.25)
     args = parser.parse_args()
-    if not 1 <= args.limit <= 100:
-        parser.error("--limit must be between 1 and 100 for the pilot")
+    if not 1 <= args.limit <= MAX_PILOT_LIMIT:
+        parser.error(f"--limit must be between 1 and {MAX_PILOT_LIMIT} for the pilot")
     rows = [json.loads(line) for line in args.input.read_text(encoding="utf-8").splitlines() if line.strip()]
     sample = select_sample(rows, args.limit)
     session = requests.Session()

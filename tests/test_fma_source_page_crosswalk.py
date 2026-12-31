@@ -53,6 +53,9 @@ class CrosswalkTests(unittest.TestCase):
         result = CROSSWALK.probe(self.candidate(), session, 0)
         self.assertEqual(result["reason"], "redirected_outside_fma_https")
 
+    def test_pilot_limit_is_bounded_at_500(self):
+        self.assertEqual(CROSSWALK.MAX_PILOT_LIMIT, 500)
+
     def test_round_robin_sample_spreads_artists(self):
         rows = [{"artist": "A", "n": 1}, {"artist": "A", "n": 2},
                 {"artist": "B", "n": 3}, {"artist": "C", "n": 4}]

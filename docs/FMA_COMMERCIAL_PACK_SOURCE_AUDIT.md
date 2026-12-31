@@ -93,6 +93,79 @@ Before replacing the Viewer path, add a small diagnostic that proves the storage
 
 This investigation does not change the license allowlist, establish any eligible-row count, authorize audio acquisition, or create labels. The source remains blocked pending a complete metadata-only manifest audit.
 
+
+
+## Verified projected audit result (2026-12-31; workflow run #7)
+
+The corrected projected-Parquet audit completed successfully on commit
+`8af2d88bf55bddae70836496ff9d7c2d781ab319`. All seven eligibility/provenance
+unit tests passed, and all 13 pinned shards were read. The per-shard row counts
+sum to exactly 8,802; every source row was enumerated once.
+
+The verified metadata-only classification is:
+
+| Result | Rows |
+|---|---:|
+| CC-BY 4.0 candidates | 4,171 |
+| CC0 1.0 candidates | 1,169 |
+| **Candidates passing current metadata gate** | **5,340** |
+| Disallowed per-record licence | 2,616 |
+| Non-empty copyright; rights reconciliation required | 125 |
+| Missing/unrecognised original FMA URL | 721 |
+| **Quarantined** | **3,462** |
+| **Total** | **8,802** |
+
+The earlier 4,733 estimate from the partial Viewer index and the earlier zero
+candidate result from the HTTPS-only URL parser are superseded. The legacy FMA
+`http://freemusicarchive.org/music/{artist}/{album}/{track}` form is now
+recognised. Since that legacy path does not expose a canonical numeric FMA track
+ID, the adapter creates a deterministic path-scoped identity hash; this is an
+internal deduplication key, not proof of an authoritative FMA track ID.
+
+The workflow artifact contains the candidate and quarantine manifests plus the
+audit report. The candidate manifest SHA-256 is
+`e5ee12c57feb68fcbfb6aab8b05fa0978a4e3e34b093eb7cf979bdb8cfad0f77`.
+Independent local checks confirmed 5,340 candidate rows, 3,462 quarantine
+rows, unique candidate row indices/identities/URLs, and a matching manifest
+hash. The 5,340 are **metadata-screened candidates only**. They are not yet
+approved for audio acquisition, do not have independently verified source-page
+rights, and are not Bass labels or training examples.
+
+The Parquet query projects exactly six metadata columns and never selects
+`audio`; the run completed quickly across all shards. The report records that
+HTTP range access is expected, but it does not contain a byte-level transport
+trace. Therefore, do not claim independently measured network-byte proof that
+no audio column chunks crossed the network. The defensible statement is that
+the query did not select, decode, or write the audio column and used DuckDB's
+remote Parquet reader. The workflow did not acquire audio or create labels.
+
+## Next gate: source identity and rights crosswalk
+
+Proceed with a metadata-only crosswalk for the 5,340 candidates before any
+audio download. The next adapter must:
+
+1. Fetch or inspect the original FMA page for each candidate URL in a bounded,
+   retryable, cache-aware process; do not infer rights from the dataset card.
+2. Verify that the page resolves to the same track and artist/album identity,
+   record the canonical FMA track identity where available, and retain the
+   original URL and pinned dataset row provenance.
+3. Confirm the page's licence and rights information against the dataset row.
+   Any missing, changed, conflicting, inaccessible, or ambiguous rights evidence
+   remains quarantined; do not interpret a blank copyright string as legal
+   clearance.
+4. Deduplicate using canonical track identity where available, with the
+   path-scoped legacy hash only as a fallback. Preserve artist-level grouping
+   to prevent split leakage.
+5. Produce a new manifest and report with per-reason counts, provenance,
+   source-page evidence timestamps, and stable hashes. Do not overwrite the
+   original 5,340-row audit manifest.
+6. Keep audio acquisition, feature extraction, weak supervision, and Bass
+   training as separate later gates. No raw audio should be downloaded until
+   the crosswalk passes and the existing acquisition constraints are reviewed.
+
+No licence allowlist expansion, paid compute, audio acquisition, label creation,
+or merge is authorised by this audit result.
+
 ## Projected Parquet audit implementation (2026-12-31)
 
 A separate implementation now exists at `tools/model_training/audit_fma_commercial_pack_parquet.py`. It reads the 13 original Parquet shards at the exact pinned commit, not the Dataset Viewer converted-Parquet reference. DuckDB's HTTP filesystem reader is used with an explicit six-column projection (`title`, `url`, `artist`, `album_title`, `license`, `copyright`); the query deliberately does not select `audio` or use `SELECT *`. Stable source row indices are assigned in shard order and the script requires exactly 8,802 rows before producing candidate/quarantine manifests. The existing conservative classifier and duplicate-track checks are reused.

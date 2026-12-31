@@ -92,3 +92,11 @@ The next implementation should read the pinned Parquet shards through HTTP range
 Before replacing the Viewer path, add a small diagnostic that proves the storage client is actually issuing range reads and that selected-column reads do not transfer the audio column chunks. Record per-shard row counts and bytes transferred. If the selected metadata columns cannot be read efficiently and reproducibly with range requests, stop rather than silently download all audio-containing Parquet shards. No paid hosted compute should be started without explicit spending approval.
 
 This investigation does not change the license allowlist, establish any eligible-row count, authorize audio acquisition, or create labels. The source remains blocked pending a complete metadata-only manifest audit.
+
+## Projected Parquet audit implementation (2026-12-31)
+
+A separate implementation now exists at `tools/model_training/audit_fma_commercial_pack_parquet.py`. It reads the 13 original Parquet shards at the exact pinned commit, not the Dataset Viewer converted-Parquet reference. DuckDB's HTTP filesystem reader is used with an explicit six-column projection (`title`, `url`, `artist`, `album_title`, `license`, `copyright`); the query deliberately does not select `audio` or use `SELECT *`. Stable source row indices are assigned in shard order and the script requires exactly 8,802 rows before producing candidate/quarantine manifests. The existing conservative classifier and duplicate-track checks are reused.
+
+The audit workflow now installs DuckDB and runs this projected reader after the existing unit tests, with a 45-minute limit. This is an implementation attempt, not yet a verified success: until the workflow completes, we have not demonstrated that the runner's HTTP transport uses range requests efficiently, that projection avoids audio-column transfer in practice, or that the full manifest can be read within the runner limit. Inspect the workflow logs and resulting report before treating any count as valid. The workflow must fail closed on missing shards, query errors, or a row count other than 8,802.
+
+No audio is selected or decoded by the script; no audio acquisition, label creation, training, or licence-policy change is authorized by this step.

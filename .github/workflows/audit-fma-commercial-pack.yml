@@ -40,7 +40,7 @@ jobs:
           python tools/model_training/fma_source_page_crosswalk.py \
             --input build/fma-commercial-audit/eligible_candidates.jsonl \
             --output-dir build/fma-commercial-audit/crosswalk-pilot \
-            --limit 24 --sleep 0.25
+            --limit 100 --sleep 0.25
       - name: Preserve metadata-only audit outputs
         if: always()
         uses: actions/upload-artifact@v4

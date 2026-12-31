@@ -49,6 +49,34 @@ int main() {
     assert(dsp_bass_character_model_predict(nullptr, features, &decision) == DSP_ERR_INVALID_ARG);
     assert(dsp_bass_character_model_predict(&model, nullptr, &decision) == DSP_ERR_INVALID_ARG);
     assert(dsp_bass_character_model_predict(&model, features, nullptr) == DSP_ERR_INVALID_ARG);
+    // The additive 23-feature C ABI accepts only an explicit schema-v2 vector.
+    DspBassCharacterModelV2 model_v2{};
+    model_v2.model_schema_version = DSP_BASS_MODEL_SCHEMA_VERSION;
+    model_v2.feature_schema_version = DSP_BASS_FEATURE_SCHEMA_VERSION_V2;
+    model_v2.feature_count = DSP_BASS_MODEL_FEATURE_COUNT_V2;
+    model_v2.class_count = 2;
+    model_v2.class_ids[0] = DSP_BASS_CHARACTER_DEEP_SUB_DOMINANT;
+    model_v2.class_ids[1] = DSP_BASS_CHARACTER_TRANSIENT_WEIGHTED;
+    model_v2.biases[0] = 3.0f;
+    model_v2.temperature = 1.0f;
+    model_v2.global_minimum_probability = 0.50f;
+    float features_v2[DSP_BASS_MODEL_FEATURE_COUNT_V2]{};
+    assert(dsp_bass_character_model_predict_v2(
+        &model_v2, features_v2, &decision) == DSP_OK);
+    assert(decision.valid == 1 && decision.accepted == 1);
+    assert(decision.character == DSP_BASS_CHARACTER_DEEP_SUB_DOMINANT);
+    model_v2.feature_count = DSP_BASS_MODEL_FEATURE_COUNT;
+    assert(dsp_bass_character_model_predict_v2(
+        &model_v2, features_v2, &decision) == DSP_ERR_INVALID_ARG);
+    model_v2.feature_count = DSP_BASS_MODEL_FEATURE_COUNT_V2;
+    model_v2.feature_schema_version = DSP_BASS_FEATURE_SCHEMA_VERSION;
+    assert(dsp_bass_character_model_predict_v2(
+        &model_v2, features_v2, &decision) == DSP_ERR_INVALID_ARG);
+    model_v2.feature_schema_version = DSP_BASS_FEATURE_SCHEMA_VERSION_V2;
+    features_v2[22] = std::numeric_limits<float>::quiet_NaN();
+    assert(dsp_bass_character_model_predict_v2(
+        &model_v2, features_v2, &decision) == DSP_ERR_INVALID_ARG);
+
     DspTrackScanSession* incomplete = dsp_track_scan_create();
     assert(incomplete != nullptr);
     assert(dsp_track_scan_begin(incomplete, 8.0) == DSP_OK);
@@ -91,6 +119,27 @@ int main() {
     assert(heuristic_class <= DSP_BASS_CHARACTER_BROAD_OR_BALANCED);
     assert(std::isfinite(heuristic_confidence) &&
            heuristic_confidence >= 0.0f && heuristic_confidence <= 1.0f);
+
+    DspTrackScanSnapshotV2 snapshot_v2{};
+    assert(dsp_track_scan_get_snapshot_v2(scan, &snapshot_v2) == DSP_OK);
+    assert(snapshot_v2.base.state == DSP_TRACK_SCAN_COMPLETED);
+    for (float value : snapshot_v2.bounded_bass_band_rms_db)
+        assert(std::isfinite(value));
+    for (float value : snapshot_v2.bounded_bass_band_prominence_db)
+        assert(std::isfinite(value) && value >= -144.0f && value <= 144.0f);
+    float extracted_v2[DSP_BASS_MODEL_FEATURE_COUNT_V2]{};
+    uint32_t heuristic_v2 = 99;
+    float confidence_v2 = -1.0f;
+    assert(dsp_track_scan_extract_content_features_v2(
+        scan, extracted_v2, &heuristic_v2, &confidence_v2) == DSP_OK);
+    for (std::size_t i = 0; i < DSP_BASS_MODEL_FEATURE_COUNT; ++i)
+        assert(std::fabs(extracted_v2[i] - extracted[i]) < 1.0e-6f);
+    for (std::size_t i = DSP_BASS_MODEL_FEATURE_COUNT;
+         i < DSP_BASS_MODEL_FEATURE_COUNT_V2; ++i)
+        assert(std::isfinite(extracted_v2[i]) &&
+               extracted_v2[i] >= 0.0f && extracted_v2[i] <= 1.0f);
+    assert(heuristic_v2 == heuristic_class);
+    assert(std::fabs(confidence_v2 - heuristic_confidence) < 1.0e-6f);
     dsp_track_scan_destroy(scan);
 
     return 0;

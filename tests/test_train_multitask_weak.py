@@ -194,5 +194,31 @@ class WeakMultiTaskTrainerTests(unittest.TestCase):
             self.assertIsNone(artifact["bass_character"]["artifact"])
 
 
+    def test_schema_v2_weak_training_emits_23_feature_weights(self):
+        rows = []
+        labels = ("broad_or_balanced", "deep_sub_dominant",
+                  "upper_bass_dominant", "transient_weighted")
+        for split, repetitions in (("train", 5), ("validation", 1), ("test", 1)):
+            for label in labels:
+                for i in range(repetitions):
+                    row = make_row(
+                        f"{split}-{label}-{i}", split,
+                        {"label": label, "tier": "gold", "confidence": 1.0},
+                        "Electronic", "energetic", ["synth"],
+                    )
+                    row["feature_schema_version"] = 2
+                    row["features"] = [0.2] * 19 + [0.7] * 4
+                    rows.append(row)
+        with tempfile.TemporaryDirectory() as directory:
+            dataset = Path(directory) / "schema-v2.jsonl"
+            output = Path(directory) / "schema-v2-model.json"
+            dataset.write_text("\n".join(json.dumps(row) for row in rows) + "\n",
+                               encoding="utf-8")
+            artifact = train(dataset, output, min_semantic_positives=25, epochs=2)
+            self.assertEqual(artifact["feature_schema_version"], 2)
+            self.assertEqual(artifact["feature_count"], 23)
+            self.assertEqual(len(artifact["bass_character"]["artifact"]["weights"][0]), 23)
+
+
 if __name__ == "__main__":
     unittest.main()

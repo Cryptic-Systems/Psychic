@@ -161,6 +161,22 @@ typedef struct {
     float global_minimum_probability;
     float class_minimum_probability[DSP_BASS_MODEL_MAX_CLASSES];
 } DspBassCharacterModel;
+
+/* Additive 23-feature schema-v2 model payload. The schema-v1 ABI above is unchanged. */
+#define DSP_BASS_FEATURE_SCHEMA_VERSION_V2 2u
+#define DSP_BASS_MODEL_FEATURE_COUNT_V2 23u
+typedef struct {
+    uint32_t model_schema_version;
+    uint32_t feature_schema_version;
+    uint32_t feature_count;
+    uint32_t class_count;
+    uint32_t class_ids[DSP_BASS_MODEL_MAX_CLASSES];
+    float weights[DSP_BASS_MODEL_MAX_CLASSES][DSP_BASS_MODEL_FEATURE_COUNT_V2];
+    float biases[DSP_BASS_MODEL_MAX_CLASSES];
+    float temperature;
+    float global_minimum_probability;
+    float class_minimum_probability[DSP_BASS_MODEL_MAX_CLASSES];
+} DspBassCharacterModelV2;
 typedef struct {
     int valid;
     int accepted;
@@ -237,6 +253,14 @@ typedef struct {
     DspTrackAnalysisSummary analysis;
     DspTrackIntelligenceReport intelligence;
 } DspTrackScanSnapshot;
+
+/* Versioned additive scan view carrying bounded bass-band measurements. */
+#define DSP_TRACK_SCAN_FEATURE_SCHEMA_VERSION_V2 2u
+typedef struct {
+    DspTrackScanSnapshot base;
+    float bounded_bass_band_rms_db[4]; /* 20-60, 60-120, 120-250, 250-500 Hz */
+    float bounded_bass_band_prominence_db[4];
+} DspTrackScanSnapshotV2;
 
 typedef struct {
     float sample_rate;
@@ -342,9 +366,27 @@ DSP_API DspError dsp_track_scan_extract_content_features(
     uint32_t* heuristic_character,
     float* heuristic_confidence);
 
+/** Versioned scan snapshot and 23-value extractor; v1 API/layout untouched. */
+DSP_API DspError dsp_track_scan_get_snapshot_v2(
+    const DspTrackScanSession* session, DspTrackScanSnapshotV2* out);
+DSP_API DspError dsp_track_scan_extract_content_features_v2(
+    const DspTrackScanSession* session,
+    float features[DSP_BASS_MODEL_FEATURE_COUNT_V2],
+    uint32_t* heuristic_character,
+    float* heuristic_confidence);
+
 DSP_API DspError dsp_bass_character_model_predict(
     const DspBassCharacterModel* model,
     const float features[DSP_BASS_MODEL_FEATURE_COUNT],
+    DspBassCharacterModelDecision* out);
+
+/**
+ * Predict using the additive 23-value schema-v2 acoustic feature vector.
+ * Host/control-thread only. Schema-v1 entry points and layouts are unchanged.
+ */
+DSP_API DspError dsp_bass_character_model_predict_v2(
+    const DspBassCharacterModelV2* model,
+    const float features[DSP_BASS_MODEL_FEATURE_COUNT_V2],
     DspBassCharacterModelDecision* out);
 
 DSP_API const char* dsp_version(void);

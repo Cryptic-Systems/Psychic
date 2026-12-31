@@ -153,6 +153,39 @@ class BassWeakSupervisionTests(unittest.TestCase):
         fitted = fit_source_models(source_rows, min_coverage=3)
         self.assertTrue(fitted["source_models"]["explicit_metadata"]["enabled"])
 
+    def test_schema_v2_preserves_original_signal_feature_indices(self):
+        rows = []
+        for label in LABELS:
+            item = row("schema-v2-" + label, label)
+            item["feature_schema_version"] = 2
+            item["features"].extend([0.25, 0.50, 0.75, 0.90])
+            item["weak_sources"] = {"bass_character_metadata": {
+                "label": label, "source": "explicit_metadata_rule", "confidence": 0.70,
+            }}
+            rows.append(item)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "v2.jsonl"
+            source.write_text("".join(json.dumps(x) + "\n" for x in rows))
+            report = build(source, root / "out.jsonl", root / "report.json", 1)
+            self.assertEqual(report["records"], 4)
+            self.assertEqual(report["source_models"]["source_models"]["signal_measurements"]["coverage"], 4)
+            output = [json.loads(line) for line in (root / "out.jsonl").read_text().splitlines()]
+            self.assertEqual(len(output[0]["features"]), 23)
+            self.assertIn(output[0]["bass_weak_supervision"]["votes"]["signal_measurements"], LABELS)
+
+    def test_rejects_mixed_feature_schema_versions(self):
+        rows = [row("schema-v1", "deep_sub_dominant"),
+                row("schema-v2", "upper_bass_dominant")]
+        rows[1]["feature_schema_version"] = 2
+        rows[1]["features"].extend([0.2, 0.3, 0.4, 0.5])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "mixed.jsonl"
+            source.write_text("".join(json.dumps(x) + "\n" for x in rows))
+            with self.assertRaisesRegex(ValueError, "one feature schema version"):
+                build(source, root / "out.jsonl", root / "report.json", 1)
+
     def test_rejects_group_leakage(self):
         rows = [row("a", "deep_sub_dominant"),
                 row("b", "upper_bass_dominant", "test")]

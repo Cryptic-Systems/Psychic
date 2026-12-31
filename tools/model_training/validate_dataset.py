@@ -13,8 +13,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-FEATURE_SCHEMA_VERSION = 1
-FEATURE_COUNT = 19
+FEATURE_COUNTS = {1: 19, 2: 23}
 BASS_CHARACTER_LABELS = {
     "indeterminate",
     "deep_sub_dominant",
@@ -40,6 +39,7 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
     source_counts = Counter()
     audio_digest_records: dict[str, str] = {}
     confidence_values: list[float] = []
+    observed_schema_versions: set[int] = set()
 
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -90,14 +90,15 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
             split_counts[split] += 1
 
         version = row.get("feature_schema_version")
-        if isinstance(version, bool) or version != FEATURE_SCHEMA_VERSION:
-            errors.append(
-                f"{prefix}: feature_schema_version must be {FEATURE_SCHEMA_VERSION}"
-            )
+        expected_count = FEATURE_COUNTS.get(version) if isinstance(version, int) and not isinstance(version, bool) else None
+        if expected_count is None:
+            errors.append(f"{prefix}: feature_schema_version must be one of {sorted(FEATURE_COUNTS)}")
+        else:
+            observed_schema_versions.add(version)
         features = row.get("features")
-        if not isinstance(features, list) or len(features) != FEATURE_COUNT:
-            errors.append(f"{prefix}: features must contain exactly {FEATURE_COUNT} values")
-        elif any(
+        if expected_count is not None and (not isinstance(features, list) or len(features) != expected_count):
+            errors.append(f"{prefix}: schema v{version} features must contain exactly {expected_count} values")
+        elif expected_count is not None and any(
             isinstance(value, bool)
             or not isinstance(value, (int, float))
             or not math.isfinite(value)
@@ -180,6 +181,8 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
                     )
         records.append(row)
 
+    if len(observed_schema_versions) > 1:
+        errors.append("dataset mixes feature schema versions; keep v1 and v2 datasets separate")
     if not records:
         errors.append("dataset contains no records")
     if require_all_splits:
@@ -231,8 +234,8 @@ def validate(path: Path, require_all_splits: bool = False) -> tuple[list[str], d
                 and len(row["provenance"]["audio_sha256"]) == 64
             ) - len(audio_digest_records)),
         },
-        "feature_schema_version": FEATURE_SCHEMA_VERSION,
-        "feature_count": FEATURE_COUNT,
+        "feature_schema_version": next(iter(observed_schema_versions)) if len(observed_schema_versions) == 1 else None,
+        "feature_count": FEATURE_COUNTS[next(iter(observed_schema_versions))] if len(observed_schema_versions) == 1 else None,
     }
     return errors, summary
 

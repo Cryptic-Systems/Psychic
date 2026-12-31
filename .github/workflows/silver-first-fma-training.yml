@@ -3,10 +3,12 @@ name: Psychic Silver-First FMA Corpus Training
 on:
   push:
     branches:
-      - research/bass-weak-supervision-pilot
+      - research/acoustic-first-bass-classification
     paths:
       - ".github/workflows/silver-first-fma-training.yml"
       - "tools/model_training/acquire_fma_flamingo_silver.py"
+      - "tools/model_training/acoustic_feature_clustering.py"
+      - "tests/test_acoustic_feature_clustering.py"
       - "tools/model_training/bass_weak_supervision.py"
       - "tools/model_training/metadata_weak_supervision.py"
       - "tools/model_training/train_multitask_weak.py"
@@ -15,7 +17,7 @@ on:
       max_tracks:
         description: "Maximum additional individually licensed tracks to process"
         required: true
-        default: "0"
+        default: "50"
         type: string
       epochs:
         description: "CPU training epochs"
@@ -34,9 +36,9 @@ jobs:
     steps:
       - name: Require the Bass research branch
         run: |
-          expected="refs/heads/research/bass-weak-supervision-pilot"
+          expected="refs/heads/research/acoustic-first-bass-classification"
           if [ "$GITHUB_REF" != "$expected" ]; then
-            echo "::error::This experiment must run from research/bass-weak-supervision-pilot; selected ref was $GITHUB_REF"
+            echo "::error::This experiment must run from research/acoustic-first-bass-classification; selected ref was $GITHUB_REF"
             exit 1
           fi
           echo "Running the Bass weak-supervision experiment from $GITHUB_REF"
@@ -119,7 +121,7 @@ jobs:
             --output-metadata build/silver-first/data/fma_metadata_new.jsonl \
             --audio-dir build/silver-first/audio \
             --extractor build/tools/model_training/psychic_extract_track_features \
-            --max-tracks "${{ inputs.max_tracks || '0' }}"
+            --max-tracks "${{ inputs.max_tracks || '50' }}"
       - name: Bridge the separately extracted FMA archive checkpoint
         run: |
           python -m unittest discover -s tests -p 'test_bridge_fma_archive_features.py' -v
@@ -171,6 +173,19 @@ jobs:
             --features build/silver-first/data/fma_features_v2.json \
             --heuristic-silver-threshold 0.75
 
+      - name: Discover train-only acoustic feature groups (no Bass labels)
+        run: |
+          python -m unittest discover -s tests -p 'test_acoustic_feature_clustering.py' -v
+          python tools/model_training/acoustic_feature_clustering.py \
+            build/silver-first/data/fma_silver_first_corpus_v2.jsonl \
+            --output build/silver-first/data/acoustic_feature_clusters_v1.jsonl \
+            --report build/silver-first/data/acoustic_feature_clusters_report_v1.json \
+            --clusters 4
+          cat build/silver-first/data/acoustic_feature_clusters_report_v1.json
+          {
+            echo "## Unsupervised acoustic feature groups (diagnostic only)"
+            cat build/silver-first/data/acoustic_feature_clusters_report_v1.json
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Export blind, class-balanced Bass gold-review queue
         run: |
           python tools/model_training/export_bass_gold_review_queue.py \
@@ -299,6 +314,8 @@ jobs:
               "data/silver-first-corpus-report.json": "pilot/exports/silver-first-corpus-report.json",
               "data/acquisition-report.json": f"{prefix}/acquisition-report.json",
               "data/fma_archive_bridge_report.json": f"{prefix}/fma_archive_bridge_report.json",
+              "data/acoustic_feature_clusters_v1.jsonl": f"{prefix}/acoustic_feature_clusters_v1.jsonl",
+              "data/acoustic_feature_clusters_report_v1.json": f"{prefix}/acoustic_feature_clusters_report_v1.json",
               "model/psychic_multitask_silver_first_v2.json": f"{prefix}/psychic_multitask_silver_first_v2.json",
               "model/training-summary.json": f"{prefix}/training-summary.json",
           }

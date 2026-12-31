@@ -17,7 +17,7 @@ from pathlib import Path
 from tools.model_training.validate_dataset import BASS_CHARACTER_LABELS, validate
 
 MODEL_SCHEMA_VERSION = 2
-FEATURE_COUNT = 19
+FEATURE_COUNTS = {1: 19, 2: 23}
 
 
 def softmax(logits: list[float]) -> list[float]:
@@ -188,9 +188,10 @@ def heuristic_metrics(rows):
 
 def train_epoch(rows: list[dict], labels: list[str], weights: list[list[float]],
                 biases: list[float], learning_rate: float,
-                l2: float, class_weights: dict[str, float] | None = None) -> None:
+                l2: float, feature_count: int,
+                class_weights: dict[str, float] | None = None) -> None:
     class_count = len(labels)
-    gradients = [[0.0] * FEATURE_COUNT for _ in labels]
+    gradients = [[0.0] * feature_count for _ in labels]
     bias_gradients = [0.0] * class_count
     index = {label: i for i, label in enumerate(labels)}
     total_sample_weight = 0.0
@@ -200,18 +201,18 @@ def train_epoch(rows: list[dict], labels: list[str], weights: list[list[float]],
         sample_weight = (class_weights or {}).get(row["labels"]["bass_character"], 1.0)
         total_sample_weight += sample_weight
         probabilities = softmax([
-            biases[c] + sum(x[k] * weights[c][k] for k in range(FEATURE_COUNT))
+            biases[c] + sum(x[k] * weights[c][k] for k in range(feature_count))
             for c in range(class_count)
         ])
         for c in range(class_count):
             error = (probabilities[c] - (1.0 if c == target else 0.0)) * sample_weight
             bias_gradients[c] += error
-            for k in range(FEATURE_COUNT):
+            for k in range(feature_count):
                 gradients[c][k] += error * x[k]
     scale = 1.0 / total_sample_weight
     for c in range(class_count):
         biases[c] -= learning_rate * bias_gradients[c] * scale
-        for k in range(FEATURE_COUNT):
+        for k in range(feature_count):
             gradient = gradients[c][k] * scale + l2 * weights[c][k]
             weights[c][k] -= learning_rate * gradient
 
@@ -239,6 +240,14 @@ def train(dataset: Path, output: Path, epochs: int = 500,
     if errors:
         raise ValueError("dataset validation failed: " + "; ".join(errors))
     rows = load_rows(dataset)
+    versions = {row.get("feature_schema_version") for row in rows}
+    if len(versions) != 1 or next(iter(versions)) not in FEATURE_COUNTS:
+        raise ValueError("baseline trainer requires one supported feature schema (v1 or v2)")
+    feature_schema_version = next(iter(versions))
+    feature_count = FEATURE_COUNTS[feature_schema_version]
+    if any(not isinstance(row.get("features"), list) or
+           len(row["features"]) != feature_count for row in rows):
+        raise ValueError(f"schema-v{feature_schema_version} rows must contain {feature_count} features")
     train_rows = [r for r in rows if r["split"] == "train"]
     validation_rows = [r for r in rows if r["split"] == "validation"]
     test_rows = [r for r in rows if r["split"] == "test"]
@@ -268,7 +277,7 @@ def train(dataset: Path, output: Path, epochs: int = 500,
     class_weights = {
         label: total_train / (len(labels) * counts[label]) for label in labels
     }
-    weights = [[0.0] * FEATURE_COUNT for _ in labels]
+    weights = [[0.0] * feature_count for _ in labels]
     biases = [0.0] * len(labels)
     best_f1 = -1.0
     best_validation_balanced_accuracy = 0.0
@@ -276,7 +285,8 @@ def train(dataset: Path, output: Path, epochs: int = 500,
     best_weights = [row[:] for row in weights]
     best_biases = biases[:]
     for epoch in range(1, epochs + 1):
-        train_epoch(train_rows, labels, weights, biases, learning_rate, l2, class_weights)
+        train_epoch(train_rows, labels, weights, biases, learning_rate, l2,
+                    feature_count, class_weights)
         validation = metrics(validation_rows, labels, weights, biases)
         score = validation["macro_f1"]
         if score > best_f1:
@@ -299,8 +309,8 @@ def train(dataset: Path, output: Path, epochs: int = 500,
     test_heuristic = heuristic_metrics(test_rows)
     artifact = {
         "model_schema_version": MODEL_SCHEMA_VERSION,
-        "feature_schema_version": 1,
-        "feature_count": FEATURE_COUNT,
+        "feature_schema_version": feature_schema_version,
+        "feature_count": feature_count,
         "task": "bass_character",
         "labels": labels,
         "model_type": "multinomial_logistic_regression",

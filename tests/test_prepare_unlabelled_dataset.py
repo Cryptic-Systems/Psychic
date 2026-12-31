@@ -274,5 +274,43 @@ class UnlabelledDatasetPreparationTests(unittest.TestCase):
                 outside.unlink(missing_ok=True)
 
 
+    def test_schema_v2_extraction_requests_and_preserves_23_features(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "audio.wav"
+            source.write_bytes(b"fixture audio")
+            lock = root / "manifest.lock.jsonl"
+            lock.write_text(json.dumps({
+                "id": "v2-record", "track_group_id": "track-v2",
+                "audio_file": "audio.wav",
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "license": "CC0-1.0", "source": "fixture",
+                "attribution": "fixture creator",
+            }) + "\n")
+            class Result:
+                returncode = 0
+                stdout = json.dumps({"features": [0.25] * 23})
+                stderr = ""
+            def fake_decode(src, dst, ffmpeg):
+                dst.write_bytes(b"decoded wav")
+            commands = []
+            def fake_run(command, **kwargs):
+                commands.append(command)
+                return Result()
+            with patch("tools.model_training.prepare_unlabelled_dataset.decode_to_wav",
+                       side_effect=fake_decode), \
+                 patch("tools.model_training.prepare_unlabelled_dataset.subprocess.run",
+                       side_effect=fake_run):
+                summary = prepare(lock, root, Path("extractor"),
+                                  root / "v2.jsonl", schema_version=2)
+            row = json.loads((root / "v2.jsonl").read_text().splitlines()[0])
+            self.assertEqual(commands[0][-2:], ["--schema-version", "2"])
+            self.assertEqual(row["feature_schema_version"], 2)
+            self.assertEqual(len(row["features"]), 23)
+            self.assertEqual(summary["feature_schema_version"], 2)
+            self.assertEqual(summary["feature_count"], 23)
+            self.assertEqual(row["targets"]["bass_character"], None)
+
+
 if __name__ == "__main__":
     unittest.main()

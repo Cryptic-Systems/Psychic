@@ -19,14 +19,17 @@ enum BassCharacterModelClass {
 /// Host-loaded model payload. JSON parsing and artifact signature/hash checks
 /// remain host responsibilities; this value is copied into a fixed-size ABI.
 class BassCharacterModelPayload {
+  final int featureSchemaVersion;
   final List<BassCharacterModelClass> classIds;
   final List<List<double>> weights;
+  int get featureCount => featureSchemaVersion == 2 ? 23 : 19;
   final List<double> biases;
   final double temperature;
   final double globalMinimumProbability;
   final List<double> classMinimumProbabilities;
 
   const BassCharacterModelPayload({
+    this.featureSchemaVersion = 1,
     required this.classIds,
     required this.weights,
     required this.biases,
@@ -38,9 +41,11 @@ class BassCharacterModelPayload {
   /// Parse and validate the experimental schema-v2 trainer artifact.
   /// File integrity/signature verification remains the host's responsibility.
   factory BassCharacterModelPayload.fromArtifactJson(Map<String, dynamic> json) {
+    final featureSchemaVersion = json['feature_schema_version'];
+    final featureCount = json['feature_count'];
     if (json['model_schema_version'] != 2 ||
-        json['feature_schema_version'] != 1 ||
-        json['feature_count'] != 19 ||
+        (featureSchemaVersion != 1 && featureSchemaVersion != 2) ||
+        featureCount != (featureSchemaVersion == 1 ? 19 : 23) ||
         json['task'] != 'bass_character' ||
         json['model_type'] != 'multinomial_logistic_regression') {
       throw const FormatException('Unsupported Psychic bass model artifact schema');
@@ -74,8 +79,8 @@ class BassCharacterModelPayload {
       }
       classIds.add(classId);
       final row = rawWeights[i];
-      if (row is! List || row.length != 19) {
-        throw const FormatException('Bass model weight row must contain 19 values');
+      if (row is! List || row.length != featureCount) {
+        throw FormatException('Bass model weight row must contain $featureCount values');
       }
       weights.add(row.map(_modelNumber).toList(growable: false));
       biases.add(_modelNumber(rawBiases[i]));
@@ -98,6 +103,7 @@ class BassCharacterModelPayload {
       thresholds.add(value);
     }
     return BassCharacterModelPayload(
+      featureSchemaVersion: featureSchemaVersion as int,
       classIds: classIds,
       weights: weights,
       biases: biases,
@@ -293,21 +299,22 @@ class DspEngine {
   }
 
 
-  /// Run schema-v2 model inference off the audio thread.
-  ///
-  /// If [accepted] is false, keep the deterministic heuristic result. The
-  /// returned raw class is diagnostic only when the model abstains.
+  /// Run the matching versioned model inference off the audio thread.
+  /// If the model abstains, callers should retain the deterministic heuristic.
   BassCharacterModelPrediction predictBassCharacterModel({
     required BassCharacterModelPayload model,
     required List<double> features,
   }) {
+    if (model.featureSchemaVersion == 2) {
+      return predictBassCharacterModelV2(model: model, features: features);
+    }
     _ensure();
-    if (features.length != 19 || model.classIds.length < 2 ||
-        model.classIds.length > 5 ||
+    if (model.featureSchemaVersion != 1 || features.length != 19 ||
+        model.classIds.length < 2 || model.classIds.length > 5 ||
         model.weights.length != model.classIds.length ||
         model.biases.length != model.classIds.length ||
         model.classMinimumProbabilities.length != model.classIds.length) {
-      throw ArgumentError('Invalid bass model or feature dimensions');
+      throw ArgumentError('Invalid schema-v1 bass model or feature dimensions');
     }
     if (model.classIds.toSet().length != model.classIds.length ||
         !model.temperature.isFinite || model.temperature < 0.5 ||
@@ -329,7 +336,7 @@ class DspEngine {
           model.classMinimumProbabilities[i] < 0 ||
           model.classMinimumProbabilities[i] > 1.00001 ||
           model.weights[i].any((v) => !v.isFinite || v.abs() > 64)) {
-        throw ArgumentError('Invalid bass model weights or thresholds');
+        throw ArgumentError('Invalid schema-v1 bass model weights or thresholds');
       }
     }
     final nativeModel = calloc<DspBassCharacterModelNative>();
@@ -351,9 +358,7 @@ class DspEngine {
           nativeModel.ref.weights[c * 19 + k] = model.weights[c][k];
         }
       }
-      for (var k = 0; k < 19; k++) {
-        nativeFeatures[k] = features[k];
-      }
+      for (var k = 0; k < 19; k++) nativeFeatures[k] = features[k];
       _check(_b.dsp_bass_character_model_predict(nativeModel, nativeFeatures, nativeDecision));
       final result = nativeDecision.ref;
       if (result.character >= BassCharacterModelClass.values.length) {
@@ -371,6 +376,81 @@ class DspEngine {
       calloc.free(nativeDecision);
     }
   }
+
+  BassCharacterModelPrediction predictBassCharacterModelV2({
+    required BassCharacterModelPayload model,
+    required List<double> features,
+  }) {
+    _ensure();
+    if (model.featureSchemaVersion != 2 || features.length != 23 ||
+        model.classIds.length < 2 || model.classIds.length > 5 ||
+        model.weights.length != model.classIds.length ||
+        model.biases.length != model.classIds.length ||
+        model.classMinimumProbabilities.length != model.classIds.length) {
+      throw ArgumentError('Invalid schema-v2 bass model or feature dimensions');
+    }
+    if (model.classIds.toSet().length != model.classIds.length ||
+        !model.temperature.isFinite || model.temperature < 0.5 ||
+        model.temperature > 3.0 ||
+        !model.globalMinimumProbability.isFinite ||
+        model.globalMinimumProbability < 0 ||
+        model.globalMinimumProbability > 1.00001) {
+      throw ArgumentError('Invalid bass model metadata');
+    }
+    for (final value in features) {
+      if (!value.isFinite || value < 0 || value > 1) {
+        throw ArgumentError.value(value, 'features', 'Features must be normalized to [0, 1]');
+      }
+    }
+    for (var i = 0; i < model.classIds.length; i++) {
+      if (model.weights[i].length != 23 ||
+          !model.biases[i].isFinite || model.biases[i].abs() > 64 ||
+          !model.classMinimumProbabilities[i].isFinite ||
+          model.classMinimumProbabilities[i] < 0 ||
+          model.classMinimumProbabilities[i] > 1.00001 ||
+          model.weights[i].any((v) => !v.isFinite || v.abs() > 64)) {
+        throw ArgumentError('Invalid schema-v2 bass model weights or thresholds');
+      }
+    }
+    final nativeModel = calloc<DspBassCharacterModelV2Native>();
+    final nativeFeatures = calloc<Float>(23);
+    final nativeDecision = calloc<DspBassCharacterModelDecisionNative>();
+    try {
+      nativeModel.ref
+        ..model_schema_version = 2
+        ..feature_schema_version = 2
+        ..feature_count = 23
+        ..class_count = model.classIds.length
+        ..temperature = model.temperature
+        ..global_minimum_probability = model.globalMinimumProbability;
+      for (var c = 0; c < model.classIds.length; c++) {
+        nativeModel.ref.class_ids[c] = model.classIds[c].index;
+        nativeModel.ref.biases[c] = model.biases[c];
+        nativeModel.ref.class_minimum_probability[c] = model.classMinimumProbabilities[c];
+        for (var k = 0; k < 23; k++) {
+          nativeModel.ref.weights[c * 23 + k] = model.weights[c][k];
+        }
+      }
+      for (var k = 0; k < 23; k++) nativeFeatures[k] = features[k];
+      _check(_b.dsp_bass_character_model_predict_v2(
+          nativeModel, nativeFeatures, nativeDecision));
+      final result = nativeDecision.ref;
+      if (result.character >= BassCharacterModelClass.values.length) {
+        throw StateError('Native schema-v2 model returned an invalid class ID');
+      }
+      return BassCharacterModelPrediction(
+        valid: result.valid != 0,
+        accepted: result.accepted != 0,
+        character: BassCharacterModelClass.values[result.character],
+        confidence: result.confidence,
+      );
+    } finally {
+      calloc.free(nativeModel);
+      calloc.free(nativeFeatures);
+      calloc.free(nativeDecision);
+    }
+  }
+
 
   String get version {
     final p = _b.dsp_version();
@@ -1315,6 +1395,10 @@ class DspTrackScanSession {
   /// Host/control-thread only; never call from the render callback.
   BassCharacterScanAssessment assessBassCharacterModel(
       BassCharacterModelPayload model, {required int trackGeneration}) {
+    if (model.featureSchemaVersion == 2) {
+      return assessBassCharacterModelV2(model, trackGeneration: trackGeneration);
+    }
+
     _ensure();
     if (trackGeneration <= 0) {
       throw ArgumentError.value(trackGeneration, 'trackGeneration',
@@ -1377,6 +1461,84 @@ class DspTrackScanSession {
         effectiveConfidence: useModel
             ? modelPrediction.confidence : heuristicConfidence.value,
         features: List<double>.generate(19, (i) => nativeFeatures[i]),
+        trackGeneration: trackGeneration,
+      );
+    } finally {
+      calloc.free(nativeFeatures);
+      calloc.free(heuristicClass);
+      calloc.free(heuristicConfidence);
+      calloc.free(nativeModel);
+      calloc.free(nativeDecision);
+    }
+  }
+
+  BassCharacterScanAssessment assessBassCharacterModelV2(
+      BassCharacterModelPayload model, {required int trackGeneration}) {
+    _ensure();
+    if (model.featureSchemaVersion != 2) {
+      throw ArgumentError('Schema-v2 scan assessment requires a schema-v2 model');
+    }
+    if (trackGeneration <= 0) {
+      throw ArgumentError.value(trackGeneration, 'trackGeneration',
+          'Must be a positive track generation');
+    }
+    final nativeFeatures = calloc<Float>(23);
+    final heuristicClass = calloc<Uint32>();
+    final heuristicConfidence = calloc<Float>();
+    final nativeModel = calloc<DspBassCharacterModelV2Native>();
+    final nativeDecision = calloc<DspBassCharacterModelDecisionNative>();
+    try {
+      _check(_bindings.dsp_track_scan_extract_content_features_v2(
+          _handle, nativeFeatures, heuristicClass, heuristicConfidence));
+      nativeModel.ref
+        ..model_schema_version = 2
+        ..feature_schema_version = 2
+        ..feature_count = 23
+        ..class_count = model.classIds.length
+        ..temperature = model.temperature
+        ..global_minimum_probability = model.globalMinimumProbability;
+      if (model.classIds.length < 2 || model.classIds.length > 5 ||
+          model.weights.length != model.classIds.length ||
+          model.biases.length != model.classIds.length ||
+          model.classMinimumProbabilities.length != model.classIds.length) {
+        throw ArgumentError('Invalid bass model dimensions');
+      }
+      for (var c = 0; c < model.classIds.length; c++) {
+        if (model.weights[c].length != 23) {
+          throw ArgumentError('Bass model weight rows must contain 23 values');
+        }
+        nativeModel.ref.class_ids[c] = model.classIds[c].index;
+        nativeModel.ref.biases[c] = model.biases[c];
+        nativeModel.ref.class_minimum_probability[c] =
+            model.classMinimumProbabilities[c];
+        for (var k = 0; k < 23; k++) {
+          nativeModel.ref.weights[c * 23 + k] = model.weights[c][k];
+        }
+      }
+      _check(_bindings.dsp_bass_character_model_predict_v2(
+          nativeModel, nativeFeatures, nativeDecision));
+      final result = nativeDecision.ref;
+      final heuristicId = heuristicClass.value;
+      if (result.character >= BassCharacterModelClass.values.length ||
+          heuristicId >= BassCharacterModelClass.values.length) {
+        throw StateError('Native bass classifier returned an invalid class');
+      }
+      final heuristic = BassCharacterModelClass.values[heuristicId];
+      final modelPrediction = BassCharacterModelPrediction(
+        valid: result.valid != 0,
+        accepted: result.accepted != 0,
+        character: BassCharacterModelClass.values[result.character],
+        confidence: result.confidence,
+      );
+      final useModel = modelPrediction.valid && modelPrediction.accepted;
+      return BassCharacterScanAssessment(
+        model: modelPrediction,
+        heuristicCharacter: heuristic,
+        heuristicConfidence: heuristicConfidence.value,
+        effectiveCharacter: useModel ? modelPrediction.character : heuristic,
+        effectiveConfidence: useModel
+            ? modelPrediction.confidence : heuristicConfidence.value,
+        features: List<double>.generate(23, (i) => nativeFeatures[i]),
         trackGeneration: trackGeneration,
       );
     } finally {

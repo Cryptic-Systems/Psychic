@@ -1,93 +1,98 @@
-# Psychic bass-character annotation guide
+# Psychic bass-character annotation and independent-audit guide
 
-## Purpose and scope
+## Updated purpose
 
-This guide defines a repeatable human label for the existing five-class
-whole-track bass-character target. Annotators describe the dominant audible
-low-frequency behavior of the recording, not its genre, instrument identity,
-mix quality, or personal preference. The label is a training target, not a
-claim that the current feature extractor can identify individual instruments.
+The primary operational classification path is now acoustic-first and
+rule-based, specified in `docs/ACOUSTIC_FIRST_BASS_CLASSIFICATION.md`.
+This guide no longer defines human listening as the default way to label every
+training recording.
 
-Listen to the full track where practical, using a reasonably neutral playback
-chain. If only a segment is available, mark the example as partial in review
-notes and do not treat it as equivalent to a full-track annotation. Do not use
-filename, artist, album, genre tags, or model predictions to choose a label.
+Human annotation is retained for **independent gold evaluation, blinded
+auditing, disagreement analysis and adjudication**. It must not be used to
+silently override measured evidence or to teach the classifier subjective
+genre conventions.
 
-## Label definitions
+## Five outcomes
 
-- `deep_sub_dominant`: sustained or repeatedly prominent energy is concentrated
-  in the deepest bass region (roughly 50–100 Hz) relative to upper bass
-  (roughly 200–400 Hz). The low foundation is a defining audible characteristic.
-- `upper_bass_dominant`: the bass body is more prominent in the upper-bass
-  region than in deep sub. The recording's weight is carried mainly by punch,
-  warmth, or upper-bass energy rather than a deep sub foundation.
-- `transient_weighted`: low-frequency impact is dominated by short, strong
-  attacks (for example, kick-like or plucked impacts) rather than sustained
-  low-frequency energy. Use only when the transient character is clearly
-  dominant across the recording.
-- `broad_or_balanced`: low-frequency energy is comparatively broad or balanced
-  across deep and upper bass, without a clear deep-sub, upper-bass, or
-  transient-weighted dominance.
-- `indeterminate`: the recording is too ambiguous, sparse, noisy, heavily
-  masked, too short, or otherwise unsuitable for a confident choice among the
-  other four classes. This is a valid label, not a catch-all for unfamiliar
-  genres.
+The operational taxonomy remains:
 
-These are mutually exclusive dominant-character labels. Do not assign
-multiple labels to one track.
+- `deep_sub_dominant`
+- `upper_bass_dominant`
+- `transient_weighted`
+- `broad_or_balanced`
+- `indeterminate`
 
-## Annotation procedure
+These names describe dominant whole-track bass character, not instrument
+identity, genre, artistic quality or listener preference. The four named
+classes are operational categories whose measurement boundaries are still
+being calibrated. In particular, the current 50/100 Hz bands are only a coarse
+proxy and must not be described as a direct measurement of the entire
+20–60 Hz sub-bass region.
 
-1. Confirm that the source is legally approved for the intended use and that
-   its attribution and source URL are recorded.
-2. Listen to the full track, noting whether low-frequency energy is sustained,
-   concentrated in deep sub, concentrated in upper bass, or primarily
-   transient.
-3. Compare the dominant low-frequency behavior across representative sections.
-   Do not let one isolated fill or single impact determine a whole-track label.
-4. Select exactly one label using the definitions above. If evidence is weak,
-   select `indeterminate`.
-5. Record an opaque labeler ID, confidence from 0 to 1, and a short rationale
-   in the annotation review record. Do not put personal names or user data in
-   dataset IDs.
-6. For the first production-quality corpus, obtain two independent labels per
-   track. Resolve disagreements with a third reviewer; retain the original
-   labels and adjudication outcome in the private review log. Only the
-   adjudicated label enters the training manifest.
-7. Periodically re-annotate a blinded sample to measure intra-annotator
-   consistency. Report agreement by class; do not rely on overall agreement
-   alone.
+## Blinded gold-set protocol
 
-## Confidence scale
+1. Select licensed, diverse recordings before looking at classifier outputs.
+2. Give annotators the same playback and scope instructions, but hide all
+   machine predictions, rule scores, feature plots and metadata that could
+   reveal a predicted class.
+3. Ask at least two independent annotators to assign one of the four classes
+   or `indeterminate`, with a concise evidence rationale.
+4. Preserve each original annotation. Adjudicate disagreements with a third
+   reviewer and record the adjudicated result separately.
+5. Keep the gold set access-controlled and frozen before model/threshold
+   selection. Do not use the held-out test portion to tune acoustic rules.
+6. Report agreement by class and disagreement patterns. Human agreement is a
+   measurement of annotation consistency, not proof that a subjective label
+   is acoustically correct.
+7. Compare the rule classifier with the adjudicated gold set. Retain cases
+   where human and machine disagree for targeted investigation; do not
+   automatically change the machine label to match the majority.
 
-- `0.90–1.00`: dominant character is clear across the track.
-- `0.75–0.89`: clear overall, with some competing or changing sections.
-- `0.50–0.74`: plausible label but meaningful ambiguity; prioritize review.
-- `0.00–0.49`: insufficient confidence; use `indeterminate` or send for
-  adjudication rather than forcing a specific class.
+## Rule-generated silver labels
 
-Confidence is an annotator's evidence rating, not a calibrated probability.
-The pipeline must preserve it and must not silently convert it into model
-confidence.
+Rule-generated classifications may be stored as silver/provisional targets
+only when the record includes:
+
+- classifier and rule-set version;
+- complete acoustic measurement vector and schema version;
+- winning class, competing class scores or margins;
+- confidence score and explicit evidence flags;
+- abstention reason, where applicable;
+- audio hash, source, exact license and attribution;
+- artist/album/recording-family split group.
+
+A silver label is not gold, and a rule score is not a calibrated probability.
+Never train and evaluate on labels produced by the same rule set and then
+present the result as independent accuracy. Such a run measures rule
+distillation only.
 
 ## Dataset hygiene
 
-- Keep track, artist, album, session, and near-duplicate family identities
-  grouped into one `split_group_id` before splitting. Use opaque stable IDs.
-- Never place related recordings or alternate masters in different splits.
-- Keep the original source, exact license identifier, attribution, audio SHA-256,
-  labeler, and confidence with each prepared record.
-- CC0-1.0 and CC-BY-4.0 are the current automated allowlist. Check the actual
-  asset's license and attribution terms; a dataset-level license statement is
-  not sufficient evidence for every recording.
-- Do not include non-commercial, no-derivatives, unknown, or unreviewed
-  recordings in the training corpus.
-- Keep raw audio outside the Git repository and restrict access according to
-  the source terms.
+- Keep track, artist, album, session and near-duplicate families in one
+  `split_group_id` before splitting.
+- Keep all versions of the same recording in one split.
+- Preserve source, exact license, attribution and audio SHA-256.
+- The current automated allowlist is CC0-1.0 and CC-BY-4.0, with complete
+  attribution required for CC-BY.
+- Keep raw audio outside Git and respect source access terms.
+- Never allow synthetic recipe labels into the real-audio gold or silver
+  corpus. Synthetic signals are controlled engineering fixtures only.
+
+## Confidence and abstention
+
+Classifier confidence must be calibrated against independent data before it is
+interpreted as a probability. Low evidence, conflicting profiles, unsupported
+frequency resolution or out-of-distribution measurements must yield
+`indeterminate` or explicit abstention, not a forced class.
+
+Human annotator confidence remains a separate field and must never be copied
+into machine confidence.
 
 ## Known limitations
 
-The current 19-value whole-track feature vector supports only this narrow
-bass-character experiment. It is not sufficient for reliable genre,
-production-style, instrument, or verse/chorus/drop labels. Those require
-separate label definitions and appropriate temporal/audio features.
+The current 19-value whole-track feature vector is a compact model input, not
+a complete acoustic description. The existing classifier uses coarse
+50/100/200/400 Hz prominence bands and crest statistics. Dedicated low-frequency
+band measurements, temporal envelope/attack/decay features, and tests across
+different mastering levels and genres are required before claiming robust
+four-way classification.

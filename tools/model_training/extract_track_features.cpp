@@ -45,7 +45,7 @@ float decode(const unsigned char* p, uint16_t format, uint16_t bits) {
     }
     return 0.f;
 }
-bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, dsp::BassCharacterReport& heuristic, std::string& error) {
+bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, dsp::TrackContentFeatureVectorV2& features_v2, dsp::BassCharacterReport& heuristic, std::string& error) {
     std::ifstream in(path, std::ios::binary);
     if (!in) { error = "cannot open WAV"; return false; }
     unsigned char riff[12];
@@ -104,6 +104,7 @@ bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, 
     const auto snapshot = scan.snapshot();
     if (!snapshot.report_ready) { error = "Psychic analysis report not ready after " + std::to_string(total_frames) + " frames"; return false; }
     features = dsp::TrackContentFeatureExtractor::extract(snapshot.analysis);
+    features_v2 = dsp::TrackContentFeatureExtractorV2::extract(snapshot.analysis);
     heuristic = dsp::BassCharacterIntelligence::classify(snapshot.analysis);
     if (!features.valid) {
         const auto& a = snapshot.analysis;
@@ -132,14 +133,25 @@ bool extract(const std::string& path, dsp::TrackContentFeatureVector& features, 
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 2) {
+    if (argc != 2 && argc != 4) {
         std::cerr << "usage: psychic_extract_track_features input.wav\n";
         return 2;
     }
+    uint32_t schema_version = 1;
+    if (argc == 4) {
+        if (std::string(argv[2]) != "--schema-version" ||
+            (std::string(argv[3]) != "1" && std::string(argv[3]) != "2")) {
+            std::cerr << "schema version must be 1 or 2\\n";
+            return 2;
+        }
+        schema_version = static_cast<uint32_t>(argv[3][0] - '0');
+    }
     dsp::TrackContentFeatureVector features{};
+    dsp::TrackContentFeatureVectorV2 features_v2{};
     dsp::BassCharacterReport heuristic{};
     std::string error;
-    if (!extract(argv[1], features, heuristic, error)) {
+    if (!extract(argv[1], features, features_v2, heuristic, error) ||
+        (schema_version == 2 && !features_v2.valid)) {
         std::cerr << "WAV feature extraction failed: " << error << "; file=" << argv[1] << "\n";
         return 1;
     }
@@ -152,10 +164,11 @@ int main(int argc, char** argv) {
         case dsp::BassCharacter::Indeterminate: break;
     }
     std::cout.precision(9);
-    std::cout << "{\"features\":[";
-    for (std::size_t i = 0; i < features.values.size(); ++i) {
+    std::cout << "{\"feature_schema_version\":" << schema_version << ",\"features\":[";
+    const std::size_t feature_count = schema_version == 2 ? features_v2.values.size() : features.values.size();
+    for (std::size_t i = 0; i < feature_count; ++i) {
         if (i) std::cout << ",";
-        std::cout << features.values[i];
+        std::cout << (schema_version == 2 ? features_v2.values[i] : features.values[i]);
     }
     std::cout << "],\"heuristic\":{\"label\":\"" << heuristic_label
               << "\",\"confidence\":" << heuristic.confidence << "}}\n";

@@ -138,6 +138,23 @@ DspError dsp_track_scan_get_snapshot(
 }
 
 
+
+DspError dsp_track_scan_get_snapshot_v2(
+    const DspTrackScanSession* session, DspTrackScanSnapshotV2* out) {
+    if (!session || !out) return DSP_ERR_INVALID_ARG;
+    DspTrackScanSnapshotV2 result{};
+    const DspError status = dsp_track_scan_get_snapshot(session, &result.base);
+    if (status != DSP_OK) return status;
+    const auto summary = session->implementation.snapshot().analysis;
+    for (std::size_t i = 0; i < 4; ++i) {
+        result.bounded_bass_band_rms_db[i] = summary.bounded_bass_band_rms_db[i];
+        result.bounded_bass_band_prominence_db[i] =
+            summary.bounded_bass_band_prominence_db[i];
+    }
+    *out = result;
+    return DSP_OK;
+}
+
 DspError dsp_track_scan_build_adaptive_eq_plan(
     const DspTrackScanSession* session,
     const DspAdaptiveEqRequest* request,

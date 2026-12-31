@@ -51,7 +51,9 @@ def decode_to_wav(source: Path, destination: Path, ffmpeg: str) -> None:
 
 
 def prepare(lock_path: Path, dataset_root: Path, extractor: Path,
-            output: Path, ffmpeg: str = "ffmpeg") -> dict:
+            output: Path, ffmpeg: str = "ffmpeg", schema_version: int = 1) -> dict:
+    if schema_version not in (1, 2):
+        raise ValueError("feature schema version must be 1 or 2")
     records = []
     seen_groups = set()
     for line_number, raw in enumerate(lock_path.read_text(encoding="utf-8").splitlines(), 1):
@@ -89,17 +91,19 @@ def prepare(lock_path: Path, dataset_root: Path, extractor: Path,
             wav = Path(temporary) / "decoded.wav"
             decode_to_wav(source, wav, ffmpeg)
             result = subprocess.run(
-                [str(extractor), str(wav)], check=True, text=True,
+                [str(extractor), str(wav), "--schema-version", str(schema_version)], check=True, text=True,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             )
         extracted = json.loads(result.stdout)
         if isinstance(extracted, list):
-            features, heuristic = extracted, None
+            features, heuristic, extracted_version = extracted, None, 1
         elif isinstance(extracted, dict):
             features, heuristic = extracted.get("features"), extracted.get("heuristic")
+            extracted_version = extracted.get("feature_schema_version")
         else:
             features, heuristic = None, None
-        if not isinstance(features, list) or len(features) != 19 or any(
+        expected_count = 19 if schema_version == 1 else 23
+        if extracted_version != schema_version or not isinstance(features, list) or len(features) != expected_count or any(
             isinstance(value, bool) or not isinstance(value, (int, float))
             or not math.isfinite(value) or not 0 <= value <= 1 for value in features
         ):
@@ -117,7 +121,7 @@ def prepare(lock_path: Path, dataset_root: Path, extractor: Path,
             "track_group_id": group_id,
             "split_group_id": split_group_id,
             "split": split_for_group(split_group_id),
-            "feature_schema_version": 1,
+            "feature_schema_version": schema_version,
             "features": features,
             **({"heuristic": heuristic} if heuristic is not None else {}),
             "labels": {"bass_character": label},
@@ -139,6 +143,8 @@ def prepare(lock_path: Path, dataset_root: Path, extractor: Path,
             destination.write(json.dumps(row, sort_keys=True, allow_nan=False) + "\n")
     temporary_output.replace(output)
     return {
+        "feature_schema_version": schema_version,
+        "feature_count": 19 if schema_version == 1 else 23,
         "records": len(records),
         "track_groups": len(seen_groups),
         "split_groups": len({row["split_group_id"] for row in records}),
@@ -157,10 +163,11 @@ def main() -> int:
     parser.add_argument("--extractor", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument("--feature-schema-version", type=int, choices=(1, 2), default=1)
     args = parser.parse_args()
     try:
         result = prepare(args.manifest_lock, args.dataset_root, args.extractor,
-                         args.output, args.ffmpeg)
+                         args.output, args.ffmpeg, args.feature_schema_version)
     except (OSError, ValueError, subprocess.CalledProcessError,
             json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

@@ -2,6 +2,38 @@
 
 ## Current position
 
+**Architecture update (2026-12-30): acoustic-first bass classification is the
+preferred research direction.** Psychic already contains the deterministic
+host-side `BassCharacterIntelligence` classifier in
+`src/core/bass_character_intelligence.h`. Do not create a competing
+classifier or treat the 19-value learned-model feature vector as a complete
+description of bass character. First audit and extend the existing classifier's
+measurements, evidence rules, confidence and abstention behavior.
+
+The operational order is:
+
+1. Extract objective, loudness-normalized acoustic measurements from the audio.
+2. Apply versioned, inspectable rules for the four bass-character profiles.
+3. Return a class only when its evidence and confidence gates are met;
+   otherwise return `indeterminate`.
+4. Store rule outputs as **silver/provisional** labels with the exact rule
+   version and measurement evidence. Never promote them to gold.
+5. Train a learned model only as a separately evaluated approximation or
+   complementary model. A model trained on labels from the same rules is
+   learning to reproduce those rules; it is not independent confirmation.
+6. Evaluate against a blinded, independently sourced gold set and report
+   per-class precision/recall, calibration, coverage, abstention and
+   disagreement—not just overall accuracy.
+
+The current `BassCharacterIntelligence` thresholds are an existing baseline,
+not scientifically calibrated final boundaries. Its current deep/upper
+comparison uses 50/100 Hz and 200/400 Hz prominence bands. Those coarse
+measurement bands do not establish a dedicated 20–60 Hz sub-bass measurement.
+The names and boundaries must be validated against the actual filter responses
+and expanded if the intended categories require finer low-frequency resolution.
+The current report's confidence is a rule score, not a calibrated probability.
+
+
 Psychic has a deterministic, versioned 19-value track-content feature vector
 (schema version 1) in `src/core/track_content_features.h`. It is a feature
 contract, not a trained model. The current supported supervised target in the
@@ -20,7 +52,7 @@ verse/chorus/drop recognition or fine-grained genre identification.
 
 ## Annotation quality
 
-Use the repeatable human labeling rubric in `docs/BASS_CHARACTER_ANNOTATION_GUIDE.md`. It defines the five bass-character labels, confidence scale, independent review and adjudication process, and dataset hygiene requirements. For artist/album/recording-family separation, supply an opaque `split_group_id` in the acquisition manifest; all rows sharing that value are assigned to the same deterministic split. If omitted, the pipeline falls back to `track_group_id`, which prevents same-track leakage but cannot by itself prevent artist or album leakage. The dataset validator independently enforces the CC0-1.0 / CC-BY-4.0 training allowlist and checks split-group integrity.
+Use `docs/ACOUSTIC_FIRST_BASS_CLASSIFICATION.md` as the primary classifier specification. The human annotation guide is now a blinded independent-audit and gold-set protocol, not the primary source of operational labels. Human gold labels must be collected without showing the classifier output, then adjudicated separately. Rule-generated labels remain silver. For artist/album/recording-family separation, supply an opaque `split_group_id` in the acquisition manifest; all rows sharing that value are assigned to the same deterministic split. If omitted, the pipeline falls back to `track_group_id`, which prevents same-track leakage but cannot by itself prevent artist or album leakage. The dataset validator independently enforces the CC0-1.0 / CC-BY-4.0 training allowlist and checks split-group integrity.
 
 ## Dataset format
 
@@ -89,12 +121,13 @@ The test split must not be used to tune features, thresholds, or hyperparameters
 
 ## Training gates
 
-We will begin a first supervised training run only when:
+The rule-based acoustic classifier may be developed and tested before a learned-model training run. A learned model trained from rule-generated labels is a rule-distillation experiment, not independent discovery. We will begin an independently evaluated supervised training run only when:
 
 1. The dataset contains enough independently sourced and licensed tracks for
    each target class, with no class represented only by synthetic fixtures.
-2. Labels have a documented rubric and human review; ambiguous examples are
-   marked indeterminate or excluded rather than guessed.
+2. Operational silver labels carry a versioned rule ID, measured evidence and
+   confidence; independent gold labels are blinded, independently reviewed,
+   and never inferred from those same rules.
 3. Train/validation/test splits are track-group disjoint and cover the
    intended genre, mastering, recording, and production diversity.
 4. Baseline metrics are recorded per class (precision, recall, F1, confusion
@@ -102,10 +135,11 @@ We will begin a first supervised training run only when:
    is insufficient.
 5. A held-out test set remains untouched until model selection is complete.
 
-The initial model should be a small interpretable baseline. Compare it against
-the existing deterministic bass-character classifier before considering
-deployment. A model must demonstrate a meaningful improvement on held-out
-tracks and must be able to abstain at low confidence.
+The initial learned model should be a small interpretable baseline. Compare it
+against both the deterministic classifier and the independent gold reference.
+Agreement with the rules alone is not evidence of correctness. A model must
+show useful performance on held-out independent gold and must abstain at low
+confidence.
 
 ## Runtime and safety
 

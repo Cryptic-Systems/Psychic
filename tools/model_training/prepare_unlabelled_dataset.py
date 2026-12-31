@@ -67,7 +67,11 @@ def decode_to_wav(source: Path, destination: Path, ffmpeg: str) -> None:
 
 def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             output: Path, ffmpeg: str = "ffmpeg",
-            quarantine_output: Path | None = None) -> dict:
+            quarantine_output: Path | None = None,
+            schema_version: int = 1) -> dict:
+    if schema_version not in (1, 2):
+        raise ValueError("feature schema version must be 1 or 2")
+    feature_count = 19 if schema_version == 1 else 23
     records = []
     seen_ids: set[str] = set()
     seen_groups: dict[str, str] = {}
@@ -138,8 +142,8 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
                 })
                 continue
             completed = subprocess.run(
-                [str(extractor), str(wav)], check=False, text=True,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                [str(extractor), str(wav), "--schema-version", str(schema_version)],
+                check=False, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             )
             if completed.returncode != 0:
                 detail = completed.stderr.strip() or "native extractor returned no diagnostic"
@@ -169,11 +173,14 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             features, heuristic = extracted.get("features"), extracted.get("heuristic")
         else:
             features, heuristic = None, None
-        if not isinstance(features, list) or len(features) != 19 or any(
+        if not isinstance(features, list) or len(features) != feature_count or any(
             isinstance(value, bool) or not isinstance(value, (int, float))
             or not math.isfinite(value) or not 0 <= value <= 1 for value in features
         ):
-            raise ValueError(f"manifest line {line_number}: native extractor returned invalid 19-value features")
+            raise ValueError(
+                f"manifest line {line_number}: native extractor returned invalid "
+                f"{feature_count}-value schema-v{schema_version} features"
+            )
         if heuristic is not None and (
             not isinstance(heuristic, dict) or heuristic.get("label") not in LABELS
             or isinstance(heuristic.get("confidence"), bool)
@@ -188,7 +195,7 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
             "split_group_id": split_group_id,
             "split_group_method": grouping_method,
             "split": prior_split,
-            "feature_schema_version": 1,
+            "feature_schema_version": schema_version,
             "features": features,
             **({"heuristic": heuristic} if heuristic is not None else {}),
             "weak_sources": {},
@@ -223,6 +230,8 @@ def prepare(manifest_lock: Path, dataset_root: Path, extractor: Path,
     return {
         "records": len(records),
         "accepted_records": len(records),
+        "feature_schema_version": schema_version,
+        "feature_count": feature_count,
         "quarantined_records": len(quarantined),
         "quarantine_reasons": dict(sorted(Counter(row["reason"] for row in quarantined).items())),
         "split_groups": len(seen_groups),
@@ -248,12 +257,14 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--quarantine-output", type=Path)
+    parser.add_argument("--feature-schema-version", type=int, choices=(1, 2), default=1)
     args = parser.parse_args()
     if not args.extractor.is_file():
         parser.error(f"native extractor not found: {args.extractor}")
     try:
         summary = prepare(args.manifest_lock, args.dataset_root, args.extractor,
-                          args.output, args.ffmpeg, args.quarantine_output)
+                          args.output, args.ffmpeg, args.quarantine_output,
+                          args.feature_schema_version)
     except (OSError, ValueError, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

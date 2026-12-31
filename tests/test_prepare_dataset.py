@@ -33,7 +33,7 @@ class DatasetPreparationTests(unittest.TestCase):
             def fake_decode(src, dst, ffmpeg):
                 dst.write_bytes(b"wav")
             class Result:
-                stdout = json.dumps({"features": [0.5] * 19, "heuristic": {"label": "deep_sub_dominant", "confidence": 0.8}})
+                stdout = json.dumps({"feature_schema_version": 1, "features": [0.5] * 19, "heuristic": {"label": "deep_sub_dominant", "confidence": 0.8}})
                 stderr = ""
             with patch("tools.model_training.prepare_dataset.decode_to_wav", side_effect=fake_decode), \
                  patch("subprocess.run", return_value=Result()):
@@ -46,6 +46,34 @@ class DatasetPreparationTests(unittest.TestCase):
             self.assertEqual(row["heuristic"]["label"], "deep_sub_dominant")
             self.assertEqual(row["labels"]["bass_character"], "deep_sub_dominant")
             self.assertEqual(row["provenance"]["audio_sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
+
+    def test_explicitly_prepares_schema_v2(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "track.mp3"
+            source.write_bytes(b"approved-audio-bytes")
+            lock = root / "manifest.lock.jsonl"
+            lock.write_text(json.dumps({
+                "id": "record-v2", "track_group_id": "track-v2",
+                "audio_file": "track.mp3",
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "license": "CC0-1.0", "source": "fixture",
+                "attribution": "Fixture Creator", "bass_character": "broad_or_balanced",
+                "labeler": "reviewer", "label_confidence": 0.95,
+            }) + "\n", encoding="utf-8")
+            class Result:
+                stdout = json.dumps({"feature_schema_version": 2, "features": [0.4] * 23})
+                stderr = ""
+            with patch("tools.model_training.prepare_dataset.decode_to_wav",
+                       side_effect=lambda src, dst, ffmpeg: dst.write_bytes(b"wav")), \
+                 patch("subprocess.run", return_value=Result()):
+                summary = prepare(lock, root, Path("extractor"), root / "v2.jsonl",
+                                  schema_version=2)
+            row = json.loads((root / "v2.jsonl").read_text(encoding="utf-8"))
+            self.assertEqual(summary["feature_schema_version"], 2)
+            self.assertEqual(summary["feature_count"], 23)
+            self.assertEqual(row["feature_schema_version"], 2)
+            self.assertEqual(len(row["features"]), 23)
 
     def test_refuses_unlabelled_or_duplicate_track_entries(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -58,6 +58,31 @@ class BaselineTrainerTests(unittest.TestCase):
             self.assertEqual(first["held_out_test_metrics"]["macro_f1"], 1.0)
             self.assertEqual(json.loads(output_a.read_text())["task"], "bass_character")
 
+    def test_trains_schema_v2_with_23_feature_weights(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dataset = self.make_dataset(directory)
+            rows = [json.loads(line) for line in dataset.read_text().splitlines()]
+            for row in rows:
+                row["feature_schema_version"] = 2
+                row["features"] = [0.5] * 23
+            dataset.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+            artifact = train(dataset, Path(directory) / "model-v2.json", epochs=20,
+                             min_train_per_class=4)
+            self.assertEqual(artifact["feature_schema_version"], 2)
+            self.assertEqual(artifact["feature_count"], 23)
+            self.assertEqual(len(artifact["weights"][0]), 23)
+
+    def test_rejects_mixed_feature_schemas(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dataset = self.make_dataset(directory)
+            rows = [json.loads(line) for line in dataset.read_text().splitlines()]
+            rows[0]["feature_schema_version"] = 2
+            rows[0]["features"] = [0.5] * 23
+            dataset.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+            with self.assertRaisesRegex(ValueError, "mixes feature schema versions"):
+                train(dataset, Path(directory) / "mixed.json", epochs=10,
+                      min_train_per_class=4)
+
     def test_rejects_class_missing_from_held_out_test(self):
         with tempfile.TemporaryDirectory() as directory:
             dataset = self.make_dataset(directory, omit_test_class=True)

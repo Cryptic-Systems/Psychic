@@ -47,6 +47,19 @@ final class DspBassCharacterModelNative extends Struct {
   @Array(5) external Array<Float> class_minimum_probability;
 }
 
+final class DspBassCharacterModelV2Native extends Struct {
+  @Uint32() external int model_schema_version;
+  @Uint32() external int feature_schema_version;
+  @Uint32() external int feature_count;
+  @Uint32() external int class_count;
+  @Array(5) external Array<Uint32> class_ids;
+  @Array(115) external Array<Float> weights;
+  @Array(5) external Array<Float> biases;
+  @Float() external double temperature;
+  @Float() external double global_minimum_probability;
+  @Array(5) external Array<Float> class_minimum_probability;
+}
+
 final class DspBassCharacterModelDecisionNative extends Struct {
   @Int32() external int valid;
   @Int32() external int accepted;
@@ -151,6 +164,12 @@ final class DspTrackScanSnapshotNative extends Struct {
   external DspTrackIntelligenceReportNative intelligence;
 }
 
+
+final class DspTrackScanSnapshotV2Native extends Struct {
+  external DspTrackScanSnapshotNative base;
+  @Array(4) external Array<Float> bounded_bass_band_rms_db;
+  @Array(4) external Array<Float> bounded_bass_band_prominence_db;
+}
 
 final class DspListenerPreferenceProfileNative extends Struct {
   @Float() external double bass_db;
@@ -273,6 +292,23 @@ class DspEngineBindings {
           int Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>,
               Pointer<Uint32>, Pointer<Float>)>(
           'dsp_track_scan_extract_content_features');
+  late final int Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>,
+      Pointer<Uint32>, Pointer<Float>) dsp_track_scan_extract_content_features_v2 =
+      _lib.lookupFunction<
+          Int32 Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>,
+              Pointer<Uint32>, Pointer<Float>),
+          int Function(Pointer<DspTrackScanSessionNative>, Pointer<Float>,
+              Pointer<Uint32>, Pointer<Float>)>(
+          'dsp_track_scan_extract_content_features_v2');
+  late final int Function(Pointer<DspBassCharacterModelV2Native>, Pointer<Float>,
+      Pointer<DspBassCharacterModelDecisionNative>) dsp_bass_character_model_predict_v2 =
+      _lib.lookupFunction<
+          Int32 Function(Pointer<DspBassCharacterModelV2Native>, Pointer<Float>,
+              Pointer<DspBassCharacterModelDecisionNative>),
+          int Function(Pointer<DspBassCharacterModelV2Native>, Pointer<Float>,
+              Pointer<DspBassCharacterModelDecisionNative>)>(
+          'dsp_bass_character_model_predict_v2');
+
   late final int Function(Pointer<DspBassCharacterModelNative>, Pointer<Float>,
       Pointer<DspBassCharacterModelDecisionNative>) dsp_bass_character_model_predict =
       _lib.lookupFunction<
@@ -486,6 +522,11 @@ class DspEngineBindings {
           int Function(Pointer<Void>, Pointer<DspTrackScanSessionNative>,
               Pointer<DspAdaptiveEqRequestNative>, Pointer<DspAdaptiveEqPlanNative>)>(
           'dsp_track_scan_build_and_apply_adaptive_eq_plan');
+  late final int Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotV2Native>)
+      dsp_track_scan_get_snapshot_v2 = _lib.lookupFunction<
+          Int32 Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotV2Native>),
+          int Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotV2Native>)>(
+          'dsp_track_scan_get_snapshot_v2');
   late final int Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>)
       dsp_track_scan_get_snapshot = _lib.lookupFunction<
           Int32 Function(Pointer<DspTrackScanSessionNative>, Pointer<DspTrackScanSnapshotNative>),

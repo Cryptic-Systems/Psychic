@@ -240,7 +240,7 @@ def main():
             raise ValueError("internal audit count does not match full source enumeration")
         args.output_dir.mkdir(parents=True, exist_ok=True)
         def write_jsonl(path, values):
-            path.write_text("".join(json.dumps(x, sort_keys=True, ensure_ascii=False) + "\\n"
+            path.write_text("".join(json.dumps(x, sort_keys=True, ensure_ascii=False) + "\n"
                                     for x in values), encoding="utf-8")
         write_jsonl(args.output_dir / "eligible_candidates.jsonl", candidates)
         write_jsonl(args.output_dir / "quarantine.jsonl", quarantine)
@@ -264,7 +264,7 @@ def main():
             ).hexdigest(),
         }
         (args.output_dir / "audit_report.json").write_text(
-            json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+            json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps(report, indent=2, sort_keys=True))
         return 0
     except Exception as exc:

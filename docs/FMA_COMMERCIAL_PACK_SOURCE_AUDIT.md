@@ -78,3 +78,17 @@ Proceed to build a separate, test-covered acquisition adapter only after it can:
 - preserve existing artist/album split groups and avoid duplicate recordings.
 
 Until those checks pass, this source is a promising lead, not an approved corpus addition. Do not weaken the existing FMA licence allowlist or treat the 4,733 preliminary candidates as verified eligible audio.
+
+## Full-manifest access investigation (2026-12-31)
+
+The pinned repository tree at revision `4fad7a587e80adca671184bd017d1d6ae8ea9a1d` was enumerated directly. It contains only `.gitattributes`, `README.md`, and a `data/` directory with 13 Parquet shards. There are no CSV/JSON/JSONL metadata sidecars or smaller metadata-only files at this revision. The 13 Parquet files range from approximately 454 MB to 1.07 GB each (about 10.9 GB total stored shard size); each contains the audio column alongside the metadata columns.
+
+The current full-audit script uses the Dataset Viewer `/rows` endpoint. Its first page works, but the pinned full enumeration fails at offset 3,200 because the Viewer reports HTTP 422: a Parquet row-group scan exceeds its 300 MB processing limit. Reducing the request to a single row succeeded once at that offset, but a subsequent 10-row request was rejected by the Hub. A sequence of thousands of one-row calls is not a safe or scalable workaround. The five audit unit tests pass; this is a source-access/Viewer limitation, not evidence that the audit passed.
+
+### Next technical path: projected Parquet metadata scan
+
+The next implementation should read the pinned Parquet shards through HTTP range-capable storage and project only these columns: `title`, `url`, `artist`, `album_title`, `license`, and `copyright`. It must not request or materialize the `audio` column. The scan should verify the exact shard list and revision, sum row counts to 8,802, enumerate every row exactly once, preserve stable source row indices, and then reuse the existing conservative row classifier and duplicate-track checks.
+
+Before replacing the Viewer path, add a small diagnostic that proves the storage client is actually issuing range reads and that selected-column reads do not transfer the audio column chunks. Record per-shard row counts and bytes transferred. If the selected metadata columns cannot be read efficiently and reproducibly with range requests, stop rather than silently download all audio-containing Parquet shards. No paid hosted compute should be started without explicit spending approval.
+
+This investigation does not change the license allowlist, establish any eligible-row count, authorize audio acquisition, or create labels. The source remains blocked pending a complete metadata-only manifest audit.
